@@ -133,7 +133,7 @@ var bookingRoutes = [
           { path: "", redirectTo: "dashboard", pathMatch: "full" },
           {
             path: "dashboard",
-            loadComponent: () => import("./chunk-CNQUWJGT.js").then((m) => m.DashboardComponent)
+            loadComponent: () => import("./chunk-KETK3YKK.js").then((m) => m.DashboardComponent)
           },
           {
             path: "list",
@@ -141,11 +141,11 @@ var bookingRoutes = [
           },
           {
             path: "new",
-            loadComponent: () => import("./chunk-HIBROUB3.js").then((m) => m.BookingFormComponent)
+            loadComponent: () => import("./chunk-MRM4LFNI.js").then((m) => m.BookingFormComponent)
           },
           {
             path: ":id/edit",
-            loadComponent: () => import("./chunk-HIBROUB3.js").then((m) => m.BookingFormComponent)
+            loadComponent: () => import("./chunk-MRM4LFNI.js").then((m) => m.BookingFormComponent)
           },
           {
             path: "expenses",
@@ -153,28 +153,28 @@ var bookingRoutes = [
           },
           {
             path: "organizations",
-            loadComponent: () => import("./chunk-PHP3S54S.js").then((m) => m.OrganizationsComponent)
+            loadComponent: () => import("./chunk-7HAIIHZ2.js").then((m) => m.OrganizationsComponent)
           },
           {
             path: "invoices",
-            loadComponent: () => import("./chunk-5YWNEFBJ.js").then((m) => m.InvoicesAdminComponent)
+            loadComponent: () => import("./chunk-J75AXFSP.js").then((m) => m.InvoicesAdminComponent)
           },
           {
             // Standalone invoice — no booking, no time slot. Must precede 'invoices/edit/:invoiceId'
             // so 'new' isn't captured as an id.
             path: "invoices/new",
-            loadComponent: () => import("./chunk-DK2KK3YE.js").then((m) => m.InvoiceEditComponent)
+            loadComponent: () => import("./chunk-J53OCILR.js").then((m) => m.InvoiceEditComponent)
           },
           {
             // Keyed on the INVOICE id — the only way to open an invoice that has no booking.
             path: "invoices/edit/:invoiceId",
-            loadComponent: () => import("./chunk-DK2KK3YE.js").then((m) => m.InvoiceEditComponent)
+            loadComponent: () => import("./chunk-J53OCILR.js").then((m) => m.InvoiceEditComponent)
           },
           {
             // Keyed on the BOOKING id (kept: the booking detail page links here).
             // Literal segment, so it precedes the catch-all ':id' below.
             path: "invoice-edit/:id",
-            loadComponent: () => import("./chunk-DK2KK3YE.js").then((m) => m.InvoiceEditComponent)
+            loadComponent: () => import("./chunk-J53OCILR.js").then((m) => m.InvoiceEditComponent)
           },
           {
             path: "clients",
@@ -182,25 +182,25 @@ var bookingRoutes = [
           },
           {
             path: "services",
-            loadComponent: () => import("./chunk-L2VUHJAU.js").then((m) => m.ServicesAdminComponent)
+            loadComponent: () => import("./chunk-DGUD3HAN.js").then((m) => m.ServicesAdminComponent)
           },
           {
             path: "staff",
-            loadComponent: () => import("./chunk-Y6YMBD4U.js").then((m) => m.StaffAdminComponent)
+            loadComponent: () => import("./chunk-ZLA6ZKGA.js").then((m) => m.StaffAdminComponent)
           },
           {
             path: "settings",
-            loadComponent: () => import("./chunk-OU4MMVF4.js").then((m) => m.SettingsAdminComponent)
+            loadComponent: () => import("./chunk-2637FQGH.js").then((m) => m.SettingsAdminComponent)
           },
           {
             path: "work",
-            loadComponent: () => import("./chunk-ZXNBRWEF.js").then((m) => m.WorkBoardComponent)
+            loadComponent: () => import("./chunk-NRBLFLFK.js").then((m) => m.WorkBoardComponent)
           },
           {
             // Keep LAST: ':id' matches a single segment, so it must come after all
             // the literal routes above (list/new/clients/…) to avoid shadowing them.
             path: ":id",
-            loadComponent: () => import("./chunk-CNKQVL57.js").then((m) => m.BookingDetailComponent)
+            loadComponent: () => import("./chunk-WKQ5ML7U.js").then((m) => m.BookingDetailComponent)
           }
         ]
       }, false ? { \u0275entryName: "src/app/booking/platform/platform-shell/platform-shell.component.ts" } : {})
@@ -223,7 +223,7 @@ var routes = [
   // Handles /malta, /privacy, /contact, /pay, … (everything except the bare root).
   __spreadValues({
     path: "",
-    loadChildren: () => import("./chunk-RWSVHHMN.js").then((m) => m.mapRoutes)
+    loadChildren: () => import("./chunk-RTVDOLUX.js").then((m) => m.mapRoutes)
   }, false ? { \u0275entryName: "src/app/map/map.routes.ts" } : {})
 ];
 

@@ -278,7 +278,12 @@
         <div class="card">
           <h2 class="card__h">Sender</h2>
           <p class="hint">
-            The address clients see. It must be added to your Google account under
+            The address clients see when the <strong>business</strong> sends. A worker who has
+            connected their own Google account under <strong>Staff</strong> sends their own jobs
+            from their own mailbox instead, so replies reach the person who did the work.
+          </p>
+          <p class="hint">
+            A From address other than your own must be added to your Google account under
             <strong>Gmail → Settings → Accounts → Send mail as</strong> and verified, or Google
             will quietly send from your main address instead.
           </p>
@@ -300,6 +305,14 @@
             </label>
           </div>
           <label class="check"><input type="checkbox" [(ngModel)]="emailBccSelf" /> Send me a copy of every invoice email</label>
+          <label class="field"><span>Copy everything to <span class="opt">(optional)</span></span>
+            <input type="email" [(ngModel)]="emailArchiveBcc" placeholder="office@yourdomain.com" />
+            <span class="hint">
+              Blind-copied on every invoice email the business sends, including those sent by a
+              worker from their own mailbox. This is how one general address keeps the whole
+              record once each person sends under their own name.
+            </span>
+          </label>
         </div>
 
         <div class="card">

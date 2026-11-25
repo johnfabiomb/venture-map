@@ -89,9 +89,12 @@ Deno.serve(async (req) => {
 
     if (!tokens.refresh_token) return fail('no_refresh_token');
     const scopes = tokens.scope.split(' ').filter(Boolean);
-    // A WORKER is connecting a diary, not a mailbox: requiring gmail.send here would
-    // reject a perfectly good calendar connection, and asking a second shooter for
-    // permission to send mail as them would be wrong anyway.
+    // A WORKER must grant the diary; the mailbox stays their choice. gmail.send IS
+    // requested (CONNECT_SCOPES) and IS used when granted — §37 sends their own jobs from
+    // their own address — but requiring it here would reject a perfectly good calendar
+    // connection from someone who would rather not hand over sending rights. Whichever
+    // they granted is what gets stored, and `invoice_sender_status` reads the stored
+    // scopes rather than assuming, falling back to the organisation's account.
     const required = staffId ? CALENDAR_SCOPE : GMAIL_SEND_SCOPE;
     if (!scopes.includes(required)) return fail('scope');
 

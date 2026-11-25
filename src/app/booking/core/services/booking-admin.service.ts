@@ -156,6 +156,10 @@ export interface InvoiceSettings {
   email_from_name?: string;
   email_reply_to?: string;
   email_bcc_self?: boolean;
+  /** An address copied on every invoice email, whoever sent it (§37). The organisation's
+   *  own record of what left, which `email_bcc_self` cannot be once a worker sends from
+   *  their own mailbox: that copy lands in THEIR Sent folder, not the company's. */
+  email_archive_bcc?: string;
   templates?: {
     invoice?: EmailTemplate;
     reminder?: EmailTemplate;
@@ -692,6 +696,18 @@ export class BookingAdminService {
     return (data ?? []) as StaffCalendar[];
   }
 
+  /**
+   * Who this invoice's email will go out as, straight from `invoice_sender_status` (§37) —
+   * the same function `send-invoice-email` resolves its credential through. Asked rather
+   * than worked out here on purpose: a second copy of the precedence is how a dialog ends
+   * up naming one sender while the message leaves from another.
+   */
+  async invoiceSender(invoiceId: string): Promise<InvoiceSenderStatus | null> {
+    const { data, error } = await bookingsDb.rpc('invoice_sender_status', { p_invoice: invoiceId });
+    if (error) { console.error('[BookingAdmin] invoiceSender:', error); return null; }
+    return (data ?? null) as InvoiceSenderStatus | null;
+  }
+
   /** The colour this worker's jobs get on the ORGANISATION's shared calendar. Not applied
    *  to their own calendar — that is their diary and their colour scheme. */
   async setStaffCalendarColor(staffId: string, colorId: string | null): Promise<void> {
@@ -797,6 +813,23 @@ export interface StaffCalendar {
   connected_at: string | null;
   last_used_at: string | null;
   last_error: string | null;
+  /** Whether that same connection may also SEND as them (§37). Separate from
+   *  `can_calendar` because Google's consent screen lets someone grant one and not the
+   *  other, and a worker who connected before gmail.send was requested has only the
+   *  calendar half. */
+  can_send: boolean;
+}
+
+/** Who an invoice's email will go out as. Read from the same SQL the sender uses. */
+export interface InvoiceSenderStatus {
+  kind: 'worker' | 'org' | 'none';
+  staff_id: string | null;
+  staff_name: string | null;
+  from_email: string | null;
+  from_name: string | null;
+  reply_to: string | null;
+  archive_bcc: string | null;
+  bcc_self: boolean;
 }
 
 export interface ConnectStatus {

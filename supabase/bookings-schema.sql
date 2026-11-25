@@ -4619,3 +4619,164 @@ BEGIN
 END $f$;
 REVOKE ALL ON FUNCTION public.set_invoice_issued(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.set_invoice_issued(uuid) TO authenticated;
+
+-- ═══ 37. WHO AN EMAIL GOES OUT AS ════════════════════════════════════════════════
+-- §20 gave the ORGANISATION one Gmail account, and every invoice has left from it since.
+-- With two people working in one organisation that is wrong in both directions: the client
+-- hears from an address that did not do their job, and their reply lands in a mailbox that
+-- cannot answer it.
+--
+-- Nothing new has to be asked of a worker. They already connect their own Google account
+-- for their calendar (§28), and CONNECT_SCOPES has always requested gmail.send alongside
+-- the calendar scope -- so the credential needed to send AS them exists the moment they
+-- connect, and the same button now gives them both halves of their own identity.
+--
+-- ⚠ The precedence lives HERE, once. Two implementations of it (one that decides, one that
+-- displays) is how a dialog starts promising one sender while the function uses another.
+-- The Edge Function and the send dialog both read it from this file.
+CREATE OR REPLACE FUNCTION public.invoice_sender_status(p_invoice uuid)
+RETURNS JSONB
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  inv RECORD; org RECORD; st RECORD; g RECORD;
+  v_settings jsonb; v_base jsonb; v_reply text;
+BEGIN
+  SELECT id, org_id, staff_id INTO inv
+    FROM invoices WHERE id = p_invoice AND deleted_at IS NULL;
+  IF NOT FOUND THEN
+    -- A signed-in caller gets the same answer as "not yours", so a guessed id cannot be
+    -- used to probe whether an invoice exists (the convention send-invoice-email already
+    -- follows). An Edge Function, which has no JWT, gets the honest error.
+    IF auth.uid() IS NOT NULL THEN RAISE EXCEPTION 'forbidden' USING errcode = '42501'; END IF;
+    RAISE EXCEPTION 'invoice_not_found' USING errcode = 'P0002';
+  END IF;
+
+  -- A signed-in caller must be an admin of the invoice's org. A caller with no JWT is
+  -- service_role (an Edge Function), which is trusted; `anon` cannot reach this at all
+  -- because EXECUTE is revoked from PUBLIC below.
+  IF auth.uid() IS NOT NULL
+     AND NOT (public.is_org_admin(inv.org_id) OR public.is_platform_admin()) THEN
+    RAISE EXCEPTION 'forbidden' USING errcode = '42501';
+  END IF;
+
+  SELECT name, invoice_settings INTO org FROM organizations WHERE id = inv.org_id;
+  v_settings := COALESCE(org.invoice_settings, '{}'::jsonb);
+
+  -- What is true whoever sends it. The archive address is the organisation's own copy of
+  -- everything that leaves, which is the whole point of having one while the senders differ.
+  v_base := jsonb_build_object(
+    'org_id',      inv.org_id,
+    'staff_id',    inv.staff_id,
+    'archive_bcc', NULLIF(v_settings->>'email_archive_bcc', ''),
+    -- Read as a string compare rather than a cast: a bad value in a JSONB blob must not
+    -- raise and take the send down with it.
+    'bcc_self',    COALESCE(v_settings->>'email_bcc_self', '') = 'true');
+
+  -- The worker who did the job, if they can send. `can_send` is the stored SCOPE, not the
+  -- presence of a row: a worker who connected before gmail.send was asked for has a live
+  -- calendar credential that Gmail would reject, and must fall back rather than fail.
+  IF inv.staff_id IS NOT NULL THEN
+    SELECT s.name, s.email INTO st
+      FROM staff s WHERE s.id = inv.staff_id AND s.deleted_at IS NULL;
+    SELECT a.google_email INTO g
+      FROM staff_google_accounts a
+     WHERE a.staff_id = inv.staff_id
+       AND 'https://www.googleapis.com/auth/gmail.send' = ANY(a.scopes);
+    IF FOUND AND st.name IS NOT NULL THEN
+      -- Reply-to only when it adds something: their contact address, when that is not
+      -- already the mailbox the message comes from.
+      v_reply := CASE WHEN LOWER(COALESCE(st.email, '')) IN ('', LOWER(g.google_email))
+                      THEN NULL ELSE st.email END;
+      RETURN v_base || jsonb_build_object(
+        'kind', 'worker', 'staff_name', st.name,
+        'from_email', g.google_email, 'from_name', st.name, 'reply_to', v_reply);
+    END IF;
+  END IF;
+
+  -- The organisation's own account, with the sender identity §20 already configured.
+  -- Scope-checked for the same reason as the worker above: a connection that cannot send
+  -- must read as "nothing can send this", not produce a message Gmail rejects.
+  SELECT a.google_email INTO g
+    FROM org_google_accounts a
+   WHERE a.org_id = inv.org_id
+     AND 'https://www.googleapis.com/auth/gmail.send' = ANY(a.scopes);
+  IF NOT FOUND THEN
+    RETURN v_base || jsonb_build_object(
+      'kind', 'none', 'staff_name', NULL,
+      'from_email', NULL, 'from_name', NULL, 'reply_to', NULL);
+  END IF;
+
+  RETURN v_base || jsonb_build_object(
+    'kind', 'org', 'staff_name', NULL,
+    'from_email', COALESCE(NULLIF(v_settings->>'email_from', ''), g.google_email),
+    'from_name',  COALESCE(NULLIF(v_settings->>'email_from_name', ''), org.name),
+    'reply_to',   NULLIF(v_settings->>'email_reply_to', ''));
+END $$;
+REVOKE ALL ON FUNCTION public.invoice_sender_status(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.invoice_sender_status(uuid) TO authenticated, service_role;
+
+-- The same answer, plus the token to act on it. service_role ONLY: this is the second
+-- function in the file that hands out a decrypted refresh token, and it hands out a
+-- WORKER'S, which not even an org admin may read (§28a).
+CREATE OR REPLACE FUNCTION public.invoice_mail_credentials(p_invoice uuid)
+RETURNS JSONB
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE s jsonb; a RECORD; v_token text;
+BEGIN
+  s := public.invoice_sender_status(p_invoice);
+  IF s->>'kind' = 'worker' THEN
+    SELECT * INTO a FROM staff_google_accounts WHERE staff_id = (s->>'staff_id')::uuid;
+  ELSIF s->>'kind' = 'org' THEN
+    SELECT * INTO a FROM org_google_accounts WHERE org_id = (s->>'org_id')::uuid;
+  ELSE
+    RETURN s;
+  END IF;
+  SELECT decrypted_secret INTO v_token FROM vault.decrypted_secrets WHERE id = a.refresh_secret_id;
+  RETURN s || jsonb_build_object(
+    'refresh_token', v_token,
+    'access_token', a.access_token,
+    'access_expires_at', a.access_expires_at);
+END $$;
+REVOKE ALL ON FUNCTION public.invoice_mail_credentials(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.invoice_mail_credentials(uuid) TO service_role;
+
+-- Record a send failure against whichever credential was used, so a dead connection is
+-- visible on the page that owns it rather than only in the function logs.
+CREATE OR REPLACE FUNCTION public.staff_google_note_error(p_staff uuid, p_error text)
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$
+  UPDATE staff_google_accounts
+     SET last_error = p_error, last_used_at = now()
+   WHERE staff_id = p_staff;
+$$;
+REVOKE ALL ON FUNCTION public.staff_google_note_error(uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.staff_google_note_error(uuid, text) TO service_role;
+
+-- The Staff page has to show BOTH halves of a connection now: a worker connected before
+-- gmail.send was requested gets a calendar but no mailbox, and the only honest way to say
+-- so is to report the scopes separately. Dropped and recreated because a column cannot be
+-- appended to a RETURNS TABLE in place; old callers ignore the extra column.
+DROP FUNCTION IF EXISTS public.staff_calendar_status(uuid);
+CREATE FUNCTION public.staff_calendar_status(p_org uuid)
+RETURNS TABLE(staff_id uuid, staff_name text, calendar_color_id text,
+              connected boolean, google_email text, can_calendar boolean,
+              calendar_id text, connected_at timestamptz, last_used_at timestamptz,
+              last_error text, can_send boolean)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NOT (public.is_org_admin(p_org) OR public.is_platform_admin()) THEN
+    RAISE EXCEPTION 'forbidden' USING errcode = '42501';
+  END IF;
+  RETURN QUERY
+    SELECT s.id, s.name, s.calendar_color_id,
+           (g.staff_id IS NOT NULL),
+           g.google_email,
+           COALESCE('https://www.googleapis.com/auth/calendar' = ANY(g.scopes), false),
+           g.calendar_id, g.connected_at, g.last_used_at, g.last_error,
+           COALESCE('https://www.googleapis.com/auth/gmail.send' = ANY(g.scopes), false)
+      FROM staff s
+      LEFT JOIN staff_google_accounts g ON g.staff_id = s.id
+     WHERE s.org_id = p_org AND s.deleted_at IS NULL
+     ORDER BY s.name;
+END $$;
+REVOKE ALL ON FUNCTION public.staff_calendar_status(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.staff_calendar_status(uuid) TO authenticated;

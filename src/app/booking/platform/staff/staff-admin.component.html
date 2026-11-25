@@ -67,24 +67,34 @@
               @if (loginFor(s); as e) { <span class="tag">signs in as {{ e }}</span> }
             </div>
           </div>
-          <!-- Their OWN Google calendar. This is the only calendar consulted for their
-               availability — the organisation's shared one is an overview of everybody, so
-               reading it would make two workers shooting at once look like a clash. -->
+          <!-- Their OWN Google account: both halves of being a person in this business.
+               The calendar is the only one consulted for their availability (the
+               organisation's shared one is an overview of everybody, so reading it would
+               make two workers shooting at once look like a clash), and the same
+               connection is what lets their invoices leave from their own mailbox (§37).
+               Google's consent screen allows granting one and not the other, so the two
+               are reported separately rather than as "connected". -->
           <div class="cal">
             @if (calendarFor(s.id); as c) {
               @if (c.connected) {
                 <span class="cal__state cal__state--on">
                   <span class="cal__dot" [style.background]="hex(c.calendar_color_id)"></span>
-                  Calendar: {{ c.google_email }}
+                  {{ c.google_email }}
                 </span>
-                @if (!c.can_calendar) {
-                  <span class="cal__warn">reconnect needed — no calendar permission</span>
-                }
+                <span class="cal__caps">
+                  @if (c.can_calendar) { <span>Own diary &amp; availability</span> }
+                  @else { <span class="cal__warn">No calendar permission — reconnect</span> }
+                  @if (c.can_send) { <span>Sends their own invoices</span> }
+                  @else { <span class="cal__warn">Cannot send email — reconnect to allow it</span> }
+                </span>
                 @if (c.last_error) { <span class="cal__warn">last error: {{ c.last_error }}</span> }
                 <button class="link-btn link-btn--danger" [disabled]="calendarBusy() === s.id"
                         (click)="disconnectCalendar(s)">Disconnect</button>
               } @else {
-                <span class="cal__state">No calendar connected — their jobs won't reach any diary</span>
+                <span class="cal__state">
+                  No Google account — their jobs reach no diary, and their invoices go out
+                  from the business address
+                </span>
                 <button class="link-btn" [disabled]="calendarBusy() === s.id" (click)="connectCalendar(s)">
                   {{ calendarBusy() === s.id ? 'Opening Google…' : 'Connect Google' }}
                 </button>

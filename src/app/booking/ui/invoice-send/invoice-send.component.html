@@ -16,10 +16,14 @@
     <app-recipients-editor label="Cc" [(emails)]="cc" />
 
     <p class="from">
-      @if (canSendViaGmail) {
-        From <strong>{{ google().email }}</strong>
-      } @else {
-        Will open in <strong>your own mail app</strong> — Google isn't connected.
+      @if (sender(); as s) {
+        @if (canSendViaGmail) {
+          From <strong>{{ s.from_email }}</strong>
+          @if (s.kind === 'worker') { <span class="from__who">{{ s.staff_name }}'s own mailbox</span> }
+          @if (s.reply_to) { <span class="from__who">replies go to {{ s.reply_to }}</span> }
+        } @else {
+          Will open in <strong>your own mail app</strong> — no Google account is connected.
+        }
       }
     </p>
 

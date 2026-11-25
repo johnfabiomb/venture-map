@@ -130,20 +130,42 @@ export async function exchangeCodeForTokens(code: string, redirectUri: string): 
  * org_google_accounts and only round-trips to Google when it's actually expired (60s of
  * slack to cover request latency).
  */
+/**
+ * WHICH stored credential a token belongs to, so a refresh writes its cache back to the
+ * row it came from. There are two kinds now (§37): the organisation's account and a
+ * worker's own. The refresh dance is identical for both and must stay in one place -- a
+ * second copy is a second place for the invalid_grant handling to be forgotten.
+ */
+export interface TokenSource {
+  table: 'org_google_accounts' | 'staff_google_accounts';
+  column: 'org_id' | 'staff_id';
+  id: string;
+}
+
+export interface StoredCredential {
+  refresh_token?: string;
+  access_token?: string;
+  access_expires_at?: string;
+}
+
 export async function getOrgAccessToken(service: SupabaseClient, orgId: string): Promise<string> {
   const { data, error } = await service.rpc('google_send_credentials', { p_org: orgId });
   if (error) throw error;
-  const creds = data as {
-    refresh_token?: string;
-    access_token?: string;
-    access_expires_at?: string;
-  } | null;
+  return accessTokenFrom(service, data as StoredCredential | null,
+    { table: 'org_google_accounts', column: 'org_id', id: orgId });
+}
+
+/** A usable access token for an already-read credential, refreshing it when stale. */
+export async function accessTokenFrom(
+  service: SupabaseClient, creds: StoredCredential | null, source: TokenSource,
+): Promise<string> {
+  const rowId = source.id;
   if (!creds?.refresh_token) throw new GoogleNotConnectedError();
 
   const expiresAtMs = creds.access_expires_at ? new Date(creds.access_expires_at).getTime() : 0;
   if (creds.access_token && expiresAtMs > Date.now() + 60_000) {
-    await service.from('org_google_accounts')
-      .update({ last_used_at: new Date().toISOString() }).eq('org_id', orgId);
+    await service.from(source.table)
+      .update({ last_used_at: new Date().toISOString() }).eq(source.column, rowId);
     return creds.access_token;
   }
 
@@ -164,18 +186,18 @@ export async function getOrgAccessToken(service: SupabaseClient, orgId: string):
     // it on the row so Settings can show "reconnect" without another failed send, and throw
     // a type the caller can distinguish from a transient network/5xx error.
     const detail = refreshed.error_description ?? refreshed.error ?? 'unknown';
-    await service.from('org_google_accounts').update({ last_error: detail }).eq('org_id', orgId);
+    await service.from(source.table).update({ last_error: detail }).eq(source.column, rowId);
     if (refreshed.error === 'invalid_grant') throw new GoogleReauthRequiredError(detail);
     throw new Error(`Google token refresh failed: ${JSON.stringify(refreshed)}`);
   }
 
   const access_expires_at = new Date(Date.now() + Number(refreshed.expires_in ?? 3600) * 1000).toISOString();
-  await service.from('org_google_accounts').update({
+  await service.from(source.table).update({
     access_token: refreshed.access_token,
     access_expires_at,
     last_used_at: new Date().toISOString(),
     last_error: null, // clear any stale error now that a refresh has actually succeeded
-  }).eq('org_id', orgId);
+  }).eq(source.column, rowId);
   return refreshed.access_token;
 }
 

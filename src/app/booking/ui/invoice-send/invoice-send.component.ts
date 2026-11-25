@@ -3,13 +3,13 @@ import { SlicePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { bookingsDb } from '@booking/core/db/supabase.bookings';
 import { BookingDataService } from '@booking/core/services/booking-data.service';
-import { BookingAdminService, InvoiceSettings } from '@booking/core/services/booking-admin.service';
+import { BookingAdminService, InvoiceSettings, InvoiceSenderStatus } from '@booking/core/services/booking-admin.service';
 import { BookingsAuthService } from '@booking/core/services/bookings-auth.service';
 import { ToastService } from '@booking/ui/toast/toast.service';
 import { ModalComponent } from '@booking/ui/modal/modal.component';
 import { RecipientsEditorComponent } from '@booking/ui/recipients-editor/recipients-editor.component';
 import { InvoiceSheetComponent } from '@booking/ui/invoice-sheet/invoice-sheet.component';
-import { InvoiceBundle, InvoiceSend, GoogleConnection } from '@booking/core/interfaces/invoice.interface';
+import { InvoiceBundle, InvoiceSend } from '@booking/core/interfaces/invoice.interface';
 import {
   InvoiceEmailKind, EmailTemplate, defaultTemplate, renderInvoiceEmail, buildMailto,
 } from '@booking/core/utils/invoice-email.util';
@@ -17,7 +17,7 @@ import { renderElementToPdfBlob, blobToBase64 } from '@booking/core/utils/pdf.ut
 
 /** What the owner is told when the server refuses — each one is actionable. */
 const SEND_ERRORS: Record<string, string> = {
-  google_not_connected: 'Google isn\'t connected yet. Connect it in Settings → Email, or send from your own mail app instead.',
+  google_not_connected: 'No Google account can send this yet. Connect one in Settings → Email for the business, or on the Staff page for this worker, or send from your own mail app instead.',
   google_disconnected:  'Google access was revoked. Reconnect it in Settings → Email.',
   from_not_verified:    'That From address isn\'t a verified "Send mail as" alias on your Google account. Add it in Gmail → Settings → Accounts, then try again.',
   in_progress:          'This one is already being sent — give it a moment.',
@@ -60,7 +60,9 @@ export class InvoiceSendComponent {
   readonly loading = signal(true);
   readonly busy = signal(false);
   readonly bundle = signal<InvoiceBundle | null>(null);
-  readonly google = signal<GoogleConnection>({ connected: false });
+  /** Who this will go out as (§37), resolved by the same SQL the Edge Function sends
+   *  through, so the line in this dialog cannot promise a sender the message won't use. */
+  readonly sender = signal<InvoiceSenderStatus | null>(null);
   readonly history = signal<InvoiceSend[]>([]);
   readonly prior = signal<string[]>([]);
   readonly shareUrl = signal<string | null>(null);
@@ -93,7 +95,10 @@ export class InvoiceSendComponent {
     });
   }
 
-  get canSendViaGmail(): boolean { return !!this.google().can_send; }
+  get canSendViaGmail(): boolean {
+    const s = this.sender();
+    return !!s && s.kind !== 'none' && !!s.from_email;
+  }
   get recipientCount(): number {
     return [...this.to, ...this.cc].filter(e => e.trim()).length;
   }
@@ -113,14 +118,14 @@ export class InvoiceSendComponent {
       if (!b) { this.error.set('Could not load this invoice.'); return; }
       this.bundle.set(b);
 
-      const [settings, google, history, prior] = await Promise.all([
+      const [settings, sender, history, prior] = await Promise.all([
         this.admin.getOrgSettings(org),
-        this.data.googleStatus(org),
+        this.admin.invoiceSender(this.invoiceId()),
         this.data.listInvoiceSends(this.invoiceId()),
         this.data.priorRecipients(this.invoiceId()),
       ]);
       this.settings = settings?.invoice_settings ?? {};
-      this.google.set(google);
+      this.sender.set(sender);
       this.history.set(history);
       this.prior.set(prior);
 

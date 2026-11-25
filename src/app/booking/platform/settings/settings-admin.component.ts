@@ -135,6 +135,7 @@ export class SettingsAdminComponent implements OnInit {
   emailFromName = '';
   emailReplyTo = '';
   emailBccSelf = false;
+  emailArchiveBcc = '';
   invoiceSubject = '';
   invoiceBody = '';
   reminderSubject = '';
@@ -236,9 +237,12 @@ export class SettingsAdminComponent implements OnInit {
         // Off when the key was never saved, which is also how the sender reads it
         // (`send-invoice-email` only BCCs when the flag is truthy). The two defaults
         // disagreeing is what switched this on for an org that never asked for it, and
-        // the copy is a duplicate anyway: invoices go out through the owner's own Gmail,
-        // so every one is already in their Sent folder.
+        // for a one-person org the copy is a duplicate anyway: the invoice went out
+        // through their own Gmail, so it is already in their Sent folder. That stops
+        // being true once a WORKER sends (§37) — their Sent folder is not the company's,
+        // which is what the archive address below is for.
         this.emailBccSelf = es.email_bcc_self ?? false;
+        this.emailArchiveBcc = es.email_archive_bcc ?? '';
         // Seeded from the shipped defaults so the boxes are never blank — an empty
         // template would otherwise send an empty email.
         this.invoiceSubject  = es.templates?.invoice?.subject  ?? DEFAULT_INVOICE_EMAIL.subject;
@@ -387,6 +391,7 @@ export class SettingsAdminComponent implements OnInit {
             email_from_name: this.emailFromName.trim(),
             email_reply_to: this.emailReplyTo.trim(),
             email_bcc_self: this.emailBccSelf,
+            email_archive_bcc: this.emailArchiveBcc.trim(),
             templates: {
               invoice:  { subject: this.invoiceSubject.trim(),  body: this.invoiceBody.trim() },
               reminder: { subject: this.reminderSubject.trim(), body: this.reminderBody.trim() },

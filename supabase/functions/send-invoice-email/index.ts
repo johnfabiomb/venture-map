@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders as _cors } from '../_shared/cors.ts';
-import { getOrgAccessToken, GoogleNotConnectedError, GoogleReauthRequiredError } from '../_shared/google-oauth.ts';
+import { GoogleNotConnectedError, GoogleReauthRequiredError } from '../_shared/google-oauth.ts';
+import { invoiceSender, type InvoiceSender } from '../_shared/google-senders.ts';
 import { gmailSend, GmailApiError, type OutgoingMail, type MailAttachment } from '../_shared/gmail.ts';
 
 // Emails an invoice (or a payment reminder) to a client through the ORG's OWN connected
@@ -125,27 +126,37 @@ Deno.serve(async (req) => {
     if (bodyText.length > MAX_BODY) return json({ error: 'bodyText too long' }, 400);
     if (attachPdf && body.pdfBase64!.length > MAX_PDF_B64) return json({ error: 'attachment_too_large' }, 400);
 
-    // ── Resolve the org's Google connection + "From" identity ──────────────
-    // Checked BEFORE the idempotency insert below: "never connected" is a known, permanent,
-    // non-retryable precondition — creating a sending→failed audit row for it would just be
-    // noise every time an admin tries to send before finishing Settings setup.
-    const { data: account } = await service.from('org_google_accounts')
-      .select('google_email').eq('org_id', orgId).maybeSingle();
-    if (!account) return json({ error: 'google_not_connected' }, 400);
+    // ── Resolve WHO this goes out as + their "From" identity ───────────────
+    // Keyed on the INVOICE, not the org (§37): the worker who did the job sends it from
+    // their own mailbox when they have connected one, so the client hears from the person
+    // they dealt with and a reply reaches someone who can answer it. The precedence and
+    // the identity both come from `invoice_sender_status`, which the send dialog reads too.
+    //
+    // Resolved BEFORE the idempotency insert below, token and all: "never connected" and
+    // "reconnect needed" are permanent setup problems, not failed sends, and writing a
+    // sending→failed audit row for them would be noise every time someone tries to send
+    // before finishing setup. They still go through the send classifier, so the dialog
+    // gets the same codes it already understands.
+    let sender: InvoiceSender;
+    try {
+      sender = await invoiceSender(service, invoiceId);
+    } catch (resolveErr) {
+      const { code, status } = classifySendError(resolveErr);
+      return json({ error: code }, status);
+    }
+    const { fromEmail, fromName, replyTo } = sender;
 
-    const { data: org } = await service.from('organizations')
-      .select('name, invoice_settings').eq('id', orgId).maybeSingle();
-    const settings = (org?.invoice_settings ?? {}) as {
-      email_from?: string; email_from_name?: string; email_reply_to?: string; email_bcc_self?: boolean;
-    };
-    const fromEmail: string = settings.email_from || account.google_email;
-    const fromName: string | undefined = settings.email_from_name || org?.name || undefined;
-    const replyTo: string | null = settings.email_reply_to || null;
-    // email_bcc_self is an org SETTING, not user input, so it's applied after (and exempt
-    // from) the anti-abuse MAX_RECIPIENTS cap above — it must never be the reason a
+    // Both BCCs are org SETTINGS, not user input, so they are applied after (and are exempt
+    // from) the anti-abuse MAX_RECIPIENTS cap above — neither must ever be the reason a
     // legitimately-sized send to real recipients gets rejected.
-    if (settings.email_bcc_self && fromEmail && !toIn.includes(fromEmail) && !cc.includes(fromEmail) && !bcc.includes(fromEmail)) {
-      bcc = [...bcc, fromEmail];
+    const alreadyAddressed = (a: string) => toIn.includes(a) || cc.includes(a) || bcc.includes(a);
+    // The organisation's own copy of everything that leaves, whoever sent it. This is what
+    // keeps one general mailbox complete once senders differ per worker.
+    if (sender.archiveBcc && !alreadyAddressed(sender.archiveBcc.toLowerCase())) {
+      bcc = [...bcc, sender.archiveBcc.toLowerCase()];
+    }
+    if (sender.bccSelf && fromEmail && !alreadyAddressed(fromEmail.toLowerCase())) {
+      bcc = [...bcc, fromEmail.toLowerCase()];
     }
 
     // ── Idempotency: insert-first ───────────────────────────────────────────
@@ -211,8 +222,7 @@ Deno.serve(async (req) => {
         mail.attachments = [attachment];
       }
 
-      const accessToken = await getOrgAccessToken(service, orgId);
-      const result = await gmailSend(accessToken, mail);
+      const result = await gmailSend(sender.accessToken, mail);
 
       await service.from('invoice_sends').update({
         status: 'sent', provider_message_id: result.id, provider_thread_id: result.threadId,
@@ -224,6 +234,13 @@ Deno.serve(async (req) => {
       // Never leave the row stuck in 'sending' — this UPDATE always runs before the
       // function returns, whichever branch below decided the response.
       const { code, status } = classifySendError(sendErr);
+      // Record it against the credential that failed. A worker's dead connection shown on
+      // the organisation's row (or not shown at all) is how it stays broken for weeks.
+      if (sender.staffId) {
+        await service.rpc('staff_google_note_error', {
+          p_staff: sender.staffId, p_error: (sendErr as Error).message.slice(0, 500),
+        });
+      }
       await service.from('invoice_sends').update({
         status: 'failed', error: (sendErr as Error).message, updated_at: new Date().toISOString(),
       }).eq('id', sendId);
