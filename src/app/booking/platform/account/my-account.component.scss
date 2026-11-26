@@ -1,0 +1,50 @@
+@use '../admin.shared' as *;
+
+:host { display: block; }
+
+.card { padding: 22px; margin-bottom: 18px; }
+.card__h { font-size: 16px; font-weight: 700; color: $text; margin: 0 0 12px; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.actions { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+
+.badge { font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 12px;
+  background: #eef2f6; color: $text-2; text-transform: capitalize; }
+
+.hint { margin-top: 14px; font-size: 12.5px; color: $text-3; line-height: 1.55; }
+.hint--lead { margin-top: 0; margin-bottom: 16px; color: $text-2; }
+.warn { margin: 12px 0 0; font-size: 12.5px; color: #b45309; line-height: 1.55; }
+
+// A connection's own line: state, who it is, and the one action.
+.conn { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.conn__dot { width: 9px; height: 9px; border-radius: 50%; background: $text-3; flex-shrink: 0;
+  &--on { background: #16a34a; }
+  &--warn { background: #f59e0b; }
+}
+.conn__email { font-size: 14px; font-weight: 600; color: $text; }
+
+// What the connection actually DOES, one row per half, so "connected" is never the whole
+// answer — a worker needs to know which of the two halves they granted.
+.caps { display: flex; flex-direction: column; gap: 10px; margin-top: 16px;
+  border-top: 1px solid $border; padding-top: 14px; }
+.caps__row { display: grid; grid-template-columns: 210px 1fr; gap: 12px; align-items: baseline;
+  @media (max-width: 680px) { grid-template-columns: 1fr; gap: 3px; }
+}
+.caps__label { font-size: 13px; font-weight: 600; color: $text; }
+.caps__state { font-size: 12.5px; color: $text-2; line-height: 1.5;
+  &--on { color: #15803d; }
+  &--warn { color: #b45309; }
+  &--off { color: $text-3; }
+}
+
+// A capability this business does not run per person: stated, not offered.
+.cap { margin: 0; font-size: 13.5px; line-height: 1.55; color: $text-2;
+  &--off { color: $text-3; }
+}
+
+.modes { display: flex; flex-direction: column; gap: 10px; }
+.modes__row { display: grid; grid-template-columns: 160px 1fr; gap: 12px; align-items: baseline;
+  @media (max-width: 680px) { grid-template-columns: 1fr; gap: 2px; }
+}
+.modes__label { font-size: 13px; font-weight: 600; color: $text; }
+.modes__value { font-size: 13px; color: $text-2; }

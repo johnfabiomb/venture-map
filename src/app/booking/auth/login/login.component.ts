@@ -21,7 +21,7 @@ export class LoginComponent implements OnInit {
   constructor() {
     // If auth resolves to admin while on this page (e.g. after OAuth redirect), navigate away.
     effect(() => {
-      if (this.auth.state() === 'admin') {
+      if (this.auth.state() === 'member') {
         this.router.navigate(['/bookings'], { replaceUrl: true });
       }
     });

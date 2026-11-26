@@ -2,7 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
-import { BookingAdminService, ConnectStatus, OrgMember, OrgInvite, InvoiceDetails, InvoiceSettings, PICKABLE_COLORS } from '@booking/core/services/booking-admin.service';
+import { BookingAdminService, ConnectStatus, OrgMember, OrgInvite, InvoiceDetails, InvoiceSettings, PICKABLE_COLORS, CapabilityMode } from '@booking/core/services/booking-admin.service';
 import { SelectComponent, SelectOption } from '@booking/ui/select/select.component';
 import { InfoHintComponent } from '@booking/ui/info-hint/info-hint.component';
 import { DocumentDialogComponent } from '@booking/ui/document-dialog/document-dialog.component';
@@ -96,6 +96,61 @@ export class SettingsAdminComponent implements OnInit {
 
   readonly calendarMirror = signal(false);
   readonly calendarIdValue = signal('primary');
+
+  // ── One business, or each person their own (§38) ──────────────────────────
+  // Three switches, in one place, because it is the same question three times and the
+  // answer is the shape of the business. Split across the Email / Payments / Calendar tabs
+  // you could never see that shape at a glance, which is how an organization ends up
+  // sending from one address and paying into another without meaning to.
+  readonly calendarMode = signal<CapabilityMode>('person');
+  readonly emailMode = signal<CapabilityMode>('person');
+  readonly paymentsMode = signal<CapabilityMode>('org');
+
+  /**
+   * Each switch saves on the spot, like the shared-calendar toggle: a two-option setting
+   * with a Save button invites you to walk away mid-decision.
+   *
+   * Every change is confirmed first, and the message is the CONSEQUENCE rather than the
+   * setting — these decide where a client's money lands and which diary blocks a booking,
+   * and "are you sure?" with no stakes named is not a question anyone can answer.
+   */
+  async setMode(which: 'calendar' | 'email' | 'payments', value: CapabilityMode): Promise<void> {
+    const org = this.auth.orgId();
+    const current = which === 'calendar' ? this.calendarMode()
+                  : which === 'email' ? this.emailMode() : this.paymentsMode();
+    if (!org || value === current) return;
+
+    const asks: Record<string, Record<CapabilityMode, { title: string; message: string }>> = {
+      calendar: {
+        org: { title: 'One diary for the whole business',
+               message: 'Every job goes on the business calendar, and that calendar is what blocks new bookings — so two jobs cannot be booked for the same time even with different people on them. Anyone who connected their own diary keeps it for themselves; it stops being used for their work here, and jobs already written to it stay on it.' },
+        person: { title: 'Each person their own diary',
+                  message: 'Each worker connects their own calendar. Their jobs go on theirs, and only their own diary blocks their bookings, so two people can be booked at once. The business calendar, if connected, still receives a copy of everything.' },
+      },
+      email: {
+        org: { title: 'One sending address' ,
+               message: 'Every invoice leaves from the business address, whoever did the job. Workers who connected their own Google keep it for their calendar.' },
+        person: { title: 'Each person sends their own',
+                  message: 'An invoice for a job goes out from the mailbox of the worker who did it, under their name, so the client can reply to the person they dealt with. Anyone who has not connected their Google sends from the business address as before.' },
+      },
+      payments: {
+        org: { title: 'All card payments to the business',
+               message: 'Every card payment lands in the business Stripe account. Workers who connected their own account stop being paid directly.' },
+        person: { title: 'Each person paid into their own account',
+                  message: 'A card payment for a job goes straight into the account of the worker who does it, and the business never holds that money — so refunds on their jobs come from their side. Anyone who has not finished their own Stripe setup is still paid through the business, and no payment is ever refused for it.' },
+      },
+    };
+    const ask = asks[which][value];
+    if (!(await this.confirm.ask({ title: ask.title, message: ask.message, confirmLabel: 'Use this' }))) return;
+
+    const patch = which === 'calendar' ? { calendar_mode: value }
+                : which === 'email' ? { email_mode: value } : { payments_mode: value };
+    await this.admin.updateOrgSettings(org, patch);
+    if (which === 'calendar') this.calendarMode.set(value);
+    else if (which === 'email') this.emailMode.set(value);
+    else this.paymentsMode.set(value);
+    this.toast.success(ask.title);
+  }
   /** Optional: also create a bookable worker when the invitation is claimed, so the new
    *  person is usable the moment they arrive instead of needing a second setup pass. */
   newMemberStaffName = '';
@@ -194,6 +249,10 @@ export class SettingsAdminComponent implements OnInit {
    */
   readonly roleOptions: SelectOption[] = [
     { value: 'admin', label: 'Admin', hint: 'full access to this organization' },
+    // §38: a worker can sign in now. Before this they could be on the roster but not have
+    // an account, so "add them as a worker" and "give them a login" were different jobs
+    // with no way to do the second one.
+    { value: 'staff', label: 'Worker', hint: 'their own jobs and their own setup, nothing else' },
   ];
 
   async ngOnInit(): Promise<void> {
@@ -214,6 +273,12 @@ export class SettingsAdminComponent implements OnInit {
         this.workBoard = s.features?.work_board ?? false;
         this.calendarMirror.set(s.calendar_mirror ?? false);
         this.calendarIdValue.set(s.calendar_id || 'primary');
+        // Defaults mirror the DB's (§38): person for calendar and email because that is
+        // what the code did before the setting existed, org for payments because money
+        // only moves on an explicit decision.
+        this.calendarMode.set(s.calendar_mode ?? 'person');
+        this.emailMode.set(s.email_mode ?? 'person');
+        this.paymentsMode.set(s.payments_mode ?? 'org');
 
         const inv = s.invoice_details ?? {};
         this.legalName = inv.legal_name ?? '';

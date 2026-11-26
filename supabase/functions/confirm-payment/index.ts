@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders as _cors } from '../_shared/cors.ts';
-import { platformStripe, resolveOrgStripe } from '../_shared/stripe.ts';
+import { platformStripe, resolvePayee } from '../_shared/stripe.ts';
 import { recordSucceededIntent } from '../_shared/record-payment.ts';
 const corsHeaders = { ..._cors, 'Content-Type': 'application/json' };
 const json = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: corsHeaders });
@@ -24,10 +24,13 @@ Deno.serve(async (req) => {
       .select('invoice_id').eq('token', token).is('deleted_at', null).maybeSingle();
     if (ilink?.invoice_id) {
       const { data: inv } = await service.from('invoices')
-        .select('id, org_id').eq('id', ilink.invoice_id).is('deleted_at', null).maybeSingle();
+        .select('id, org_id, staff_id').eq('id', ilink.invoice_id).is('deleted_at', null).maybeSingle();
       if (!inv) return json({ error: 'invalid link' }, 400);
 
-      const orgStripeI = await resolveOrgStripe(service, inv.org_id);
+      // The SAME account create-invoice-payment-intent charged on, resolved the same way
+      // (§38): retrieving a connected-account intent on the platform account 404s, so this
+      // would otherwise report "not paid" for money that had moved.
+      const orgStripeI = await resolvePayee(service, inv.org_id, inv.staff_id ?? null);
       const stripeI = platformStripe();
       const optsI = orgStripeI.accountId ? { stripeAccount: orgStripeI.accountId } : undefined;
       const intentI = optsI
@@ -40,7 +43,7 @@ Deno.serve(async (req) => {
 
       // A false `recorded: true` would show the client a receipt for money the ledger does
       // not hold. A transient failure throws and is caught below as a 500.
-      const recI = await recordSucceededIntent(service, intentI);
+      const recI = await recordSucceededIntent(service, intentI, orgStripeI.accountId);
       if (!recI.recorded) return json({ recorded: false, reason: recI.reason });
 
       const [{ data: linesI }, { data: paysI }] = await Promise.all([
@@ -60,12 +63,13 @@ Deno.serve(async (req) => {
 
     // Resolve the booking from the (anon-safe) pay-link token.
     const { data: link } = await service.from('booking_links')
-      .select('booking_id, bookings(id, org_id, price_total)').eq('token', token).maybeSingle();
-    const booking = link?.bookings as { id: string; org_id: string; price_total: number } | undefined;
+      .select('booking_id, bookings(id, org_id, staff_id, price_total)').eq('token', token).maybeSingle();
+    const booking = link?.bookings as
+      { id: string; org_id: string; staff_id: string | null; price_total: number } | undefined;
     if (!booking) return json({ error: 'invalid link' }, 400);
 
     // Retrieve the intent from Stripe — on the org's connected account for a direct charge.
-    const orgStripe = await resolveOrgStripe(service, booking.org_id);
+    const orgStripe = await resolvePayee(service, booking.org_id, booking.staff_id ?? null);
     const stripe = platformStripe();
     const opts = orgStripe.accountId ? { stripeAccount: orgStripe.accountId } : undefined;
     const intent = opts
@@ -76,7 +80,7 @@ Deno.serve(async (req) => {
     if (intent.metadata?.booking_id !== booking.id) return json({ error: 'intent_mismatch' }, 400);
     if (intent.status !== 'succeeded') return json({ recorded: false, status: intent.status });
 
-    const rec = await recordSucceededIntent(service, intent);
+    const rec = await recordSucceededIntent(service, intent, orgStripe.accountId);
     if (!rec.recorded) return json({ recorded: false, reason: rec.reason });
 
     // Fresh totals for the receipt.

@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders as _cors } from '../_shared/cors.ts';
 import { oauthAuthorizeUrl, CONNECT_SCOPES } from '../_shared/google-oauth.ts';
+import { actorForStaff, isOrgAdmin } from '../_shared/authz.ts';
 
 // Org owner/admin starts the Gmail-send OAuth flow for THEIR org: mint a one-time state
 // token, persist it, and hand back Google's consent-screen URL. Authorization shape is
@@ -44,19 +45,20 @@ Deno.serve(async (req) => {
 
     // A worker's org is derived from the worker, never taken from the request — otherwise
     // an admin of org A could pass staffId from org B alongside their own orgId and bind a
-    // Google account to someone else's worker.
+    // Google account to someone else's worker. actorForStaff does that derivation and the
+    // authorization together: the admin, or that worker themselves (§38).
     if (staffId) {
+      const actor = await actorForStaff(service, user.id, staffId);
+      if (!actor.ok) return json({ error: actor.error }, actor.error === 'unknown_worker' ? 404 : 403);
+      orgId = actor.orgId;
       const { data: staff } = await service.from('staff')
-        .select('org_id, email').eq('id', staffId).is('deleted_at', null).maybeSingle();
-      if (!staff) return json({ error: 'unknown worker' }, 404);
-      orgId = staff.org_id as string;
-      staffEmail = (staff.email as string | null) ?? null;
+        .select('email').eq('id', staffId).maybeSingle();
+      staffEmail = (staff?.email as string | null) ?? null;
+    } else if (!await isOrgAdmin(service, user.id, orgId)) {
+      // The ORGANISATION's own sending account stays an admin decision: it is the address
+      // the whole business speaks from.
+      return json({ error: 'forbidden' }, 403);
     }
-
-    // Authorize: caller must be owner/admin of THIS org.
-    const { data: member } = await service.from('org_members')
-      .select('role').eq('org_id', orgId).eq('user_id', user.id).maybeSingle();
-    if (!member || !['owner', 'admin'].includes(member.role)) return json({ error: 'forbidden' }, 403);
 
     const clientId = Deno.env.get('GOOGLE_OAUTH_CLIENT_ID');
     if (!clientId) return json({ error: 'GOOGLE_OAUTH_CLIENT_ID not set' }, 500);

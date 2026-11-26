@@ -135,6 +135,11 @@ global-role access except `is_platform_admin()`.
 
 ## 4. Auth & roles
 
+**DONE (§38).** `BookingsAuthService` resolves every membership whatever the role, caches the role with
+the active org, and exposes `role` / `isAdmin`. `adminGuard` is owner/admin and sends a worker to their
+own jobs; `memberGuard` admits any member to the shell. A `staff` member gets `/bookings/my-jobs` and
+`/bookings/me` and nothing else. Invitations offer the Worker role.
+
 - Retire global `user_roles` / `is_admin()`; use `org_members` (owner|admin|staff) + `platform_admins`.
 - The same `auth.users.id` can be **staff in org X, admin in org Y, client in org Z** — all keyed by
   `org_id` (the `UNIQUE (org_id, user_id)` constraints on `staff`/`clients` allow exactly this).
@@ -146,6 +151,18 @@ global-role access except `is_platform_admin()`.
 ---
 
 ## 5. Payments under multi-tenancy — Stripe Connect (MAJOR workstream)
+
+**DONE, and now per PERSON as well as per org (§38).** `organizations.stripe_account_id` routes a
+company's money; `staff.stripe_account_id` routes one worker's, when the org runs `payments_mode =
+'person'` and that worker's onboarding is finished. `payee_for(org, staff)` is the single decision point
+and every money function resolves through it. A worker who has not finished falls back to the
+organisation (never the platform: §26 still fails closed). Refunds read `payments.stripe_account_id`, the
+account the charge was actually made on.
+
+**Not built, and worth knowing before it is asked for:** the organisation cannot take a commission on a
+charge that lands in a worker's account. `application_fee_amount` on a direct charge pays the PLATFORM,
+not the org, so "the business keeps 30% of the worker's job" needs a second movement of money
+(a transfer, or billing the worker separately) and is its own piece of work.
 
 Highest-risk, highest-effort phase. Money must land in **each company's** Stripe account, not a single
 platform pool.
@@ -160,7 +177,14 @@ platform pool.
 
 ---
 
-## 6. Per-worker Google Calendar (DEFERRED — Phase 7)
+## 6. Per-worker Google Calendar (DONE — §28, and a setting since §38)
+
+`staff_google_accounts` holds each worker's credential (refresh token in Vault, never in the table), and
+`calendar_mode` now decides whether the business runs one diary for everybody or one per person. In org
+mode the organisation's calendar is both the write target and the one read for availability, which means
+two jobs cannot overlap even with different workers — the honest consequence of one diary, stated next to
+the switch. The notes below are the original plan, kept for the reasoning.
+
 
 Today: a single owner credential in env (`GOOGLE_OAUTH_*`, `GOOGLE_CALENDAR_ID`) in
 `_shared/google-calendar.ts`. Availability is DB-driven, so Google is **not needed** for the MVP

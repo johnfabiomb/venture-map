@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { checkSlotAvailability } from '../_shared/google-calendar.ts';
 import { availabilityCalendar } from '../_shared/google-targets.ts';
-import { platformStripe, resolveOrgStripe, chargeRouting, isSetupError } from '../_shared/stripe.ts';
+import { platformStripe, resolvePayee, chargeRouting, isSetupError } from '../_shared/stripe.ts';
 
 // Signed-in client starts a card booking for a given worker + service:
 //   resolve org from staff → expire stale holds → live Google check →
@@ -65,8 +65,10 @@ Deno.serve(async (req) => {
 
     // Resolve payment routing BEFORE holding the slot: if the org connected a Stripe
     // account but hasn't finished onboarding, bail now rather than leave a dangling hold.
-    const orgStripe = await resolveOrgStripe(service, orgId);
-    if (orgStripe.accountId && !orgStripe.chargesEnabled) return json({ error: 'payment_setup_incomplete' });
+    // Whose account this lands on depends on the worker (§38): in person mode a worker
+    // with a ready Stripe account is paid directly for their own job.
+    const payee = await resolvePayee(service, orgId, staffId);
+    if (payee.accountId && !payee.chargesEnabled) return json({ error: 'payment_setup_incomplete' });
 
     // Free stale holds (constraint side) for this worker
     await service.from('bookings').update({ status: 'expired' })
@@ -97,7 +99,7 @@ Deno.serve(async (req) => {
 
     // Route the charge to the org's connected account (direct charge + platform fee),
     // or fall back to the platform account when the org hasn't connected one.
-    const routing = chargeRouting(orgStripe, amountCents);
+    const routing = chargeRouting(payee, amountCents);
     const stripe = platformStripe();
     const intentParams = {
       amount: amountCents, currency: 'eur',
@@ -112,13 +114,19 @@ Deno.serve(async (req) => {
       ? await stripe.paymentIntents.create(intentParams, routing.requestOptions)
       : await stripe.paymentIntents.create(intentParams);
     await service.from('payments').insert({
+      // The account the charge was made on, so a refund months later targets THAT account
+      // and not wherever this org charges by then (§38).
+      stripe_account_id: payee.accountId,
       org_id: orgId, booking_id: booking.id, amount, type: paymentType, status: 'pending',
       method: 'card', stripe_payment_intent_id: intent.id,
     });
 
-    // The client needs the connected account id to init Stripe.js for a direct charge.
+    // The client needs the connected account id to init Stripe.js for a direct charge —
+    // the SAME account the intent was created on, which for a worker's own job is theirs
+    // and not the organisation's (§38). Stripe.js initialised against the wrong account
+    // cannot confirm the intent at all.
     return json({ clientSecret: intent.client_secret, bookingRef: booking.booking_ref,
-                  stripeAccount: orgStripe.accountId });
+                  stripeAccount: payee.accountId });
   } catch (err) {
     return json({ error: (err as Error).message }, isSetupError(err) ? 400 : 500);
   }

@@ -4,7 +4,7 @@
   </div>
 }
 
-@if (auth.state() === 'admin') {
+@if (auth.state() === 'member') {
 <div class="shell" [class.shell--menu-open]="menuOpen()">
 
   <!-- Mobile top bar (hamburger + brand) — hidden on desktop -->
@@ -34,19 +34,27 @@
     </div>
 
     @if (activeOrg(); as org) {
+      @if (!auth.isAdmin()) {
+        <!-- A worker belongs to the organization but does not manage it: the name is
+             orientation, the link would land on a page adminGuard sends them back from. -->
+        <div class="org-link org-link--plain"><span class="org-link__name">{{ org.name }}</span></div>
+      } @else {
       <a class="org-link" routerLink="/bookings/organizations" routerLinkActive="org-link--active" title="Switch or manage organizations">
         <span class="org-link__name">{{ org.name }}</span>
         <svg class="org-link__chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
           <path d="M7 8l3 3 3-3"/>
         </svg>
       </a>
+      }
     }
 
     <!-- Worker scope. A second axis under the org: the whole organization, or one
          person's slice of it. Everything below follows it. Uses the shared select in its
          DARK variant so it reads as part of the sidebar rather than a browser control
          dropped into it. -->
-    @if (auth.staff().length > 1) {
+    <!-- Admins only: it is a lens over OTHER people's work, and a worker has exactly one
+         scope — their own. -->
+    @if (auth.isAdmin() && auth.staff().length > 1) {
       <div class="who" data-tour="nav-scope">
         <span class="who__label">Viewing</span>
         <app-select variant="dark"
@@ -59,6 +67,9 @@
 
     <!-- Opens this page's tour. Shown only where there is one, so it never promises help
          that does not exist. -->
+    <!-- Admins only: every tour walks the admin studio, so for a worker these buttons
+         would open a guide to pages they cannot reach (§38). -->
+    @if (auth.isAdmin()) {
     <div class="help">
       @if (pageTour(); as t) {
         <button type="button" class="who__help" data-tour="nav-help" (click)="startTour()">
@@ -71,12 +82,17 @@
         <span class="who__help-icon">★</span> Tour the whole app
       </button>
     </div>
+    }
 
     <nav class="nav">
+      <!-- "A later this-worker-sees-only-their-own-things" arrived (§38): the whole
+           organization half of this nav is now an admin's, and a worker gets the You
+           group at the bottom and nothing else. The split the groups were built around is
+           what made it a permission check rather than a rebuild. -->
+      @if (auth.isAdmin()) {
       <!-- Two groups, deliberately. Everything above the rule follows the worker scope;
            everything below is the organization's and is the same whoever you are looking
-           at. Splitting them NOW is what makes a later "this worker sees only their own
-           things" a permission check rather than a rebuild. -->
+           at. -->
       <div class="nav__group">{{ auth.activeStaff()?.name ?? 'Organization' }}</div>
       <a class="nav__item" data-tour="nav-dashboard" routerLink="/bookings/dashboard" routerLinkActive="nav__item--active">
         <svg class="nav__icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
@@ -159,9 +175,29 @@
         </svg>
         <span>Settings</span>
       </a>
+      }
+
+      <!-- Everyone's own, admin or worker (§38). An owner who also shoots needs these as
+           much as a worker does: it is where their own calendar, sending address and
+           payouts are connected, which no admin page can do for them. -->
+      <div class="nav__group nav__group--you">You</div>
+      <a class="nav__item" routerLink="/bookings/my-jobs" routerLinkActive="nav__item--active">
+        <svg class="nav__icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+          <rect x="3" y="4" width="14" height="13" rx="2"/><path d="M7 2v4M13 2v4M3 9h14"/>
+          <path d="M7.5 12.5l1.5 1.5 3-3.5"/>
+        </svg>
+        <span>My jobs</span>
+      </a>
+      <a class="nav__item" routerLink="/bookings/me" routerLinkActive="nav__item--active">
+        <svg class="nav__icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+          <circle cx="10" cy="7" r="3.2"/><path d="M3.5 17c0-3.4 2.9-5.2 6.5-5.2s6.5 1.8 6.5 5.2"/>
+        </svg>
+        <span>My account</span>
+      </a>
     </nav>
 
     <div class="sidebar__footer">
+      @if (auth.isAdmin()) {
       <button class="sync-btn" (click)="data.syncCalendar()" [disabled]="data.syncing()">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"
              [class.sync-btn__icon--spinning]="data.syncing()">
@@ -173,6 +209,7 @@
 
       @if (data.syncResult()) {
         <div class="sync-result">{{ data.syncResult() }}</div>
+      }
       }
     </div>
   </aside>

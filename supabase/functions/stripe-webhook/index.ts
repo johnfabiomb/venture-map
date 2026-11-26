@@ -39,7 +39,9 @@ Deno.serve(async (req) => {
     );
     // Idempotent with confirm-payment (success-page return) — keyed on the intent id.
     try {
-      const result = await recordSucceededIntent(supabase, intent);
+      // `event.account` is present on connected-account events and absent on platform
+      // ones, which is exactly the distinction payments.stripe_account_id records (§38).
+      const result = await recordSucceededIntent(supabase, intent, event.account ?? null);
       if (result.recorded) {
         console.log(`Payment ${intent.metadata?.payment_type} recorded for ${intent.metadata?.booking_ref}`);
       } else {

@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders as _cors } from '../_shared/cors.ts';
-import { platformStripe, resolveOrgStripe, chargeRouting, isSetupError } from '../_shared/stripe.ts';
+import { platformStripe, resolvePayee, chargeRouting, isSetupError } from '../_shared/stripe.ts';
 const corsHeaders = { ..._cors, 'Content-Type': 'application/json' };
 const json = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s, headers: corsHeaders });
 
@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
     }
 
     const { data: inv } = await service.from('invoices')
-      .select('id, org_id, booking_id, status, number_year, number_seq, title')
+      .select('id, org_id, staff_id, booking_id, status, number_year, number_seq, title')
       .eq('id', link.invoice_id).is('deleted_at', null).maybeSingle();
     if (!inv) return json({ error: 'Invalid or expired link' }, 400);
     // A draft has not been issued to anyone, and a void invoice is withdrawn.
@@ -56,7 +56,9 @@ Deno.serve(async (req) => {
 
     if (balance <= 0) return json({ error: 'This invoice is already fully paid' }, 400);
 
-    const orgStripe = await resolveOrgStripe(service, inv.org_id);
+    // The invoice carries its own worker (§15), which is also who gets paid for it in
+    // person mode — the same worker invoice_sender_status sends it as (§37/§38).
+    const orgStripe = await resolvePayee(service, inv.org_id, inv.staff_id ?? null);
     if (orgStripe.accountId && !orgStripe.chargesEnabled) {
       return json({ error: 'This business has not finished payment setup yet.' }, 400);
     }

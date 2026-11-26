@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders as _cors } from '../_shared/cors.ts';
-import { platformStripe, resolveOrgStripe, chargeRouting, isSetupError } from '../_shared/stripe.ts';
+import { platformStripe, resolvePayee, chargeRouting, isSetupError } from '../_shared/stripe.ts';
 const corsHeaders = { ..._cors, 'Content-Type': 'application/json' };
 
 Deno.serve(async (req) => {
@@ -20,7 +20,7 @@ Deno.serve(async (req) => {
 
     const { data: link } = await supabase
       .from('booking_links')
-      .select('is_active, expires_at, deleted_at, booking_id, bookings(id, org_id, booking_ref, title, start_at, price_total, allow_card, deposit_percent, deposit_allowed, status, deleted_at)')
+      .select('is_active, expires_at, deleted_at, booking_id, bookings(id, org_id, staff_id, booking_ref, title, start_at, price_total, allow_card, deposit_percent, deposit_allowed, status, deleted_at)')
       .eq('token', token)
       .single();
 
@@ -39,7 +39,7 @@ Deno.serve(async (req) => {
     }
 
     const booking = link.bookings as {
-      id: string; org_id: string; booking_ref: string; title: string; start_at: string; price_total: number;
+      id: string; org_id: string; staff_id: string | null; booking_ref: string; title: string; start_at: string; price_total: number;
       allow_card: boolean; deposit_percent: number | null; deposit_allowed: boolean | null;
       status: string; deleted_at: string | null;
     };
@@ -112,7 +112,8 @@ Deno.serve(async (req) => {
 
     // Route to the org's connected account (direct charge + platform fee) or fall back
     // to the platform account. Reject if the org connected but hasn't finished onboarding.
-    const orgStripe = await resolveOrgStripe(supabase, booking.org_id);
+    // The worker on the booking decides whose account this lands on in person mode (§38).
+    const orgStripe = await resolvePayee(supabase, booking.org_id, booking.staff_id ?? null);
     if (orgStripe.accountId && !orgStripe.chargesEnabled) {
       return new Response(JSON.stringify({ error: 'This business has not finished payment setup yet.' }), { status: 400, headers: corsHeaders });
     }

@@ -242,6 +242,13 @@
       }
 
       @case ('email') {
+        <div class="card card--note">
+          <p class="note-line">
+            Invoices currently leave
+            <strong>{{ emailMode() === 'person' ? 'from the worker who did the job' : 'from the business address' }}</strong>.
+            <button type="button" class="link-btn" (click)="setTab('team')">Change this under Team</button>
+          </p>
+        </div>
         <div class="card">
           <h2 class="card__h">Send invoices from your own address</h2>
           <p class="hint">
@@ -347,15 +354,94 @@
       }
 
       @case ('team') {
+        <!-- ── How this business runs: one for everybody, or each person their own ──
+             Put here, with the people, because that is the question it answers. The Email
+             and Payments tabs each point at it rather than carrying a copy. -->
+        <div class="card">
+          <h2 class="card__h">How this business is set up</h2>
+          <p class="hint hint--lead">
+            Three choices, and each one says whether something belongs to the business or
+            to the person doing the work. You can mix them freely.
+          </p>
+
+          <div class="modes">
+            <div class="modes__block">
+              <div class="modes__title">Calendar</div>
+              <div class="modes__opts">
+                <button type="button" class="mode" [class.mode--on]="calendarMode() === 'org'"
+                        (click)="setMode('calendar', 'org')">
+                  <span class="mode__name">One diary for everyone</span>
+                  <span class="mode__why">Every job on the business calendar. It blocks new
+                    bookings, so only one job can run at a time.</span>
+                </button>
+                <button type="button" class="mode" [class.mode--on]="calendarMode() === 'person'"
+                        (click)="setMode('calendar', 'person')">
+                  <span class="mode__name">Each person their own</span>
+                  <span class="mode__why">Their jobs on their calendar, their own diary
+                    blocks their bookings. Two people can be booked at once.</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="modes__block">
+              <div class="modes__title">Invoice email</div>
+              <div class="modes__opts">
+                <button type="button" class="mode" [class.mode--on]="emailMode() === 'org'"
+                        (click)="setMode('email', 'org')">
+                  <span class="mode__name">One address</span>
+                  <span class="mode__why">Everything leaves from the business address,
+                    whoever did the job.</span>
+                </button>
+                <button type="button" class="mode" [class.mode--on]="emailMode() === 'person'"
+                        (click)="setMode('email', 'person')">
+                  <span class="mode__name">Each person sends their own</span>
+                  <span class="mode__why">From the mailbox of the worker who did the job, so
+                    the client can reply to them. Falls back to the business address.</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="modes__block">
+              <div class="modes__title">Card payments</div>
+              <div class="modes__opts">
+                <button type="button" class="mode" [class.mode--on]="paymentsMode() === 'org'"
+                        (click)="setMode('payments', 'org')">
+                  <span class="mode__name">All to the business</span>
+                  <span class="mode__why">Every card payment lands in the business Stripe
+                    account.</span>
+                </button>
+                <button type="button" class="mode" [class.mode--on]="paymentsMode() === 'person'"
+                        (click)="setMode('payments', 'person')">
+                  <span class="mode__name">Each person paid directly</span>
+                  <span class="mode__why">Straight into the worker's own Stripe account.
+                    Anyone not set up yet is still paid through the business.</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <p class="hint">
+            Each person connects their own calendar, mailbox and account on their
+            <strong>My account</strong> page. You can also do it for them from
+            <strong>Staff</strong>, but then they have to be at your screen for the Google
+            and Stripe sign-in.
+          </p>
+        </div>
+
         <div class="card">
           <h2 class="card__h">Team</h2>
           <p class="hint">People who can manage this organization.</p>
           <p class="hint">
             An <strong>admin</strong> has full access: they can see and change every booking,
-            invoice and client in this organization, and remove other admins. There is no
-            narrower role yet. To make someone a <strong>bookable worker</strong> (so jobs can
-            be assigned to them), add them under <strong>Staff</strong> as well and link the
-            two with “Signs in as”.
+            invoice and client in this organization, and remove other admins.
+            A <strong>worker</strong> signs in to their own jobs and their own account page
+            and sees nothing else of the business: no other people's bookings, no invoices,
+            no clients, no settings.
+          </p>
+          <p class="hint">
+            Fill in <strong>Also add as a worker</strong> below and they arrive on the roster
+            ready to be booked. Someone already on the roster is linked to their login under
+            <strong>Staff</strong> with “Signs in as”.
           </p>
 
           @if (membersLoading()) { <p class="muted">Loading…</p> }
@@ -422,6 +508,16 @@
 
       <!-- ── Payments (Stripe Connect) ────────────────────────────── -->
       @case ('payments') {
+        <!-- Where the money goes is decided with the people (§38); this tab is about the
+             account itself. Pointing rather than repeating: two copies of a money switch
+             is how one of them ends up lying. -->
+        <div class="card card--note">
+          <p class="note-line">
+            Card payments currently go
+            <strong>{{ paymentsMode() === 'person' ? 'to each worker\'s own account' : 'to the business account' }}</strong>.
+            <button type="button" class="link-btn" (click)="setTab('team')">Change this under Team</button>
+          </p>
+        </div>
         <div class="card">
           <div class="card__head">
             <h2 class="card__h">Payments (Stripe)</h2>

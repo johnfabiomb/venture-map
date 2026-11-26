@@ -40,3 +40,12 @@
   .cal { gap: 6px 10px; }
   .cal__color { width: 100%; }
 }
+
+// ── Payouts per worker (§38) ────────────────────────────────────────────────
+.roster-note { margin: 0 0 14px; font-size: 12.5px; color: $text-3; line-height: 1.55; }
+.pay { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px;
+  padding-top: 8px; border-top: 1px dashed $border; }
+.pay__state { font-size: 12.5px; color: $text-2;
+  &--on { color: #15803d; }
+  &--warn { color: #b45309; }
+}

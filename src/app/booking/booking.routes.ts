@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { adminGuard, loginGuard } from '@booking/core/guards/booking-auth.guards';
+import { adminGuard, loginGuard, memberGuard } from '@booking/core/guards/booking-auth.guards';
 
 export const bookingRoutes: Routes = [
   // ── Public (no auth) ──────────────────────────────────────────────
@@ -71,80 +71,110 @@ export const bookingRoutes: Routes = [
         loadComponent: () => import('@booking/auth/login/login.component').then(m => m.LoginComponent),
       },
       {
+        // Any member, including a worker (§38). The admin pages below carry `adminGuard`
+        // themselves — the shell is the building, not the office.
         path: '',
-        canActivate: [adminGuard],
+        canActivate: [memberGuard],
         loadComponent: () => import('@booking/platform/platform-shell/platform-shell.component').then(m => m.PlatformShellComponent),
         children: [
           { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
+          // ── A person's own two pages: theirs whatever their role ──────────
+          {
+            // Their profile, their calendar, their sending address, their payouts.
+            path: 'me',
+            loadComponent: () => import('@booking/platform/account/my-account.component').then(m => m.MyAccountComponent),
+          },
+          {
+            // A worker's own diary. Admins have the full bookings list instead, but this
+            // page is open to them too: an owner who also shoots is a worker as well.
+            path: 'my-jobs',
+            loadComponent: () => import('@booking/platform/my-jobs/my-jobs.component').then(m => m.MyJobsComponent),
+          },
           {
             path: 'dashboard',
+            canActivate: [adminGuard],
             loadComponent: () => import('@booking/platform/dashboard/dashboard.component').then(m => m.DashboardComponent),
           },
           {
             path: 'list',
+            canActivate: [adminGuard],
             loadComponent: () => import('@booking/platform/bookings/booking-list/booking-list.component').then(m => m.BookingListComponent),
           },
           {
             path: 'new',
+            canActivate: [adminGuard],
             loadComponent: () => import('@booking/platform/bookings/booking-form/booking-form.component').then(m => m.BookingFormComponent),
           },
           {
             path: ':id/edit',
+            canActivate: [adminGuard],
             loadComponent: () => import('@booking/platform/bookings/booking-form/booking-form.component').then(m => m.BookingFormComponent),
           },
           {
             path: 'expenses',
+            canActivate: [adminGuard],
             loadComponent: () => import('@booking/platform/expenses/expenses-admin.component').then(m => m.ExpensesAdminComponent),
           },
           {
             path: 'organizations',
+            canActivate: [adminGuard],
             loadComponent: () => import('@booking/platform/organizations/organizations.component').then(m => m.OrganizationsComponent),
           },
           {
             path: 'invoices',
+            canActivate: [adminGuard],
             loadComponent: () => import('@booking/platform/invoices/invoices-admin.component').then(m => m.InvoicesAdminComponent),
           },
           {
             // Standalone invoice — no booking, no time slot. Must precede 'invoices/edit/:invoiceId'
             // so 'new' isn't captured as an id.
             path: 'invoices/new',
+            canActivate: [adminGuard],
             loadComponent: () => import('@booking/platform/invoices/invoice-edit.component').then(m => m.InvoiceEditComponent),
           },
           {
             // Keyed on the INVOICE id — the only way to open an invoice that has no booking.
             path: 'invoices/edit/:invoiceId',
+            canActivate: [adminGuard],
             loadComponent: () => import('@booking/platform/invoices/invoice-edit.component').then(m => m.InvoiceEditComponent),
           },
           {
             // Keyed on the BOOKING id (kept: the booking detail page links here).
             // Literal segment, so it precedes the catch-all ':id' below.
             path: 'invoice-edit/:id',
+            canActivate: [adminGuard],
             loadComponent: () => import('@booking/platform/invoices/invoice-edit.component').then(m => m.InvoiceEditComponent),
           },
           {
             path: 'clients',
+            canActivate: [adminGuard],
             loadComponent: () => import('@booking/platform/clients/client-list/client-list.component').then(m => m.ClientListComponent),
           },
           {
             path: 'services',
+            canActivate: [adminGuard],
             loadComponent: () => import('@booking/platform/services/services-admin.component').then(m => m.ServicesAdminComponent),
           },
           {
             path: 'staff',
+            canActivate: [adminGuard],
             loadComponent: () => import('@booking/platform/staff/staff-admin.component').then(m => m.StaffAdminComponent),
           },
           {
             path: 'settings',
+            canActivate: [adminGuard],
             loadComponent: () => import('@booking/platform/settings/settings-admin.component').then(m => m.SettingsAdminComponent),
           },
           {
             path: 'work',
+            canActivate: [adminGuard],
             loadComponent: () => import('@booking/platform/work/work-board.component').then(m => m.WorkBoardComponent),
           },
           {
             // Keep LAST: ':id' matches a single segment, so it must come after all
             // the literal routes above (list/new/clients/…) to avoid shadowing them.
             path: ':id',
+            canActivate: [adminGuard],
             loadComponent: () => import('@booking/platform/bookings/booking-detail/booking-detail.component').then(m => m.BookingDetailComponent),
           },
         ],

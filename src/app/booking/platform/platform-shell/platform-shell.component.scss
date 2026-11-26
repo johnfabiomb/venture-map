@@ -87,6 +87,8 @@
   text-decoration: none;
   cursor: pointer;
   &:hover, &--active { background: rgba(255, 255, 255, 0.12); }
+  // A worker sees where they are, not a control: no pointer, no hover lift.
+  &--plain { cursor: default; &:hover { background: rgba(255, 255, 255, 0.06); } }
   &__name { font-size: 13px; font-weight: 700; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   &__chevron { width: 16px; height: 16px; color: rgba(255, 255, 255, 0.6); flex-shrink: 0; }
 }
@@ -262,6 +264,9 @@
   letter-spacing: 0.08em; color: $text-3;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   &--org { margin-top: 14px; padding-top: 12px; border-top: 1px solid $border; }
+  // The person's own group (§38). Same rule above it as the org group, because it is the
+  // same kind of boundary: a different owner of the things below it.
+  &--you { margin-top: 14px; padding-top: 12px; border-top: 1px solid $border; }
 }
 
 /* "How this works" — opens the page's guided tour. In the sidebar rather than each page's

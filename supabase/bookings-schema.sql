@@ -4780,3 +4780,484 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.staff_calendar_status(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.staff_calendar_status(uuid) TO authenticated;
+
+
+-- ═══ 38. ONE BUSINESS, OR EACH PERSON THEIR OWN ══════════════════════════════════
+-- §28 gave a worker their own calendar and §37 their own sending address, each with the
+-- same hard-coded precedence: the person's own if they have one, else the organisation's.
+-- That is one of two businesses. The other runs a single diary, a single mailbox and a
+-- single bank account for everybody, and for that business a worker connecting their own
+-- Google is a mistake waiting to happen rather than a feature.
+--
+-- So the precedence becomes a SETTING, per capability, and `person` mode extends to money:
+-- a worker can connect their own Stripe account and the card payments for the jobs they do
+-- land there instead of in the organisation's account.
+--
+-- ⚠ DEFAULTS ARE TODAY'S BEHAVIOUR, NOT A PREFERENCE. calendar_mode and email_mode default
+-- to 'person' because that is exactly what §28/§37 already do, and a migration must never
+-- quietly change where a live organisation's events and invoices go. payments_mode defaults
+-- to 'org' for the same reason: today every charge lands on the organisation's account, and
+-- moving money is the one change that must be chosen explicitly.
+ALTER TABLE public.organizations
+  ADD COLUMN IF NOT EXISTS calendar_mode TEXT NOT NULL DEFAULT 'person'
+    CHECK (calendar_mode IN ('org','person')),
+  ADD COLUMN IF NOT EXISTS email_mode    TEXT NOT NULL DEFAULT 'person'
+    CHECK (email_mode    IN ('org','person')),
+  ADD COLUMN IF NOT EXISTS payments_mode TEXT NOT NULL DEFAULT 'org'
+    CHECK (payments_mode IN ('org','person'));
+
+COMMENT ON COLUMN public.organizations.calendar_mode IS
+  'org = one business diary for everyone; person = each worker their own (§28 behaviour).';
+COMMENT ON COLUMN public.organizations.email_mode IS
+  'org = every invoice leaves from the business address; person = the worker who did the job sends it (§37 behaviour).';
+COMMENT ON COLUMN public.organizations.payments_mode IS
+  'org = all card payments to the business Stripe account; person = to the worker''s own connected account when it is ready.';
+
+-- These three ARE admin-editable, unlike the stripe_* columns beside them: choosing
+-- "each person their own" cannot name an account, it can only defer to one the person
+-- onboarded themselves through Stripe. §14's blanket REVOKE means a column is invisible
+-- to admin writes until it is named here, and the failure is silent.
+GRANT UPDATE (calendar_mode, email_mode, payments_mode) ON public.organizations TO authenticated;
+
+
+-- ── 38a. The worker's own Stripe account ───────────────────────────────────
+-- Mirrors organizations.stripe_* (§2/§14). Standard Connect account, minted by
+-- connect-stripe-start and onboarded by the WORKER at Stripe — so the id can never be an
+-- account somebody else typed in.
+ALTER TABLE public.staff
+  ADD COLUMN IF NOT EXISTS stripe_account_id        TEXT,
+  ADD COLUMN IF NOT EXISTS stripe_charges_enabled   BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS stripe_details_submitted BOOLEAN NOT NULL DEFAULT false;
+
+-- ⚠ THE SAME HOLE §14 CLOSED ON `organizations`, NOW OPEN ON `staff`.
+-- `staff_admin` is an RLS policy FOR ALL and `authenticated` held a TABLE-level UPDATE
+-- grant, so without this an org admin could PATCH staff.stripe_account_id straight over
+-- PostgREST and point every one of that worker's card payments at an account they own.
+-- RLS is row-level only, so the fix is column-level privileges: revoke the blanket write
+-- and grant it back on the columns the app actually writes.
+--
+-- Writes NOT in these lists and why they still work: `user_id` goes through
+-- link_staff_user (SECURITY DEFINER, validated against org membership), `deleted_at`
+-- through soft_delete (§18), and both stripe_* and the row created for a brand-new
+-- worker from an invitation through SECURITY DEFINER functions, which ignore grants.
+--
+-- ⚠ ADDING A COLUMN HERE IS NOT OPTIONAL — same silent failure as §14: PostgREST updates
+-- zero rows and returns no error, so the Staff page says "saved" and nothing persists.
+-- `org_id` is deliberately absent from the UPDATE list: a worker must not be movable
+-- between organisations by a column write.
+REVOKE INSERT, UPDATE ON public.staff FROM authenticated;
+GRANT  INSERT (org_id, name, email, is_bookable, calendar_color_id) ON public.staff TO authenticated;
+GRANT  UPDATE (name, email, is_bookable, calendar_color_id)         ON public.staff TO authenticated;
+
+-- Written by connect-stripe-start / connect-stripe-status only. service_role, because
+-- these are the columns that decide where money lands.
+CREATE OR REPLACE FUNCTION public.staff_stripe_store(
+  p_staff uuid, p_account_id text, p_charges_enabled boolean, p_details_submitted boolean)
+RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  UPDATE staff
+     SET stripe_account_id        = COALESCE(p_account_id, stripe_account_id),
+         stripe_charges_enabled   = COALESCE(p_charges_enabled, stripe_charges_enabled),
+         stripe_details_submitted = COALESCE(p_details_submitted, stripe_details_submitted)
+   WHERE id = p_staff AND deleted_at IS NULL;
+  IF NOT FOUND THEN RAISE EXCEPTION 'staff_not_found'; END IF;
+END $$;
+REVOKE ALL ON FUNCTION public.staff_stripe_store(uuid,text,boolean,boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.staff_stripe_store(uuid,text,boolean,boolean) TO service_role;
+
+-- What the admin UI may know about the roster's payment setup. The sibling of
+-- staff_calendar_status (§28), and like it: one row per worker so the Staff page asks once.
+-- `ready` is the only field the page should branch on — an account id with onboarding
+-- unfinished takes no money, and showing it as connected is how an admin ends up
+-- believing a worker is being paid when the charges are going somewhere else.
+CREATE OR REPLACE FUNCTION public.staff_payment_status(p_org uuid)
+RETURNS TABLE(staff_id uuid, staff_name text, connected boolean, ready boolean,
+              details_submitted boolean)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF NOT (public.is_org_admin(p_org) OR public.is_platform_admin()) THEN
+    RAISE EXCEPTION 'forbidden' USING errcode = '42501';
+  END IF;
+  RETURN QUERY
+    SELECT s.id, s.name,
+           (s.stripe_account_id IS NOT NULL),
+           (s.stripe_account_id IS NOT NULL AND s.stripe_charges_enabled),
+           s.stripe_details_submitted
+      FROM staff s
+     WHERE s.org_id = p_org AND s.deleted_at IS NULL
+     ORDER BY s.name;
+END $$;
+REVOKE ALL ON FUNCTION public.staff_payment_status(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.staff_payment_status(uuid) TO authenticated;
+
+
+-- ── 38b. The person's own page ─────────────────────────────────────────────
+-- Everything "My account" needs, in ONE call, for whoever is signed in. It exists because
+-- the alternative is a worker-role member reading `staff`, `staff_google_accounts` and
+-- `staff` again for Stripe: three reads, two of which must stay closed to them, and a
+-- fourth for the organisation's modes. Here the row is theirs by construction —
+-- it is the roster row belonging to auth.uid() — so there is no id to pass and nothing to
+-- authorise beyond membership of the organisation.
+--
+-- No tokens, ever (§28a). `can_send`/`can_calendar` are the stored SCOPES, the same
+-- question invoice_sender_status asks, so the page cannot promise a half of the connection
+-- that Google would refuse.
+--
+-- A signed-in person with no roster row is normal, not an error: an owner who set the
+-- business up has an org_members row and no `staff` row until they put themselves on the
+-- roster. `staff` comes back null and update_my_profile below creates it on first save.
+-- ⚠ `current_staff_id` is NOT used to resolve the row in §38b/§38c, deliberately. It is
+-- SECURITY DEFINER, so it bypasses RLS and therefore the restrictive `hide_deleted`
+-- policy, and it carries no `deleted_at` filter of its own — it answers with a
+-- soft-deleted roster row. A function built on that would show a removed worker their old
+-- profile and let them write to it. §18's rule is that a SECURITY DEFINER reader adds the
+-- filter itself, so these resolve the row directly.
+CREATE OR REPLACE FUNCTION public.my_profile(p_org uuid)
+RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  o RECORD; s RECORD; g RECORD; v_role text; v_staff uuid;
+  -- Built up rather than assembled in one CASE expression at the end, and that is a
+  -- correctness point, not a style one: a `CASE WHEN v_staff IS NULL THEN NULL ELSE
+  -- jsonb_build_object(..., s.id, ...) END` still EVALUATES `g.google_email` in its own
+  -- WHEN condition, and with no roster row neither record was ever selected into — so
+  -- plpgsql raises "record g is not assigned yet" for precisely the person this function
+  -- exists to serve: someone opening their account page for the first time.
+  v_staff_json  jsonb := NULL;
+  v_google_json jsonb := NULL;
+  v_stripe_json jsonb := NULL;
+BEGIN
+  IF NOT public.is_org_member(p_org) THEN
+    RAISE EXCEPTION 'forbidden' USING errcode = '42501';
+  END IF;
+
+  SELECT name, slug, calendar_mode, email_mode, payments_mode
+    INTO o FROM organizations WHERE id = p_org;
+  SELECT role INTO v_role FROM org_members WHERE org_id = p_org AND user_id = auth.uid();
+
+  SELECT st.id INTO v_staff FROM staff st
+   WHERE st.org_id = p_org AND st.user_id = auth.uid() AND st.deleted_at IS NULL;
+  IF v_staff IS NOT NULL THEN
+    SELECT id, name, email, calendar_color_id, is_bookable,
+           (stripe_account_id IS NOT NULL) AS stripe_connected,
+           (stripe_account_id IS NOT NULL AND stripe_charges_enabled) AS stripe_ready,
+           stripe_details_submitted
+      INTO s FROM staff WHERE id = v_staff;
+
+    v_staff_json := jsonb_build_object(
+      'id', s.id, 'name', s.name, 'email', s.email,
+      'calendar_color_id', s.calendar_color_id, 'is_bookable', s.is_bookable);
+    v_stripe_json := jsonb_build_object(
+      'connected', s.stripe_connected, 'ready', s.stripe_ready,
+      'details_submitted', s.stripe_details_submitted);
+
+    SELECT google_email, scopes, connected_at, last_used_at, last_error
+      INTO g FROM staff_google_accounts WHERE staff_id = v_staff;
+    IF FOUND THEN
+      -- The stored SCOPES, not the presence of a row: the same question
+      -- invoice_sender_status asks (§37), so the page cannot offer a half of the
+      -- connection that Google would refuse.
+      v_google_json := jsonb_build_object(
+        'email', g.google_email,
+        'can_calendar', ('https://www.googleapis.com/auth/calendar' = ANY(g.scopes)),
+        'can_send',     ('https://www.googleapis.com/auth/gmail.send' = ANY(g.scopes)),
+        'connected_at', g.connected_at, 'last_used_at', g.last_used_at,
+        'last_error', g.last_error);
+    END IF;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'org', jsonb_build_object(
+      'id', p_org, 'name', o.name, 'slug', o.slug,
+      'calendar_mode', o.calendar_mode, 'email_mode', o.email_mode,
+      'payments_mode', o.payments_mode),
+    'role', v_role,
+    'is_admin', v_role IN ('owner','admin'),
+    'staff',  v_staff_json,
+    'google', v_google_json,
+    'stripe', v_stripe_json);
+END $$;
+REVOKE ALL ON FUNCTION public.my_profile(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.my_profile(uuid) TO authenticated;
+
+-- The person edits their OWN roster line. Deliberately narrow: name, contact email and
+-- their colour on the shared calendar, which is everything that is theirs to say.
+--
+-- `is_bookable` is NOT here and that is a product decision, not an omission: whether
+-- clients can book someone is the business's call, it lives on the Staff page, and a
+-- worker switching themselves off would silently stop the public booking page offering
+-- them with nothing to explain why.
+--
+-- Creates the row when they have none, so an owner who was never on the roster can set
+-- up their own calendar and payouts without an admin detour.
+--
+-- is_bookable is TRUE on a row created this way, and the reason is not convenience: the
+-- flag is what the booking form filters on, so a false one is a worker nobody can assign
+-- a job to, with nothing anywhere telling an admin to go and tick a box. It cannot put
+-- them in front of a client either way - the public page lists workers through
+-- staff_services, and only an admin assigns a service.
+CREATE OR REPLACE FUNCTION public.update_my_profile(
+  p_org uuid, p_name text, p_email text, p_color text)
+RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_staff uuid; v_name text;
+BEGIN
+  IF NOT public.is_org_member(p_org) THEN
+    RAISE EXCEPTION 'forbidden' USING errcode = '42501';
+  END IF;
+  v_name := btrim(COALESCE(p_name, ''));
+  IF v_name = '' THEN RETURN jsonb_build_object('ok', false, 'error', 'name_required'); END IF;
+
+  SELECT st.id INTO v_staff FROM staff st
+   WHERE st.org_id = p_org AND st.user_id = auth.uid() AND st.deleted_at IS NULL;
+  IF v_staff IS NULL THEN
+    -- Removed from the roster, and still holding a login. The unique index on
+    -- (org_id, user_id) does not exclude soft-deleted rows, so the insert below would
+    -- fail with a bare constraint violation and the page would show "could not save".
+    -- Answered instead of resurrected: an admin removed them, and undoing that from the
+    -- removed person's own page is not a decision this function gets to make.
+    IF EXISTS (SELECT 1 FROM staff
+                WHERE org_id = p_org AND user_id = auth.uid() AND deleted_at IS NOT NULL) THEN
+      RETURN jsonb_build_object('ok', false, 'error', 'removed_from_roster');
+    END IF;
+    INSERT INTO staff (org_id, user_id, name, email, is_bookable, calendar_color_id)
+    VALUES (p_org, auth.uid(), v_name, NULLIF(btrim(COALESCE(p_email,'')),''), true,
+            NULLIF(p_color,''))
+    RETURNING id INTO v_staff;
+    RETURN jsonb_build_object('ok', true, 'staff_id', v_staff, 'created', true);
+  END IF;
+
+  UPDATE staff
+     SET name = v_name,
+         email = NULLIF(btrim(COALESCE(p_email,'')),''),
+         calendar_color_id = NULLIF(p_color,'')
+   WHERE id = v_staff;
+  RETURN jsonb_build_object('ok', true, 'staff_id', v_staff, 'created', false);
+END $$;
+REVOKE ALL ON FUNCTION public.update_my_profile(uuid,text,text,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.update_my_profile(uuid,text,text,text) TO authenticated;
+
+
+-- ── 38c. A worker's own jobs ───────────────────────────────────────────────
+-- A worker-role member can sign in now, so they need to see the work that is theirs. One
+-- SECURITY DEFINER read rather than new RLS policies on bookings/clients: the policies
+-- would have to open `clients` to every org member to be useful (a job you cannot phone
+-- about is not a job), and that is a wide door to open for a narrow need. Here the shape
+-- of the answer IS the permission - their own bookings, with the client's contact and
+-- nothing else from that client's record.
+--
+-- Admins use the ordinary bookings list, which already shows everything; this is for the
+-- person whose only job on the platform is their own diary.
+CREATE OR REPLACE FUNCTION public.my_jobs(
+  p_org uuid, p_from timestamptz DEFAULT now() - interval '30 days',
+  p_to timestamptz DEFAULT now() + interval '180 days')
+RETURNS TABLE(id uuid, booking_ref text, title text, status text,
+              start_at timestamptz, end_at timestamptz, price_total numeric,
+              service_name text, client_name text, client_phone text, client_email text,
+              location text, notes text)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_staff uuid;
+BEGIN
+  IF NOT public.is_org_member(p_org) THEN
+    RAISE EXCEPTION 'forbidden' USING errcode = '42501';
+  END IF;
+  -- Aliased, and that is not style: this function RETURNS TABLE(id uuid, ...), so `id`,
+  -- `status`, `title`, `notes` and the rest are plpgsql OUT VARIABLES. An unqualified
+  -- `SELECT id FROM staff` collides with the variable of the same name and Postgres
+  -- raises "column reference id is ambiguous" — at RUN time, from inside the function,
+  -- with nothing failing at parse time to warn you.
+  SELECT st.id INTO v_staff FROM staff st
+   WHERE st.org_id = p_org AND st.user_id = auth.uid() AND st.deleted_at IS NULL;
+  IF v_staff IS NULL THEN RETURN; END IF;   -- no roster row = no jobs, not an error
+
+  RETURN QUERY
+    SELECT b.id, b.booking_ref, b.title, b.status::text, b.start_at, b.end_at, b.price_total,
+           sv.name,
+           -- A quick booking has no client row, only a typed name (booking_has_name):
+           -- without the fallback a walk-in job shows the worker a blank customer.
+           COALESCE(c.name, b.contact_name), c.phone, c.email, b.location, b.notes
+      FROM bookings b
+      LEFT JOIN services sv ON sv.id = b.service_id
+      LEFT JOIN clients  c  ON c.id  = b.client_id
+     WHERE b.org_id = p_org
+       AND b.staff_id = v_staff
+       AND b.deleted_at IS NULL
+       AND b.status NOT IN ('hold','expired')
+       AND b.start_at >= p_from AND b.start_at <= p_to
+     ORDER BY b.start_at;
+END $$;
+REVOKE ALL ON FUNCTION public.my_jobs(uuid,timestamptz,timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.my_jobs(uuid,timestamptz,timestamptz) TO authenticated;
+
+
+-- ── 38d. WHERE THE MONEY LANDS ─────────────────────────────────────────────
+-- The sibling of invoice_sender_status (§37), and the same rule applies: the precedence
+-- lives HERE, once. Two implementations of "which Stripe account" is how a settings page
+-- starts telling a worker they are being paid directly while the charge goes elsewhere.
+--
+-- Precedence:
+--   payments_mode = 'person' AND that worker's account is READY  → the worker's account
+--   anything else                                                → the organisation's
+--                                                                  (or the platform
+--                                                                  fallback §26 allows)
+--
+-- ⚠ "READY" means onboarding finished at Stripe, and a worker who has not finished falls
+-- through to the ORGANISATION rather than failing the payment. That is deliberate and it
+-- is the opposite of §26's fail-closed rule, because it is a different question. §26 is
+-- about another tenant's money reaching the PLATFORM owner's account, which is money in a
+-- stranger's hands. This is a job the organisation sold, landing in the organisation's own
+-- account, which it can settle with its worker afterwards. A refused card is the only
+-- outcome here that cannot be put right later, and both the worker's own page and the
+-- admin's Staff page say so in plain words while the account is unfinished.
+CREATE OR REPLACE FUNCTION public.payee_for(p_org uuid, p_staff uuid)
+RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE o RECORD; s RECORD;
+BEGIN
+  SELECT payments_mode, stripe_account_id, stripe_charges_enabled,
+         application_fee_bps, platform_charges_allowed
+    INTO o FROM organizations WHERE id = p_org;
+  IF NOT FOUND THEN RAISE EXCEPTION 'org_not_found' USING errcode = 'P0002'; END IF;
+
+  IF o.payments_mode = 'person' AND p_staff IS NOT NULL THEN
+    SELECT stripe_account_id, stripe_charges_enabled INTO s
+      FROM staff
+     WHERE id = p_staff AND org_id = p_org AND deleted_at IS NULL;
+    IF FOUND AND s.stripe_account_id IS NOT NULL AND s.stripe_charges_enabled THEN
+      RETURN jsonb_build_object(
+        'kind', 'worker', 'staff_id', p_staff,
+        'account_id', s.stripe_account_id,
+        'charges_enabled', true,
+        'fee_bps', o.application_fee_bps,
+        -- Never relevant for a worker: there IS an account, so the platform fallback
+        -- cannot be reached from this branch. Stated so the shape is the same either way.
+        'platform_charges_allowed', false);
+    END IF;
+  END IF;
+
+  RETURN jsonb_build_object(
+    'kind', CASE WHEN o.stripe_account_id IS NULL THEN 'platform' ELSE 'org' END,
+    'staff_id', NULL,
+    'account_id', o.stripe_account_id,
+    'charges_enabled', o.stripe_charges_enabled,
+    'fee_bps', o.application_fee_bps,
+    'platform_charges_allowed', o.platform_charges_allowed);
+END $$;
+REVOKE ALL ON FUNCTION public.payee_for(uuid, uuid) FROM PUBLIC;
+-- service_role only. The money path is the only caller; the pages that need to EXPLAIN
+-- where payments go read my_profile / staff_payment_status, which carry no account ids.
+GRANT EXECUTE ON FUNCTION public.payee_for(uuid, uuid) TO service_role;
+
+
+-- ── 38e. §37's sender, now a setting ───────────────────────────────────────
+-- Unchanged from §37 except for one condition: the worker branch is only taken when the
+-- organisation runs person-mode email. A business with one mailbox gets one sender even
+-- when a worker has connected their own Google for their calendar - the whole point of
+-- splitting the two scopes is that connecting a diary is not a request to become a sender.
+CREATE OR REPLACE FUNCTION public.invoice_sender_status(p_invoice uuid)
+RETURNS JSONB
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  inv RECORD; org RECORD; st RECORD; g RECORD;
+  v_settings jsonb; v_base jsonb; v_reply text;
+BEGIN
+  SELECT id, org_id, staff_id INTO inv
+    FROM invoices WHERE id = p_invoice AND deleted_at IS NULL;
+  IF NOT FOUND THEN
+    IF auth.uid() IS NOT NULL THEN RAISE EXCEPTION 'forbidden' USING errcode = '42501'; END IF;
+    RAISE EXCEPTION 'invoice_not_found' USING errcode = 'P0002';
+  END IF;
+
+  IF auth.uid() IS NOT NULL
+     AND NOT (public.is_org_admin(inv.org_id) OR public.is_platform_admin()) THEN
+    RAISE EXCEPTION 'forbidden' USING errcode = '42501';
+  END IF;
+
+  SELECT name, invoice_settings, email_mode INTO org
+    FROM organizations WHERE id = inv.org_id;
+  v_settings := COALESCE(org.invoice_settings, '{}'::jsonb);
+
+  v_base := jsonb_build_object(
+    'org_id',      inv.org_id,
+    'staff_id',    inv.staff_id,
+    'email_mode',  org.email_mode,
+    'archive_bcc', NULLIF(v_settings->>'email_archive_bcc', ''),
+    'bcc_self',    COALESCE(v_settings->>'email_bcc_self', '') = 'true');
+
+  IF inv.staff_id IS NOT NULL AND org.email_mode = 'person' THEN
+    SELECT s.name, s.email INTO st
+      FROM staff s WHERE s.id = inv.staff_id AND s.deleted_at IS NULL;
+    SELECT a.google_email INTO g
+      FROM staff_google_accounts a
+     WHERE a.staff_id = inv.staff_id
+       AND 'https://www.googleapis.com/auth/gmail.send' = ANY(a.scopes);
+    IF FOUND AND st.name IS NOT NULL THEN
+      v_reply := CASE WHEN LOWER(COALESCE(st.email, '')) IN ('', LOWER(g.google_email))
+                      THEN NULL ELSE st.email END;
+      RETURN v_base || jsonb_build_object(
+        'kind', 'worker', 'staff_name', st.name,
+        'from_email', g.google_email, 'from_name', st.name, 'reply_to', v_reply);
+    END IF;
+  END IF;
+
+  SELECT a.google_email INTO g
+    FROM org_google_accounts a
+   WHERE a.org_id = inv.org_id
+     AND 'https://www.googleapis.com/auth/gmail.send' = ANY(a.scopes);
+  IF NOT FOUND THEN
+    RETURN v_base || jsonb_build_object(
+      'kind', 'none', 'staff_name', NULL,
+      'from_email', NULL, 'from_name', NULL, 'reply_to', NULL);
+  END IF;
+
+  RETURN v_base || jsonb_build_object(
+    'kind', 'org', 'staff_name', NULL,
+    'from_email', COALESCE(NULLIF(v_settings->>'email_from', ''), g.google_email),
+    'from_name',  COALESCE(NULLIF(v_settings->>'email_from_name', ''), org.name),
+    'reply_to',   NULLIF(v_settings->>'email_reply_to', ''));
+END $$;
+REVOKE ALL ON FUNCTION public.invoice_sender_status(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.invoice_sender_status(uuid) TO authenticated, service_role;
+
+
+-- ── 38f. The organisation's calendar as a PRIMARY, not only a mirror ───────
+-- §28 only ever wanted the org calendar as an extra copy, so org_calendar_credentials
+-- returned nothing unless `calendar_mirror` was on. In org mode that same calendar IS the
+-- diary: the one every job is written to and the one read for availability. So the mirror
+-- requirement becomes the caller's question.
+--
+-- The 1-arg form is DROPPED rather than kept alongside: Postgres would accept both and
+-- then refuse the 1-arg call as ambiguous, which is a runtime failure in the calendar
+-- path and not a compile-time one.
+DROP FUNCTION IF EXISTS public.org_calendar_credentials(uuid);
+CREATE OR REPLACE FUNCTION public.org_calendar_credentials(
+  p_org uuid, p_require_mirror boolean DEFAULT true)
+RETURNS JSONB
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE g RECORD; o RECORD; v_token text;
+BEGIN
+  SELECT calendar_id, calendar_mirror INTO o FROM organizations WHERE id = p_org;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  IF p_require_mirror AND NOT o.calendar_mirror THEN RETURN NULL; END IF;
+  SELECT * INTO g FROM org_google_accounts WHERE org_id = p_org;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  SELECT decrypted_secret INTO v_token FROM vault.decrypted_secrets WHERE id = g.refresh_secret_id;
+  RETURN jsonb_build_object(
+    'refresh_token', v_token, 'google_email', g.google_email,
+    'calendar_id', COALESCE(o.calendar_id,'primary'), 'scopes', g.scopes);
+END $$;
+REVOKE ALL ON FUNCTION public.org_calendar_credentials(uuid, boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.org_calendar_credentials(uuid, boolean) TO service_role;
+
+-- Which way this organisation runs each capability, for the Edge Functions. One cheap
+-- read instead of every function knowing the column names, and nothing secret in it.
+CREATE OR REPLACE FUNCTION public.org_modes(p_org uuid)
+RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT jsonb_build_object(
+    'calendar_mode', calendar_mode, 'email_mode', email_mode, 'payments_mode', payments_mode)
+    FROM organizations WHERE id = p_org;
+$$;
+REVOKE ALL ON FUNCTION public.org_modes(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.org_modes(uuid) TO service_role, authenticated;

@@ -49,13 +49,36 @@ export async function workerCalendar(
   return fromCredentials(data as never, 'worker calendar');
 }
 
-/** The org's shared overview calendar — null unless connected AND mirroring is on. */
+/**
+ * The organisation's own calendar.
+ *
+ * `requireMirror` is the difference between its two jobs (§38): as a MIRROR it is an extra
+ * copy and only wanted when the admin asked for one, so the flag stays on; as the business
+ * diary in org mode it IS the calendar, and the mirror setting has nothing to say about it.
+ */
 export async function orgMirrorCalendar(
-  service: SupabaseClient, orgId: string,
+  service: SupabaseClient, orgId: string, requireMirror = true,
 ): Promise<CalendarTarget | null> {
-  const { data, error } = await service.rpc('org_calendar_credentials', { p_org: orgId });
+  const { data, error } = await service.rpc('org_calendar_credentials',
+    { p_org: orgId, p_require_mirror: requireMirror });
   if (error) { console.warn('[calendars] org_calendar_credentials:', error.message); return null; }
   return fromCredentials(data as never, 'organisation calendar');
+}
+
+/**
+ * Does this organisation run one diary for everybody, or one per person (§38)?
+ *
+ * Read here rather than passed in by each caller: nine functions resolve calendars through
+ * this file, and a mode that only some of them knew about would write a job to the person's
+ * calendar and then look for it on the business's.
+ *
+ * Falls back to 'person', which is what §28 did before the setting existed — so a failed
+ * read behaves like the version of the code that had no modes at all.
+ */
+async function calendarMode(service: SupabaseClient, orgId: string): Promise<'org' | 'person'> {
+  const { data, error } = await service.rpc('org_modes', { p_org: orgId });
+  if (error) { console.warn('[calendars] org_modes:', error.message); return 'person'; }
+  return (data as { calendar_mode?: string } | null)?.calendar_mode === 'org' ? 'org' : 'person';
 }
 
 export interface BookingCalendars {
@@ -78,6 +101,15 @@ export interface BookingCalendars {
 export async function bookingCalendars(
   service: SupabaseClient, orgId: string, staffId: string | null,
 ): Promise<BookingCalendars> {
+  // One diary for the business: everyone's jobs go on it and a worker's own connection is
+  // not consulted. Deliberately not "the org calendar AND theirs" — that is person mode
+  // with mirroring on, and conflating the two would put the event on two calendars for an
+  // organisation that asked for one.
+  if (await calendarMode(service, orgId) === 'org') {
+    const orgCal = await orgMirrorCalendar(service, orgId, false)
+      ?? (legacyCalendarAllowed(orgId) ? await envCalendarTarget() : null);
+    return { primary: orgCal, mirror: null, primaryIsWorker: false };
+  }
   const worker = await workerCalendar(service, staffId);
   if (worker) {
     return { primary: worker, mirror: await orgMirrorCalendar(service, orgId), primaryIsWorker: true };
@@ -95,6 +127,16 @@ export async function bookingCalendars(
 export async function availabilityCalendar(
   service: SupabaseClient, orgId: string, staffId: string | null,
 ): Promise<CalendarTarget | null> {
+  // Org mode reads the business diary, and the warning at the top of this file is the
+  // consequence, not a bug: with one diary for everybody, a job on it means the business
+  // is busy, so two people cannot be booked for the same hour. That is what choosing one
+  // calendar MEANS, the Settings page says exactly that next to the switch, and the
+  // alternative (read nothing) would stop the owner's own appointments blocking bookings,
+  // which is the half of the feature they actually notice.
+  if (await calendarMode(service, orgId) === 'org') {
+    return await orgMirrorCalendar(service, orgId, false)
+      ?? (legacyCalendarAllowed(orgId) ? await envCalendarTarget() : null);
+  }
   const worker = await workerCalendar(service, staffId);
   if (worker) return worker;
   return legacyCalendarAllowed(orgId) ? await envCalendarTarget() : null;

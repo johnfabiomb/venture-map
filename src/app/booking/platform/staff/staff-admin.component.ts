@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { BookingAdminService, AdminService, AdminStaff, StaffServiceRow, MemberLogin, StaffCalendar, PICKABLE_COLORS, colorHex } from '@booking/core/services/booking-admin.service';
+import { BookingAdminService, AdminService, AdminStaff, StaffServiceRow, MemberLogin, StaffCalendar, StaffPayment, CapabilityMode, PICKABLE_COLORS, colorHex } from '@booking/core/services/booking-admin.service';
 import { SelectComponent, SelectOption } from '@booking/ui/select/select.component';
 import { ToastService } from '@booking/ui/toast/toast.service';
 import { ConfirmService } from '@booking/ui/confirm/confirm.service';
@@ -106,16 +106,52 @@ export class StaffAdminComponent implements OnInit {
   private async reload(): Promise<void> {
     const org = this.auth.orgId();
     if (org) {
-      const [st, sv, asg, logins, cals] = await Promise.all([
+      const [st, sv, asg, logins, cals, pays, settings] = await Promise.all([
         this.admin.listStaff(org), this.admin.listServices(org), this.admin.listStaffServices(),
         this.admin.listMemberLogins(org), this.admin.listStaffCalendars(org),
+        this.admin.listStaffPayments(org), this.admin.getOrgSettings(org),
       ]);
       this.staff.set(st); this.services.set(sv); this.assignments = asg;
       this.memberLogins.set(logins);
       this.calendars.set(cals);
+      this.payments.set(pays);
+      // Which of these columns mean anything here (§38). A business that takes all card
+      // payments itself should not be shown a payout state per worker: it is not wrong,
+      // it is irrelevant, and irrelevant status is what makes a page unreadable.
+      this.calendarMode.set(settings?.calendar_mode ?? 'person');
+      this.paymentsMode.set(settings?.payments_mode ?? 'org');
+      this.emailMode.set(settings?.email_mode ?? 'person');
     }
     this.loading.set(false);
   }
+
+  // ── Payouts per worker (§38) ──────────────────────────────────────
+  readonly payments = signal<StaffPayment[]>([]);
+  readonly calendarMode = signal<CapabilityMode>('person');
+  readonly paymentsMode = signal<CapabilityMode>('org');
+  readonly emailMode = signal<CapabilityMode>('person');
+  paymentFor(staffId: string): StaffPayment | undefined {
+    return this.payments().find(p => p.staff_id === staffId);
+  }
+
+  /**
+   * Start Stripe onboarding FOR a worker.
+   *
+   * Kept even though the worker can do it themselves, because somebody has to be able to
+   * set up the person who will not. It is a worse route and the page says so: Stripe asks
+   * whoever is at the keyboard for their own identity and bank details, so an admin doing
+   * this either hands the screen over or fills in the wrong person.
+   */
+  async connectStaffStripe(s: AdminStaff): Promise<void> {
+    if (this.stripeBusy()) return;
+    this.stripeBusy.set(s.id);
+    try {
+      const res = await this.admin.connectStaffStripe(s.id, 'staff');
+      if (!res.url) { this.toast.error(res.error ?? 'Could not start the Stripe setup.'); return; }
+      window.location.href = res.url;
+    } finally { this.stripeBusy.set(''); }
+  }
+  readonly stripeBusy = signal('');
 
   servicesFor(staffId: string): string[] {
     const ids = this.assignments.filter(a => a.staff_id === staffId).map(a => a.service_id);

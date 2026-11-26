@@ -57,6 +57,15 @@
     <p class="muted">Loading…</p>
   } @else {
     @if (staff().length === 0) { <p class="muted">No workers yet.</p> }
+    <!-- §38: the connections below are each person's own, and they can do them on their
+         My account page without an admin. Said here because this page used to be the only
+         route, and an admin pressing "Connect Google" for someone else still needs that
+         someone else at the keyboard. -->
+    <p class="roster-note">
+      A worker who can sign in connects their own calendar, mailbox and payouts under
+      <strong>My account</strong>. The buttons here do the same thing for them, but Google
+      and Stripe will ask for <em>their</em> sign-in, not yours.
+    </p>
     <div class="list">
       @for (s of staff(); track s.id) {
         <div class="item" [class.item--off]="!s.is_bookable">
@@ -106,6 +115,31 @@
               </label>
             }
           </div>
+
+          <!-- Where this person's card payments land (§38). Shown only when the business
+               pays people directly: otherwise every row would carry a status that cannot
+               affect anything. -->
+          @if (paymentsMode() === 'person') {
+            <div class="pay">
+              @if (paymentFor(s.id); as p) {
+                @if (p.ready) {
+                  <span class="pay__state pay__state--on">Paid directly into their own Stripe account</span>
+                } @else if (p.connected) {
+                  <span class="pay__state pay__state--warn">
+                    Stripe setup unfinished, so their jobs are still paid to the business
+                  </span>
+                  <button class="link-btn" [disabled]="stripeBusy() === s.id" (click)="connectStaffStripe(s)">
+                    {{ stripeBusy() === s.id ? 'Opening Stripe…' : 'Continue their setup' }}
+                  </button>
+                } @else {
+                  <span class="pay__state">No Stripe account, so their jobs are paid to the business</span>
+                  <button class="link-btn" [disabled]="stripeBusy() === s.id" (click)="connectStaffStripe(s)">
+                    {{ stripeBusy() === s.id ? 'Opening Stripe…' : 'Set up their payouts' }}
+                  </button>
+                }
+              }
+            </div>
+          }
 
           <div class="item__actions">
             <button class="link-btn" (click)="manageServices(s)">Services &amp; hours</button>

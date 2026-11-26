@@ -122,6 +122,10 @@ export interface AdminStaff {
   name: string;
   email: string | null;
   is_bookable: boolean;
+  /** Read-only here: service_role-write-only in the DB (§38a), like the org's own. */
+  stripe_account_id?: string | null;
+  stripe_charges_enabled?: boolean;
+  stripe_details_submitted?: boolean;
 }
 
 export interface StaffServiceRow {
@@ -196,7 +200,18 @@ export interface OrgSettings {
   platform_charges_allowed?: boolean;
   invoice_details?: InvoiceDetails;
   invoice_settings?: InvoiceSettings;
+  /**
+   * One business, or each person their own (§38). Admin-writable — and, exactly like
+   * `calendar_id` above, that is only true because they were added to the §14 column
+   * grant; without it the save silently does nothing and still reports success.
+   */
+  calendar_mode?: CapabilityMode;
+  email_mode?: CapabilityMode;
+  payments_mode?: CapabilityMode;
 }
+
+/** 'org' = one for the whole business; 'person' = each worker their own (§38). */
+export type CapabilityMode = 'org' | 'person';
 
 // Org-admin CRUD over services / staff / assignments / org settings.
 // RLS (is_org_admin) enforces that an admin only ever touches their own org.
@@ -316,13 +331,18 @@ export class BookingAdminService {
    *  action, and `user_id` is written only through `linkStaffUser` (it is validated
    *  against org membership, so it must not be a plain column write). */
   async saveStaff(orgId: string, s: Partial<AdminStaff>): Promise<string | null> {
-    const row = { org_id: orgId, name: s.name, email: s.email ?? null, is_bookable: s.is_bookable ?? true };
+    const row = { name: s.name, email: s.email ?? null, is_bookable: s.is_bookable ?? true };
     if (s.id) {
+      // `org_id` is deliberately NOT sent on an edit. A row's tenancy key is never changed,
+      // and since §38a the column-level UPDATE grant excludes it — assigning a column you
+      // may not write fails the whole statement (42501), so an edit that "helpfully" resent
+      // the org it already belongs to could no longer save a name.
       const { error } = await bookingsDb.from('staff').update(row).eq('id', s.id);
       if (error) { console.error('[BookingAdmin] saveStaff:', error); return null; }
       return s.id;
     }
-    const { data, error } = await bookingsDb.from('staff').insert(row).select('id').single();
+    const { data, error } = await bookingsDb.from('staff')
+      .insert({ ...row, org_id: orgId }).select('id').single();
     if (error) { console.error('[BookingAdmin] saveStaff:', error); return null; }
     return (data as { id: string }).id;
   }
@@ -346,7 +366,7 @@ export class BookingAdminService {
   // ── Org settings ──────────────────────────────────────────────────
   async getOrgSettings(orgId: string): Promise<OrgSettings | null> {
     const { data } = await bookingsDb.from('organizations')
-      .select('timezone, currency, booking_params, features, invoice_details, invoice_settings, stripe_charges_enabled, platform_charges_allowed, calendar_id, calendar_mirror')
+      .select('timezone, currency, booking_params, features, invoice_details, invoice_settings, stripe_charges_enabled, platform_charges_allowed, calendar_id, calendar_mirror, calendar_mode, email_mode, payments_mode')
       .eq('id', orgId).maybeSingle();
     return (data as OrgSettings) ?? null;
   }
@@ -613,16 +633,81 @@ export class BookingAdminService {
   // ── Stripe Connect (per-org payouts) ──────────────────────────────
   /** Start (or resume) Stripe Connect onboarding; returns the hosted onboarding URL. */
   async connectStripeStart(orgId: string): Promise<{ url?: string; error?: string }> {
-    const { data, error } = await bookingsDb.functions.invoke('connect-stripe-start', { body: { orgId } });
-    if (error) return { error: error.message };
-    return data as { url?: string; error?: string };
+    return this.stripeOnboarding({ orgId });
   }
 
-  /** Read the org's Connect status (re-checks Stripe + caches the result). */
+  /**
+   * Stripe Connect onboarding for ONE WORKER (§38) — their own account, so card payments
+   * for the jobs they do are paid straight to them.
+   *
+   * `returnTo` is a page NAME, not a URL: the function keeps an allowlist of the three
+   * pages it will send someone back to, because a return_url taken from the caller is an
+   * open redirect.
+   */
+  async connectStaffStripe(staffId: string, returnTo: 'me' | 'staff' = 'me'):
+    Promise<{ url?: string; error?: string }> {
+    return this.stripeOnboarding({ staffId, returnTo });
+  }
+
+  private async stripeOnboarding(body: Record<string, string>):
+    Promise<{ url?: string; error?: string }> {
+    const { data, error } = await bookingsDb.functions.invoke('connect-stripe-start', { body });
+    if (error) return { error: error.message };
+    const payload = data as { url?: string; error?: string } | null;
+    return payload?.url ? { url: payload.url } : { error: payload?.error ?? 'could not start' };
+  }
+
+  /** The org's own Connect state. `connectStaffStripeStatus` is the worker's. */
   async connectStripeStatus(orgId: string): Promise<ConnectStatus> {
     const { data, error } = await bookingsDb.functions.invoke('connect-stripe-status', { body: { orgId } });
     if (error) return { connected: false, chargesEnabled: false, detailsSubmitted: false, error: error.message };
     return data as ConnectStatus;
+  }
+
+  /**
+   * One worker's Connect state, refreshed from Stripe and cached back onto their row.
+   *
+   * Worth calling on their page load and again when they come back from onboarding: the
+   * cached `ready` flag is what the money path reads, so until this runs, a worker who has
+   * just finished at Stripe is still being paid through the business.
+   */
+  async connectStaffStripeStatus(staffId: string): Promise<ConnectStatus> {
+    const { data, error } = await bookingsDb.functions.invoke('connect-stripe-status', { body: { staffId } });
+    if (error) return { connected: false, chargesEnabled: false, detailsSubmitted: false, error: error.message };
+    return data as ConnectStatus;
+  }
+
+  /** The whole roster's payout setup, for the Staff page (§38a). */
+  async listStaffPayments(orgId: string): Promise<StaffPayment[]> {
+    const { data, error } = await bookingsDb.rpc('staff_payment_status', { p_org: orgId });
+    if (error) { console.error('[BookingAdmin] listStaffPayments:', error); return []; }
+    return (data ?? []) as StaffPayment[];
+  }
+
+  // ── The signed-in person's own account (§38b) ─────────────────────
+  /** Profile, connections and the organization's modes, in one call. */
+  async myProfile(orgId: string): Promise<MyProfile | null> {
+    const { data, error } = await bookingsDb.rpc('my_profile', { p_org: orgId });
+    if (error) { console.error('[BookingAdmin] myProfile:', error); return null; }
+    return (data ?? null) as MyProfile | null;
+  }
+
+  /** Save their own name, contact email and calendar colour. Creates the roster row the
+   *  first time, which is how an owner who was never on it gets one. */
+  async updateMyProfile(orgId: string, name: string, email: string | null, color: string | null):
+    Promise<{ ok: boolean; staff_id?: string; created?: boolean; error?: string }> {
+    const { data, error } = await bookingsDb.rpc('update_my_profile', {
+      p_org: orgId, p_name: name, p_email: email, p_color: color,
+    });
+    if (error) return { ok: false, error: error.message };
+    return (data ?? { ok: false }) as { ok: boolean; staff_id?: string; created?: boolean; error?: string };
+  }
+
+  /** The signed-in worker's own jobs (§38c). */
+  async myJobs(orgId: string): Promise<MyJob[]> {
+    const { data, error } = await bookingsDb.rpc('my_jobs', { p_org: orgId });
+    if (error) { console.error('[BookingAdmin] myJobs:', error); return []; }
+    return (data ?? []) as MyJob[];
   }
 
   // ── Google / Gmail (per-org sending) ──────────────────────────────
@@ -838,4 +923,54 @@ export interface ConnectStatus {
   detailsSubmitted: boolean;
   accountId?: string;
   error?: string;
+}
+
+/** One worker's payout setup, as the Staff page may see it: no account ids (§38a). */
+export interface StaffPayment {
+  staff_id: string;
+  staff_name: string;
+  connected: boolean;
+  /** Onboarding finished at Stripe. The ONLY field to branch on: an account that is
+   *  connected but not ready takes no money, and the job's payment goes to the business
+   *  instead, which is what the pages have to say out loud. */
+  ready: boolean;
+  details_submitted: boolean;
+}
+
+/** Everything the signed-in person's own page needs, from `my_profile` (§38b). */
+export interface MyProfile {
+  org: {
+    id: string; name: string; slug: string;
+    calendar_mode: CapabilityMode; email_mode: CapabilityMode; payments_mode: CapabilityMode;
+  };
+  role: 'owner' | 'admin' | 'staff' | null;
+  is_admin: boolean;
+  /** Null until they are on the roster — saving their name creates it. */
+  staff: {
+    id: string; name: string; email: string | null;
+    calendar_color_id: string | null; is_bookable: boolean;
+  } | null;
+  /** Their own Google connection, or null. Never a token. */
+  google: {
+    email: string; can_calendar: boolean; can_send: boolean;
+    connected_at: string | null; last_used_at: string | null; last_error: string | null;
+  } | null;
+  stripe: { connected: boolean; ready: boolean; details_submitted: boolean } | null;
+}
+
+/** One of the signed-in worker's own jobs, from `my_jobs` (§38c). */
+export interface MyJob {
+  id: string;
+  booking_ref: string;
+  title: string;
+  status: string;
+  start_at: string;
+  end_at: string;
+  price_total: number;
+  service_name: string | null;
+  client_name: string | null;
+  client_phone: string | null;
+  client_email: string | null;
+  location: string | null;
+  notes: string | null;
 }

@@ -1,0 +1,213 @@
+<div class="page">
+  <div class="page__head">
+    <div>
+      <h1 class="page__title">My account</h1>
+      <p class="page__sub">Your details, and how your work reaches your calendar, your clients and your bank.</p>
+    </div>
+  </div>
+
+  @if (loading()) { <p class="muted">Loading…</p> }
+  @else if (!profile()) { <p class="muted">Could not load your account. Reload the page.</p> }
+  @else {
+
+  <!-- ── You ───────────────────────────────────────────────────────────── -->
+  <div class="card">
+    <h2 class="card__h">You</h2>
+    @if (!onRoster()) {
+      <!-- The roster row is what every personal connection hangs off, so this is not a
+           formality: until it exists there is nothing for a calendar or a payout to
+           belong to. Said plainly rather than left as a disabled button with no reason. -->
+      <p class="hint hint--lead">
+        Save your name to join the roster. Jobs can be assigned to you from then on, and
+        your calendar and payment setup below become yours to connect. Which services you
+        offer, and your hours, stay with an admin.
+      </p>
+    }
+    <div class="grid">
+      <label class="field"><span>Your name</span>
+        <input type="text" [(ngModel)]="name" placeholder="How clients see you" />
+      </label>
+      <label class="field"><span>Your email</span>
+        <input type="email" [(ngModel)]="email" placeholder="you@email.com" />
+        <span class="note">Where clients reply when you send them something.</span>
+      </label>
+      <label class="field"><span>Your colour on the shared calendar</span>
+        <app-select [value]="color" (changed)="color = $event"
+                    [options]="colorOptions" [searchable]="false" placeholder="No colour" />
+      </label>
+    </div>
+    <div class="actions">
+      <button class="btn btn--primary" [disabled]="saving() || !name.trim()" (click)="saveProfile()">
+        {{ saving() ? 'Saving…' : 'Save' }}
+      </button>
+      @if (profile()!.role) { <span class="badge">{{ profile()!.role }}</span> }
+    </div>
+  </div>
+
+  <!-- ── Google: one connection, two halves ────────────────────────────── -->
+  <div class="card">
+    <h2 class="card__h">Your Google account</h2>
+    <p class="hint hint--lead">
+      One connection, two jobs: your diary and the address your invoices leave from. You
+      grant them on Google's own screen, so you can allow one and not the other.
+    </p>
+
+    @if (!ownCalendar() && !ownEmail()) {
+      <!-- Nothing here is per-person in this business. A connect button would be a lie. -->
+      <p class="cap cap--off">
+        {{ profile()!.org.name }} runs one calendar and one sending address for everybody,
+        so there is nothing for you to connect here.
+      </p>
+    } @else {
+
+      @if (google(); as g) {
+        <div class="conn">
+          <span class="conn__dot conn__dot--on"></span>
+          <span class="conn__email">{{ g.email }}</span>
+          <button class="link-btn link-btn--danger" [disabled]="busy() === 'google'" (click)="disconnectGoogle()">
+            Disconnect
+          </button>
+        </div>
+        @if (g.last_error) { <p class="warn">Google last reported: {{ g.last_error }}</p> }
+      } @else if (onRoster()) {
+        <button class="btn btn--primary" [disabled]="busy() === 'google'" (click)="connectGoogle()">
+          {{ busy() === 'google' ? 'Opening Google…' : 'Connect my Google account' }}
+        </button>
+      } @else {
+        <p class="cap cap--off">Save your name above first.</p>
+      }
+
+      <div class="caps">
+        <!-- Your diary -->
+        <div class="caps__row">
+          <span class="caps__label">Your diary</span>
+          @if (!ownCalendar()) {
+            <span class="caps__state caps__state--off">
+              The business keeps one calendar for everyone, so your jobs go there.
+            </span>
+          } @else if (google()?.can_calendar) {
+            <span class="caps__state caps__state--on">
+              Your jobs are written to your calendar, and anything already in your diary
+              stops clients booking you at that time.
+            </span>
+          } @else if (google()) {
+            <span class="caps__state caps__state--warn">
+              Not allowed yet. Reconnect and tick the calendar permission.
+            </span>
+          } @else {
+            <span class="caps__state">
+              Not connected: your jobs reach no diary of yours, and your own appointments
+              do not block bookings.
+            </span>
+          }
+        </div>
+
+        <!-- Sending -->
+        <div class="caps__row">
+          <span class="caps__label">Invoices you are credited for</span>
+          @if (!ownEmail()) {
+            <span class="caps__state caps__state--off">
+              Everything leaves from the business address.
+            </span>
+          } @else if (google()?.can_send) {
+            <span class="caps__state caps__state--on">
+              Go out from {{ google()!.email }}, under your name, so the client can simply reply.
+            </span>
+          } @else if (google()) {
+            <span class="caps__state caps__state--warn">
+              Not allowed yet. Reconnect and tick the send permission, or they keep leaving
+              from the business address.
+            </span>
+          } @else {
+            <span class="caps__state">
+              Not connected: they leave from the business address.
+            </span>
+          }
+        </div>
+      </div>
+    }
+  </div>
+
+  <!-- ── Getting paid ──────────────────────────────────────────────────── -->
+  <div class="card">
+    <h2 class="card__h">Getting paid</h2>
+
+    @if (!ownPayments()) {
+      <p class="cap cap--off">
+        {{ profile()!.org.name }} takes all card payments into the business account, so
+        there is nothing to set up here.
+      </p>
+    } @else if (!onRoster()) {
+      <p class="cap cap--off">Save your name above first.</p>
+    } @else if (stripe()?.ready) {
+      <div class="conn">
+        <span class="conn__dot conn__dot--on"></span>
+        <span class="conn__email">Your Stripe account is ready</span>
+        <button class="link-btn" [disabled]="busy() === 'stripe'" (click)="refreshStripe(true)">Re-check</button>
+      </div>
+      <p class="hint">
+        When a client pays by card for a job assigned to you, the money goes straight into
+        your account. The business sees the payment in its books but never holds it, so a
+        refund on one of your jobs has to come from your side.
+      </p>
+      <button class="btn btn--ghost" [disabled]="busy() === 'stripe'" (click)="connectStripe()">
+        Update my Stripe details
+      </button>
+    } @else if (stripe()?.connected) {
+      <div class="conn">
+        <span class="conn__dot conn__dot--warn"></span>
+        <span class="conn__email">Stripe still needs a few details</span>
+        <button class="link-btn" [disabled]="busy() === 'stripe'" (click)="refreshStripe(true)">Re-check</button>
+      </div>
+      <p class="warn">
+        Until you finish, card payments for your jobs go to the business as before. Nothing
+        is lost and no payment is refused: you will just have to be paid by the business
+        rather than directly.
+      </p>
+      <button class="btn btn--primary" [disabled]="busy() === 'stripe'" (click)="connectStripe()">
+        {{ busy() === 'stripe' ? 'Opening Stripe…' : 'Finish at Stripe' }}
+      </button>
+    } @else {
+      <p class="hint hint--lead">
+        Connect your own Stripe account and card payments for the jobs you do are paid
+        straight to you. Stripe asks you for your own identity and bank details, on their
+        site: nobody here sees them, and nobody else can set this up on your behalf.
+      </p>
+      <button class="btn btn--primary" [disabled]="busy() === 'stripe'" (click)="connectStripe()">
+        {{ busy() === 'stripe' ? 'Opening Stripe…' : 'Connect my Stripe account' }}
+      </button>
+      <p class="hint">
+        Skip it and nothing breaks: card payments for your jobs go to the business, which
+        is how it works today.
+      </p>
+    }
+  </div>
+
+  <!-- ── How the business is set up ────────────────────────────────────── -->
+  <div class="card">
+    <h2 class="card__h">How {{ profile()!.org.name }} is set up</h2>
+    <div class="modes">
+      <div class="modes__row">
+        <span class="modes__label">Calendar</span>
+        <span class="modes__value">{{ ownCalendar() ? 'Each person their own diary' : 'One diary for the whole business' }}</span>
+      </div>
+      <div class="modes__row">
+        <span class="modes__label">Invoice email</span>
+        <span class="modes__value">{{ ownEmail() ? 'Each person sends their own' : 'One address for the whole business' }}</span>
+      </div>
+      <div class="modes__row">
+        <span class="modes__label">Card payments</span>
+        <span class="modes__value">{{ ownPayments() ? 'Each person paid into their own account' : 'All into the business account' }}</span>
+      </div>
+    </div>
+    <p class="hint">
+      @if (profile()!.is_admin) {
+        You can change these under Settings → Team, and they apply to everyone.
+      } @else {
+        Only an admin can change these.
+      }
+    </p>
+  </div>
+
+  }
+</div>

@@ -1,0 +1,74 @@
+<div class="page">
+  <div class="page__head">
+    <div>
+      <h1 class="page__title">My jobs</h1>
+      <p class="page__sub">The work assigned to you, and how to reach the client.</p>
+    </div>
+  </div>
+
+  @if (loading()) { <p class="muted">Loading…</p> }
+  @else if (jobs().length === 0) {
+    <!-- Two very different reasons for an empty page, and a worker cannot tell them apart
+         on their own: nothing booked yet, or nobody has put them on the roster. -->
+    <div class="card">
+      <p class="muted">Nothing assigned to you yet.</p>
+      <p class="hint">
+        If you expected to see work here, check that your name is saved under
+        <strong>My account</strong>: jobs are assigned to a name on the roster.
+      </p>
+    </div>
+  } @else {
+
+    @if (upcoming().length) {
+      <h2 class="sub-h">Coming up</h2>
+      <div class="list">
+        @for (j of upcoming(); track j.id) {
+          <div class="job">
+            <div class="job__when">
+              <span class="job__date">{{ j.start_at | date:'EEE d MMM' }}</span>
+              <span class="job__time">{{ j.start_at | date:'HH:mm' }} – {{ j.end_at | date:'HH:mm' }}</span>
+            </div>
+            <div class="job__main">
+              <div class="job__title">{{ j.title }} <span class="job__ref">{{ j.booking_ref }}</span></div>
+              <div class="job__meta">
+                @if (j.service_name) { <span>{{ j.service_name }}</span> }
+                @if (j.location) { <span>{{ j.location }}</span> }
+                <span class="tag tag--{{ j.status }}">{{ j.status }}</span>
+              </div>
+              @if (j.notes) { <div class="job__notes">{{ j.notes }}</div> }
+            </div>
+            <div class="job__who">
+              @if (j.client_name) { <div class="job__client">{{ j.client_name }}</div> }
+              <div class="job__links">
+                @if (telHref(j); as tel) { <a class="link-btn" [href]="tel">{{ j.client_phone }}</a> }
+                @if (mailHref(j); as mail) { <a class="link-btn" [href]="mail">{{ j.client_email }}</a> }
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+    }
+
+    @if (past().length) {
+      <h2 class="sub-h">Done</h2>
+      <div class="list">
+        @for (j of past(); track j.id) {
+          <div class="job job--past">
+            <div class="job__when">
+              <span class="job__date">{{ j.start_at | date:'EEE d MMM' }}</span>
+              <span class="job__time">{{ j.start_at | date:'HH:mm' }}</span>
+            </div>
+            <div class="job__main">
+              <div class="job__title">{{ j.title }} <span class="job__ref">{{ j.booking_ref }}</span></div>
+              <div class="job__meta">
+                @if (j.client_name) { <span>{{ j.client_name }}</span> }
+                <span class="tag tag--{{ j.status }}">{{ j.status }}</span>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+    }
+
+  }
+</div>

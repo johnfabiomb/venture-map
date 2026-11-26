@@ -97,6 +97,68 @@ export function chargeRouting(org: OrgStripe, amountCents: number): ChargeRoutin
   return { intentParams, requestOptions: { stripeAccount: org.accountId } };
 }
 
+export interface Payee extends OrgStripe {
+  /** Whose account this is: the worker who does the job, the organisation, or the platform. */
+  kind: 'worker' | 'org' | 'platform';
+  /** Set only for `kind: 'worker'` — the worker being paid. */
+  staffId: string | null;
+}
+
+/**
+ * WHOSE Stripe account a charge for this job lands on (§38).
+ *
+ * ⚠ The precedence is NOT here. `payee_for` in the schema decides, next to the comment
+ * explaining why an unfinished worker account falls back to the organisation instead of
+ * refusing the card, and the admin UI reads its own status from the same place. A second
+ * copy of that rule in TypeScript is how a worker's Settings page starts saying "paid
+ * directly to you" while the charge goes to the business.
+ *
+ * Falls back to the organisation when the RPC is not there (an old database, or Edge
+ * Functions deployed ahead of the schema). That fallback is exactly today's behaviour and
+ * exactly what every org gets by default, so a deploy in the wrong order cannot send money
+ * anywhere new — it can only fail to honour person mode, loudly, in the logs.
+ */
+export async function resolvePayee(
+  service: SupabaseClient, orgId: string, staffId: string | null,
+): Promise<Payee> {
+  const { data, error } = await service.rpc('payee_for', { p_org: orgId, p_staff: staffId });
+  if (error || !data) {
+    console.error('[stripe] payee_for unavailable, charging the organisation:', error?.message);
+    const org = await resolveOrgStripe(service, orgId);
+    return { ...org, kind: org.accountId ? 'org' : 'platform', staffId: null };
+  }
+  const p = data as {
+    kind: 'worker' | 'org' | 'platform'; staff_id: string | null; account_id: string | null;
+    charges_enabled: boolean; fee_bps: number; platform_charges_allowed: boolean;
+  };
+  return {
+    orgId,
+    kind: p.kind,
+    staffId: p.staff_id,
+    accountId: p.account_id ?? null,
+    chargesEnabled: Boolean(p.charges_enabled),
+    feeBps: Number(p.fee_bps ?? 0),
+    platformChargesAllowed: Boolean(p.platform_charges_allowed),
+  };
+}
+
+/**
+ * The account to REFUND on: the one the charge was actually made on.
+ *
+ * Read from the payment row, never re-derived from the org. Once a worker can be paid
+ * directly, "where does this org charge today" is a different question from "where did
+ * this money go in March", and re-deriving it would aim the refund at an account that
+ * never held the charge — Stripe answers "No such payment_intent", and the client stays
+ * out of pocket. `payments.stripe_account_id` was an unwritten column before §38; it is
+ * written at charge time now, and NULL still means the platform account, as it always did.
+ */
+export function refundOptionsFor(
+  payment: { stripe_account_id?: string | null }, fallback: OrgStripe,
+): Stripe.RequestOptions | undefined {
+  const account = payment.stripe_account_id ?? fallback.accountId;
+  return account ? { stripeAccount: account } : undefined;
+}
+
 /** Per-request options for an org, or undefined for the platform account (never `{}`). */
 export function orgRequestOptions(org: OrgStripe): Stripe.RequestOptions | undefined {
   return org.accountId ? { stripeAccount: org.accountId } : undefined;

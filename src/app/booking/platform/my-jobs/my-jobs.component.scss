@@ -1,0 +1,43 @@
+@use '../admin.shared' as *;
+
+:host { display: block; }
+
+.card { padding: 22px; }
+.sub-h { font-size: 13px; font-weight: 700; color: $text-2; text-transform: uppercase;
+  letter-spacing: 0.04em; margin: 22px 0 10px; &:first-of-type { margin-top: 0; } }
+.hint { margin: 10px 0 0; font-size: 12.5px; color: $text-3; line-height: 1.55; }
+
+.job {
+  display: grid;
+  grid-template-columns: 120px 1fr 220px;
+  gap: 16px;
+  align-items: start;
+  background: $card;
+  border: 1px solid $border;
+  border-radius: $radius-lg;
+  padding: 14px 16px;
+
+  // The client column drops under the job on a phone, where a worker is most likely to be
+  // reading this while actually standing somewhere.
+  @media (max-width: 760px) { grid-template-columns: 1fr; gap: 8px; }
+
+  &--past { opacity: 0.72; }
+}
+.job__when { display: flex; flex-direction: column; gap: 2px; }
+.job__date { font-size: 13.5px; font-weight: 700; color: $text; }
+.job__time { font-size: 12.5px; color: $text-2; }
+.job__title { font-size: 14.5px; font-weight: 600; color: $text; }
+.job__ref { font-size: 11.5px; color: $text-3; font-weight: 500; margin-left: 6px; }
+.job__meta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 4px;
+  font-size: 12.5px; color: $text-2; }
+.job__notes { margin-top: 6px; font-size: 12.5px; color: $text-2; line-height: 1.5; }
+.job__who { display: flex; flex-direction: column; gap: 2px; }
+.job__client { font-size: 13.5px; font-weight: 600; color: $text; }
+.job__links { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+
+.tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px;
+  background: #eef2f6; color: $text-2; text-transform: capitalize;
+  &--pending { background: #fef3c7; color: #92400e; }
+  &--cancelled { background: #fee2e2; color: #991b1b; }
+  &--booked { background: #dcfce7; color: #166534; }
+}

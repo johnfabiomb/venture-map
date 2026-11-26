@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { deleteCalendarEvent } from '../_shared/google-calendar.ts';
 import { bookingCalendars } from '../_shared/google-targets.ts';
-import { platformStripe, resolveOrgStripe } from '../_shared/stripe.ts';
+import { platformStripe, resolveOrgStripe, refundOptionsFor } from '../_shared/stripe.ts';
 
 // Admin cancels a booking: optionally refunds its completed card payments via
 // Stripe, removes the Google Calendar event, and sets status 'cancelled'.
@@ -42,17 +42,19 @@ Deno.serve(async (req) => {
       // Soft-deleted payments must not be refunded — service_role bypasses `hide_deleted`,
       // so a payment the admin already removed would otherwise be sent to Stripe.
       const { data: pays } = await service.from('payments')
-        .select('id, amount, stripe_payment_intent_id')
+        .select('id, amount, stripe_payment_intent_id, stripe_account_id')
         .eq('booking_id', bookingId).eq('status', 'completed').eq('method', 'card')
         .is('deleted_at', null);
       const stripe = platformStripe();
       // Direct charges live on the connected account, so refunds must target it too.
-      // Options must be undefined (never `{}`) for the platform account, or the SDK
-      // rejects it with "Unknown arguments".
+      // PER PAYMENT, not per org (§38): once a worker can be paid directly, two payments
+      // on the same booking can sit on different accounts, and the org's current account
+      // is not necessarily either of them. Options must be undefined (never `{}`) for the
+      // platform account, or the SDK rejects it with "Unknown arguments".
       const orgStripe = await resolveOrgStripe(service, booking.org_id);
-      const reqOpts = orgStripe.accountId ? { stripeAccount: orgStripe.accountId } : undefined;
-      for (const p of (pays ?? []) as Array<{ id: string; amount: number; stripe_payment_intent_id: string | null }>) {
+      for (const p of (pays ?? []) as Array<{ id: string; amount: number; stripe_payment_intent_id: string | null; stripe_account_id: string | null }>) {
         if (!p.stripe_payment_intent_id) continue;
+        const reqOpts = refundOptionsFor(p, orgStripe);
         try {
           await stripe.refunds.create(
             { payment_intent: p.stripe_payment_intent_id },

@@ -1,12 +1,20 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { platformStripe } from '../_shared/stripe.ts';
+import { actorForStaff, isOrgAdmin } from '../_shared/authz.ts';
 
-// Org owner/admin starts Stripe Connect onboarding for THEIR org:
-//   create a Standard connected account (once) → store its id (service role only) →
-//   return a Stripe-hosted account-onboarding link. The org never sees/handles any
-//   secret key; we persist only the account id. Authorization is strictly scoped to
-//   the caller's membership of the org_id they pass — an admin can never onboard
-//   another org, nor inject an arbitrary account id (the id is minted by Stripe here).
+// Stripe Connect onboarding, for an ORGANISATION or for ONE WORKER (§38).
+//
+//   orgId   → the business's own account. Owner/admin only: it is where the company's
+//             money lands.
+//   staffId → that worker's own account, so card payments for the jobs they do are paid
+//             straight to them. The worker themselves or an admin may start it, and the
+//             person completing Stripe's form is the one whose identity and bank details
+//             it asks for — which is why an admin cannot quietly point "a worker's"
+//             account at themselves.
+//
+// Either way we create a Standard connected account (once), store only its id, and return
+// a Stripe-hosted onboarding link. No secret key ever reaches the browser, and the account
+// id is minted HERE by Stripe rather than accepted from the caller.
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -25,13 +33,23 @@ function appBaseUrl(req: Request): string {
   throw new Error('APP_BASE_URL not set');
 }
 
+// Where Stripe sends them back to. An ALLOWLIST of three in-app pages, not a path from the
+// request: `return_url` is a redirect this function hands to Stripe, and a caller-supplied
+// one is an open redirect with extra steps.
+const RETURN_PAGES: Record<string, string> = {
+  me: '/bookings/me',
+  staff: '/bookings/staff',
+  settings: '/bookings/settings',
+};
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders });
   try {
     const authHeader = req.headers.get('Authorization');
     if (!authHeader) return json({ error: 'auth required' }, 401);
-    const { orgId } = await req.json() as { orgId: string };
-    if (!orgId) return json({ error: 'orgId required' }, 400);
+    const { orgId: bodyOrg, staffId, returnTo } = await req.json() as
+      { orgId?: string; staffId?: string; returnTo?: string };
+    if (!bodyOrg && !staffId) return json({ error: 'orgId or staffId required' }, 400);
 
     const url = Deno.env.get('SUPABASE_URL')!;
     const service = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
@@ -39,33 +57,65 @@ Deno.serve(async (req) => {
     const { data: { user } } = await userClient.auth.getUser();
     if (!user) return json({ error: 'not signed in' }, 401);
 
-    // Authorize: caller must be owner/admin of THIS org.
-    const { data: member } = await service.from('org_members')
-      .select('role').eq('org_id', orgId).eq('user_id', user.id).maybeSingle();
-    if (!member || !['owner', 'admin'].includes(member.role)) return json({ error: 'forbidden' }, 403);
-
-    const { data: org } = await service.from('organizations')
-      .select('stripe_account_id, name').eq('id', orgId).maybeSingle();
-    if (!org) return json({ error: 'org_not_found' }, 404);
-
     const stripe = platformStripe();
-    let accountId = org.stripe_account_id as string | null;
+    let accountId: string | null = null;
+    let returnPage = RETURN_PAGES[returnTo ?? ''] ?? null;
 
-    // Mint a Standard connected account once; the org id is Stripe-side metadata.
-    if (!accountId) {
-      const account = await stripe.accounts.create({
-        type: 'standard',
-        metadata: { org_id: orgId },
-      });
-      accountId = account.id;
-      await service.from('organizations').update({ stripe_account_id: accountId }).eq('id', orgId);
+    if (staffId) {
+      // Derives the org from the worker AND authorizes in one step — see authz.ts.
+      const actor = await actorForStaff(service, user.id, staffId);
+      if (!actor.ok) return json({ error: actor.error }, actor.error === 'unknown_worker' ? 404 : 403);
+
+      const { data: staff } = await service.from('staff')
+        .select('name, email, stripe_account_id').eq('id', staffId).maybeSingle();
+      if (!staff) return json({ error: 'unknown_worker' }, 404);
+
+      accountId = staff.stripe_account_id as string | null;
+      if (!accountId) {
+        const account = await stripe.accounts.create({
+          type: 'standard',
+          // Prefilled so the person is not asked for what we already know. Stripe treats
+          // these as suggestions; whatever they confirm on their own form wins.
+          ...(staff.email ? { email: staff.email as string } : {}),
+          business_profile: { name: (staff.name as string) ?? undefined },
+          metadata: { org_id: actor.orgId, staff_id: staffId },
+        });
+        accountId = account.id;
+        // Through the RPC, not a column write: staff.stripe_account_id is service-role-only
+        // for the same reason organizations.stripe_account_id is (§38a).
+        const { error: storeErr } = await service.rpc('staff_stripe_store', {
+          p_staff: staffId, p_account_id: accountId,
+          p_charges_enabled: false, p_details_submitted: false,
+        });
+        if (storeErr) throw storeErr;
+      }
+      // Default: back to their own page when they started it, the roster when an admin did.
+      returnPage ??= actor.isSelf ? RETURN_PAGES.me : RETURN_PAGES.staff;
+    } else {
+      const orgId = bodyOrg!;
+      if (!await isOrgAdmin(service, user.id, orgId)) return json({ error: 'forbidden' }, 403);
+
+      const { data: org } = await service.from('organizations')
+        .select('stripe_account_id, name').eq('id', orgId).maybeSingle();
+      if (!org) return json({ error: 'org_not_found' }, 404);
+
+      accountId = org.stripe_account_id as string | null;
+      if (!accountId) {
+        const account = await stripe.accounts.create({
+          type: 'standard',
+          metadata: { org_id: orgId },
+        });
+        accountId = account.id;
+        await service.from('organizations').update({ stripe_account_id: accountId }).eq('id', orgId);
+      }
+      returnPage ??= RETURN_PAGES.settings;
     }
 
     const base = appBaseUrl(req);
     const link = await stripe.accountLinks.create({
-      account: accountId,
-      refresh_url: `${base}/bookings/settings?stripe=refresh`,
-      return_url: `${base}/bookings/settings?stripe=return`,
+      account: accountId!,
+      refresh_url: `${base}${returnPage}?stripe=refresh`,
+      return_url: `${base}${returnPage}?stripe=return`,
       type: 'account_onboarding',
     });
 

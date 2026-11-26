@@ -46,6 +46,21 @@ export class BookingDataService implements OnDestroy {
   private realtime: RealtimeHandle | null = null;
 
   async load(): Promise<void> {
+    // A worker-role member (§38) has no business-wide caches to fill: RLS gives them their
+    // own bookings and nothing from `clients`, so this would spend the page's first two
+    // round trips fetching a list nobody shows them and half of one that comes back empty.
+    // Their own work is loaded by `my_jobs` on its own page.
+    // `role()` and not `!isAdmin()`: a role that has not resolved yet is also not admin,
+    // and an admin whose cached session predates §38 (so carries no role) would otherwise
+    // skip this one load and never retry — the scope key is unchanged when the role lands,
+    // so nothing would re-trigger it, and they would sit in front of an empty Bookings
+    // page until they reloaded the browser.
+    if (this.auth.role() && !this.auth.isAdmin()) {
+      this.bookings.set([]);
+      this.clients.set([]);
+      this.loading.set(false);
+      return;
+    }
     this.loading.set(true);
     // Retry up to 3 times with 15 s per attempt — PostgREST on the free tier can
     // take 10-15 s to serve the first query after a period of inactivity.

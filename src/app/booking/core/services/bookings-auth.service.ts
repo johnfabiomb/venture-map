@@ -1,7 +1,15 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { bookingsDb } from '@booking/core/db/supabase.bookings';
 
-export type AuthState = 'loading' | 'signed-out' | 'no-access' | 'admin';
+/**
+ * 'member' and not 'admin' since §38: a worker-role member signs in to the studio too, so
+ * "may this account in at all" and "what may they do once in" became two questions. The
+ * second one is `role` / `isAdmin` below.
+ */
+export type AuthState = 'loading' | 'signed-out' | 'no-access' | 'member';
+
+/** An organization membership. 'staff' is a worker: their own jobs and their own setup. */
+export type OrgRole = 'owner' | 'admin' | 'staff';
 
 const ROLE_CACHE_KEY = 'jm-bookings-admin';
 
@@ -12,6 +20,14 @@ export class BookingsAuthService {
   readonly orgId = signal<string | null>(null);
   /** Every org the signed-in user owns/administers (drives the switcher + Organizations page). */
   readonly orgs = signal<{ id: string; name: string; slug: string; role: string }[]>([]);
+  /** This user's role in the ACTIVE org. Drives every "may they see this" question. */
+  readonly role = signal<OrgRole | null>(null);
+  /**
+   * Owner or admin of the active org: the whole studio. A 'staff' member gets their own
+   * jobs and their own account page and nothing else — not because those pages would
+   * break, but because a worker is not an administrator of the business.
+   */
+  readonly isAdmin = computed(() => this.role() === 'owner' || this.role() === 'admin');
   /** Platform super-admin — may create organizations. */
   readonly isPlatformAdmin = signal(false);
   /** The org's feature flags (e.g. work_board). */
@@ -46,7 +62,11 @@ export class BookingsAuthService {
     if (cached) {
       this.orgId.set(cached.org ?? null);
       this.staffId.set(cached.staff ?? null);
-      this.state.set('admin');
+      // The role is cached with the org because the guards need it SYNCHRONOUSLY: without
+      // it a returning worker is "signed in, role unknown" for as long as the round trip
+      // takes, and an admin-only page would render before anything could redirect them.
+      this.role.set(cached.role ?? null);
+      this.state.set('member');
     }
 
     this._initPromise = new Promise<void>((resolve) => {
@@ -110,6 +130,7 @@ export class BookingsAuthService {
     await bookingsDb.auth.signOut();
     localStorage.removeItem(ROLE_CACHE_KEY);
     this.lastResolvedUser = null;
+    this.role.set(null);
     this.state.set('signed-out');
   }
 
@@ -154,7 +175,7 @@ export class BookingsAuthService {
     if (!this.currentUserId) return;
     try {
       localStorage.setItem(ROLE_CACHE_KEY, JSON.stringify({
-        uid: this.currentUserId, org: this.orgId(), staff: this.staffId(),
+        uid: this.currentUserId, org: this.orgId(), staff: this.staffId(), role: this.role(),
       }));
     } catch { /* storage blocked */ }
   }
@@ -162,6 +183,10 @@ export class BookingsAuthService {
   private applyActiveOrg(orgId: string): void {
     const orgChanged = this.orgId() !== orgId;
     this.orgId.set(orgId);
+    // The role belongs to the ORG, not the account: admin here, worker there. Set with the
+    // org and in the same cache entry, so a switch can never leave the previous org's
+    // permissions on screen.
+    this.role.set((this.orgs().find(o => o.id === orgId)?.role as OrgRole | undefined) ?? null);
     // Workers belong to an org, so a switch must drop the selection rather than carry a
     // foreign staff id across and silently filter everything to zero rows.
     if (orgChanged) { this.staffId.set(null); this.staff.set([]); }
@@ -185,6 +210,7 @@ export class BookingsAuthService {
     if (!userId) {
       this.currentUserId = null;
       this.orgs.set([]);
+      this.role.set(null);
       localStorage.removeItem(ROLE_CACHE_KEY);
       this.state.set('signed-out');
       return;
@@ -201,12 +227,17 @@ export class BookingsAuthService {
       const { error: claimErr } = await bookingsDb.rpc('claim_org_invites');
       if (claimErr) console.warn('[BookingsAuth] claim_org_invites:', claimErr.message);
 
-      // Admin = owner/admin of one OR MORE organizations.
+      // EVERY membership, whatever the role (§38). This used to filter
+      // `.in('role', ['owner','admin'])`, which is why a worker-role member could not sign
+      // in at all: they came back with zero orgs and landed on "Access denied", with no way
+      // to reach the account page that is now theirs to fill in.
+      //
+      // Ordered by role so a person who is an admin of one organization and a worker in
+      // another opens on the one where they have the most to do.
       const { data, error } = await bookingsDb
         .from('org_members')
         .select('org_id, role, organizations(name, slug)')
         .eq('user_id', userId)
-        .in('role', ['owner', 'admin'])
         .order('role');
 
       if (error) {
@@ -236,7 +267,7 @@ export class BookingsAuthService {
       const cachedOrg = this.readCache(userId)?.org;
       const active = orgs.find(o => o.id === cachedOrg)?.id ?? orgs[0].id;
       this.applyActiveOrg(active);
-      this.state.set('admin');
+      this.state.set('member');
     } catch (err) {
       if (this.state() === 'loading') this.state.set('no-access');
     }
@@ -251,14 +282,16 @@ export class BookingsAuthService {
     } catch { return null; }
   }
 
-  private readCache(userId: string): { uid: string; org: string | null; staff?: string | null } | null {
+  private readCache(userId: string): { uid: string; org: string | null; staff?: string | null; role?: OrgRole | null } | null {
     try {
       const raw = localStorage.getItem(ROLE_CACHE_KEY);
       if (!raw) return null;
       const c = JSON.parse(raw);
       // `staff` must be read back, not just written: without it the worker scope was
       // persisted on every switch and then silently dropped on the next page load.
-      return c?.uid === userId ? { uid: c.uid, org: c.org ?? null, staff: c.staff ?? null } : null;
+      return c?.uid === userId
+        ? { uid: c.uid, org: c.org ?? null, staff: c.staff ?? null, role: c.role ?? null }
+        : null;
     } catch { return null; }
   }
 }

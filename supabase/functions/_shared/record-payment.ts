@@ -37,7 +37,9 @@ export interface RecordResult {
  * with nothing in the ledger, the webhook still returned 200, and the success page still
  * reported `recorded: true`. There was no second chance and no signal.
  */
-export async function recordSucceededIntent(service: SupabaseClient, intent: IntentLike): Promise<RecordResult> {
+export async function recordSucceededIntent(
+  service: SupabaseClient, intent: IntentLike, accountId?: string | null,
+): Promise<RecordResult> {
   const bookingId = intent.metadata?.booking_id ?? null;
   const invoiceId = intent.metadata?.invoice_id ?? null;
 
@@ -81,6 +83,11 @@ export async function recordSucceededIntent(service: SupabaseClient, intent: Int
     status: 'completed',
     method: 'card',
     stripe_payment_intent_id: intent.id,
+    // Which Stripe account held this charge (§38). NULL = the platform account, as it
+    // always meant. Written on first sight because a refund needs the account the money
+    // went to, and once a worker can be paid directly that is no longer derivable from
+    // the org. Only ever set on the INSERT below: a payment's account cannot change.
+    stripe_account_id: accountId ?? null,
     paid_at: new Date().toISOString(),
   };
   // Send invoice_id ONLY when we have one. The set_payment_invoice trigger resolves it from
