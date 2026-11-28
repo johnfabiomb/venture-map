@@ -1,0 +1,159 @@
+<div class="page">
+  <header class="head" data-tour="calendar-head">
+    <div class="head__left">
+      <button class="btn btn--ghost" (click)="today()">Today</button>
+      <div class="nav">
+        <button class="nav__btn" (click)="go(-1)" aria-label="Previous">‹</button>
+        <button class="nav__btn" (click)="go(1)" aria-label="Next">›</button>
+      </div>
+      <h1 class="head__title">{{ title() }}</h1>
+    </div>
+
+    <div class="head__right">
+      @if (loading()) {
+        <span class="counter">Loading…</span>
+      } @else {
+        <span class="counter">{{ shownCount() }} {{ shownCount() === 1 ? 'entry' : 'entries' }}</span>
+      }
+      <div class="views">
+        <button class="views__btn" [class.is-on]="view() === 'month'" (click)="setView('month')">Month</button>
+        <button class="views__btn" [class.is-on]="view() === 'week'"  (click)="setView('week')">Week</button>
+        <button class="views__btn" [class.is-on]="view() === 'day'"   (click)="setView('day')">Day</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ── MONTH ──────────────────────────────────────────────────────── -->
+  @if (view() === 'month') {
+    <div class="card month">
+      <div class="month__names">
+        @for (n of dayNames(); track n) { <div class="month__name">{{ n }}</div> }
+      </div>
+      <div class="month__grid">
+        @for (day of monthDays(); track trackDay($index, day)) {
+          <div class="cell" [class.cell--muted]="isOtherMonth(day)" [class.cell--today]="isToday(day)">
+            <button class="cell__num" (click)="openDay(day)">{{ dayNum(day) }}</button>
+            <div class="cell__items">
+              @for (e of visibleIn(day); track trackPlain($index, e)) {
+                <button class="pill" [class.pill--off]="isOff(e)" [class.pill--work]="e.kind === 'work'"
+                        [style.--dot]="colorFor(e)" (click)="open(e)"
+                        [title]="(e.ref ? e.ref + ' · ' : '') + e.title + (e.clientName ? ' · ' + e.clientName : '') + (e.staffName ? ' · ' + e.staffName : '')">
+                  <span class="pill__dot"></span>
+                  <span class="pill__time">{{ timeOf(e.start) }}</span>
+                  <span class="pill__text">{{ e.clientName || e.title }}</span>
+                </button>
+              }
+              @if (overflowIn(day) > 0) {
+                <button class="more" (click)="openDay(day)">+{{ overflowIn(day) }} more</button>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- ── WEEK ───────────────────────────────────────────────────────── -->
+  @if (view() === 'week') {
+    <div class="card grid-view">
+      <div class="grid-view__head">
+        <div class="gutter"></div>
+        @for (d of weekDays(); track trackDay($index, d)) {
+          <button class="colhead" [class.colhead--today]="isToday(d)" (click)="openDay(d)">
+            <span class="colhead__name">{{ d.toLocaleDateString(undefined, { weekday: 'short' }) }}</span>
+            <span class="colhead__num">{{ dayNum(d) }}</span>
+          </button>
+        }
+      </div>
+      <div class="grid-view__body">
+        <div class="gutter">
+          @for (h of hours; track h) { <div class="gutter__h"><span>{{ labelForHour(h) }}</span></div> }
+        </div>
+        @for (col of weekLayout(); track trackDay($index, col.day)) {
+          <div class="col" [class.col--today]="showsToday(col.day)">
+            @for (h of hours; track h) { <div class="col__h"></div> }
+            @if (showsToday(col.day)) { <div class="now" [style.top.%]="nowOffset()"></div> }
+            @for (p of col.items; track trackEntry($index, p)) {
+              <button class="ev" [class.ev--off]="isOff(p.entry)" [class.ev--work]="p.entry.kind === 'work'"
+                      [style.top.%]="p.top" [style.height.%]="p.height"
+                      [style.left.%]="p.left" [style.width.%]="p.width"
+                      [style.--dot]="colorFor(p.entry)" (click)="open(p.entry)"
+                      [title]="(p.entry.ref ? p.entry.ref + ' · ' : '') + p.entry.title + (p.entry.staffName ? ' · ' + p.entry.staffName : '')">
+                <span class="ev__time">{{ timeOf(p.entry.start) }}</span>
+                <span class="ev__text">{{ p.entry.clientName || p.entry.title }}</span>
+              </button>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- ── DAY: one column per person ─────────────────────────────────── -->
+  @if (view() === 'day') {
+    <div class="card grid-view grid-view--day" [style.--cols]="dayColCount()">
+      @if (dayHasColumns()) {
+        <div class="grid-view__head">
+          <div class="gutter"></div>
+          @for (c of dayColumns(); track trackPerson($index, c)) {
+            <div class="colhead colhead--person">
+              <span class="colhead__who">{{ c.name }}</span>
+              <span class="colhead__count">
+                {{ c.items.length === 0 ? 'free' : c.items.length + (c.items.length === 1 ? ' job' : ' jobs') }}
+              </span>
+            </div>
+          }
+        </div>
+      }
+      <div class="grid-view__body">
+        <div class="gutter">
+          @for (h of hours; track h) { <div class="gutter__h"><span>{{ labelForHour(h) }}</span></div> }
+        </div>
+
+        @if (dayHasColumns()) {
+          @for (c of dayColumns(); track trackPerson($index, c)) {
+            <div class="col" [class.col--today]="showsToday(ref())">
+              @for (h of hours; track h) { <div class="col__h"></div> }
+              @if (showsToday(ref())) { <div class="now" [style.top.%]="nowOffset()"></div> }
+              @for (p of c.items; track trackEntry($index, p)) {
+                <button class="ev ev--roomy" [class.ev--off]="isOff(p.entry)" [class.ev--work]="p.entry.kind === 'work'"
+                        [style.top.%]="p.top" [style.height.%]="p.height"
+                        [style.left.%]="p.left" [style.width.%]="p.width"
+                        [style.--dot]="colorFor(p.entry)" (click)="open(p.entry)"
+                        [title]="(p.entry.ref ? p.entry.ref + ' · ' : '') + p.entry.title">
+                  <span class="ev__time">{{ timeOf(p.entry.start) }} – {{ timeOf(p.entry.end) }}</span>
+                  <span class="ev__text">{{ p.entry.clientName || p.entry.title }}</span>
+                </button>
+              }
+            </div>
+          }
+        } @else {
+          <div class="col col--wide" [class.col--today]="showsToday(ref())">
+            @for (h of hours; track h) { <div class="col__h"></div> }
+            @if (showsToday(ref())) { <div class="now" [style.top.%]="nowOffset()"></div> }
+            @for (p of dayLayout(); track trackEntry($index, p)) {
+              <button class="ev ev--roomy" [class.ev--off]="isOff(p.entry)" [class.ev--work]="p.entry.kind === 'work'"
+                      [style.top.%]="p.top" [style.height.%]="p.height"
+                      [style.left.%]="p.left" [style.width.%]="p.width"
+                      [style.--dot]="colorFor(p.entry)" (click)="open(p.entry)">
+                <span class="ev__time">{{ timeOf(p.entry.start) }} – {{ timeOf(p.entry.end) }}</span>
+                <span class="ev__text">{{ p.entry.clientName || p.entry.title }}</span>
+                @if (p.entry.staffName) { <span class="ev__who">{{ p.entry.staffName }}</span> }
+              </button>
+            }
+          </div>
+        }
+      </div>
+
+      @if (!loading() && entriesFor(ref()).length === 0) {
+        <p class="empty">Nothing booked on this day.</p>
+      }
+    </div>
+  }
+
+  <p class="legend">
+    Each entry is one time block, exactly as it goes to Google Calendar. Coloured by who it
+    belongs to; faded means cancelled; hatched means reserved editing time rather than a shoot.
+    The Day view gives each person their own column, so an empty one means they are free.
+  </p>
+</div>

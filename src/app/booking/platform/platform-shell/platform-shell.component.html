@@ -94,6 +94,17 @@
            everything below is the organization's and is the same whoever you are looking
            at. -->
       <div class="nav__group">{{ auth.activeStaff()?.name ?? 'Organization' }}</div>
+      <!-- Above Dashboard on purpose: the first question on opening the studio is what is
+           happening, not what the numbers say. -->
+      <a class="nav__item" data-tour="nav-calendar" routerLink="/bookings/calendar" routerLinkActive="nav__item--active">
+        <svg class="nav__icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+          <rect x="3" y="4" width="14" height="13" rx="2"/>
+          <path d="M7 2v4M13 2v4M3 9h14"/>
+          <rect x="6" y="11.5" width="2.6" height="2.6" rx="0.6" fill="currentColor" stroke="none"/>
+        </svg>
+        <span>Calendar</span>
+      </a>
+
       <a class="nav__item" data-tour="nav-dashboard" routerLink="/bookings/dashboard" routerLinkActive="nav__item--active">
         <svg class="nav__icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
           <rect x="3" y="3" width="6" height="8" rx="1.5"/><rect x="11" y="3" width="6" height="5" rx="1.5"/>

@@ -91,6 +91,13 @@ export const bookingRoutes: Routes = [
             loadComponent: () => import('@booking/platform/my-jobs/my-jobs.component').then(m => m.MyJobsComponent),
           },
           {
+            // The studio's diary (§39). Reads booking_slots, not Google: a job is here the
+            // moment it is booked, with its client and a link through to it.
+            path: 'calendar',
+            canActivate: [adminGuard],
+            loadComponent: () => import('@booking/platform/calendar/calendar.component').then(m => m.CalendarComponent),
+          },
+          {
             path: 'dashboard',
             canActivate: [adminGuard],
             loadComponent: () => import('@booking/platform/dashboard/dashboard.component').then(m => m.DashboardComponent),

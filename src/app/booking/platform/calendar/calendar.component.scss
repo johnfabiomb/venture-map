@@ -1,0 +1,178 @@
+@use '../admin.shared' as *;
+
+:host { display: block; }
+
+/* ── Header ─────────────────────────────────────────────────────────── */
+.head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap; margin-bottom: 14px;
+
+  &__left  { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  &__right { display: flex; align-items: center; gap: 12px; }
+  &__title { font-size: 20px; font-weight: 700; color: $text; margin: 0; white-space: nowrap; }
+}
+
+.nav { display: flex; gap: 2px;
+  &__btn {
+    width: 30px; height: 30px; border: 1px solid $border; background: $card;
+    border-radius: $radius-sm; color: $text-2; font-size: 17px; line-height: 1;
+    cursor: pointer; transition: $transition;
+    &:hover { border-color: $muted; color: $text; }
+    &:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+    &:last-child  { border-top-left-radius: 0;  border-bottom-left-radius: 0; margin-left: -1px; }
+  }
+}
+
+.counter { font-size: 12.5px; color: $text-3; white-space: nowrap; }
+
+.views {
+  display: flex; border: 1px solid $border; border-radius: $radius-sm; overflow: hidden;
+  &__btn {
+    border: 0; background: $card; color: $text-2; cursor: pointer;
+    padding: 6px 13px; font-size: 13px; font-weight: 600; transition: $transition;
+    & + & { border-left: 1px solid $border; }
+    &:hover { background: $bg; }
+    &.is-on { background: $dark; color: #fff; }
+  }
+}
+
+.card { padding: 0; overflow: hidden; }
+
+/* ── Month ──────────────────────────────────────────────────────────── */
+.month {
+  &__names { display: grid; grid-template-columns: repeat(7, 1fr); border-bottom: 1px solid $border; }
+  &__name {
+    padding: 9px 10px; font-size: 11px; font-weight: 700; color: $text-3;
+    text-transform: uppercase; letter-spacing: 0.06em; text-align: left;
+  }
+  /* Fixed six rows, so paging a month never changes the page height. */
+  &__grid { display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: minmax(104px, 1fr); }
+}
+
+.cell {
+  border-right: 1px solid $border; border-bottom: 1px solid $border;
+  padding: 5px 6px 7px; min-width: 0; display: flex; flex-direction: column; gap: 3px;
+  &:nth-child(7n) { border-right: 0; }
+  &--muted { background: $bg; .cell__num { color: $text-3; } }
+  &--today .cell__num { background: $accent; color: #fff; }
+
+  &__num {
+    align-self: flex-start; border: 0; background: none; cursor: pointer;
+    font-size: 12.5px; font-weight: 700; color: $text-2;
+    min-width: 22px; height: 22px; border-radius: 50%; transition: $transition;
+    &:hover { background: $bg; color: $text; }
+  }
+  &__items { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+}
+
+.pill {
+  display: flex; align-items: center; gap: 5px; width: 100%;
+  border: 0; background: none; cursor: pointer; text-align: left;
+  padding: 2px 4px; border-radius: 4px; min-width: 0; transition: $transition;
+  &:hover { background: $bg; }
+
+  &__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dot, #{$muted}); flex: none; }
+  &__time { font-size: 11px; color: $text-3; flex: none; font-variant-numeric: tabular-nums; }
+  &__text { font-size: 11.5px; color: $text; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  &--off { opacity: 0.45; .pill__text { text-decoration: line-through; } }
+  &--work .pill__dot { background: $card; border: 2px solid var(--dot, #{$muted}); width: 9px; height: 9px; }
+}
+
+.more {
+  border: 0; background: none; cursor: pointer; text-align: left;
+  font-size: 11px; font-weight: 600; color: $text-2; padding: 1px 4px;
+  &:hover { color: $text; text-decoration: underline; }
+}
+
+/* ── Week + Day (shared hour grid) ──────────────────────────────────── */
+.grid-view {
+  &__head {
+    display: grid; grid-template-columns: 56px repeat(7, 1fr);
+    border-bottom: 1px solid $border; position: sticky; top: 0; background: $card; z-index: 2;
+  }
+  /* 24 rows of 44px. Scrolls inside the card rather than the page, so the header stays put. */
+  &__body { display: grid; grid-template-columns: 56px repeat(7, 1fr); max-height: 70vh; overflow-y: auto; }
+  /* One column per PERSON in the day view; `--cols` is set by the component, because the
+     number of people is data and a fixed grid would have to be edited on every hire. */
+  &--day &__head,
+  &--day &__body { grid-template-columns: 56px repeat(var(--cols, 1), minmax(0, 1fr)); }
+}
+
+.colhead {
+  border: 0; background: none; cursor: pointer; padding: 8px 4px;
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  border-left: 1px solid $border; transition: $transition;
+  &:hover { background: $bg; }
+  &__name { font-size: 10.5px; font-weight: 700; color: $text-3; text-transform: uppercase; letter-spacing: 0.05em; }
+  &__num  { font-size: 15px; font-weight: 700; color: $text; }
+  /* A person's column header: their name, and whether their day is empty. */
+  &--person {
+    cursor: default; gap: 2px; padding: 9px 6px;
+    &:hover { background: none; }
+  }
+  &__who   { font-size: 12.5px; font-weight: 700; color: $text; }
+  &__count { font-size: 10.5px; color: $text-3; text-transform: uppercase; letter-spacing: 0.05em; }
+
+  &--today &__num,
+  &--today .colhead__num {
+    background: $accent; color: #fff; width: 26px; height: 26px;
+    border-radius: 50%; display: grid; place-items: center;
+  }
+}
+
+.gutter {
+  &__h {
+    height: 44px; position: relative;
+    span {
+      position: absolute; top: -7px; right: 7px;
+      font-size: 10.5px; color: $text-3; font-variant-numeric: tabular-nums;
+    }
+    &:first-child span { display: none; }
+  }
+}
+
+.col {
+  position: relative; border-left: 1px solid $border;
+  &--today { background: rgba(244, 169, 34, 0.04); }
+  &__h { height: 44px; border-bottom: 1px solid rgba(226, 232, 240, 0.7); }
+}
+
+.now {
+  position: absolute; left: 0; right: 0; height: 2px; background: $red; z-index: 3; pointer-events: none;
+  &::before {
+    content: ''; position: absolute; left: -4px; top: -3px;
+    width: 8px; height: 8px; border-radius: 50%; background: $red;
+  }
+}
+
+.ev {
+  position: absolute; z-index: 2; overflow: hidden; cursor: pointer; text-align: left;
+  padding: 2px 5px; border: 0; border-left: 3px solid var(--dot, #{$muted});
+  background: color-mix(in srgb, var(--dot, #{$muted}) 15%, #fff);
+  border-radius: 4px; display: flex; flex-direction: column; gap: 0;
+  transition: $transition;
+  &:hover { filter: brightness(0.96); z-index: 4; }
+
+  &__time { font-size: 10px; color: $text-2; font-variant-numeric: tabular-nums; }
+  &__text { font-size: 11.5px; font-weight: 600; color: $text; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  &__who  { font-size: 10.5px; color: $text-2; }
+
+  &--off  { opacity: 0.5; .ev__text { text-decoration: line-through; } }
+  /* Reserved editing time reads as held, not booked: outlined rather than filled. */
+  &--work { background: repeating-linear-gradient(135deg, #fff, #fff 5px, $bg 5px, $bg 10px); }
+  &--roomy { padding: 4px 8px; }
+}
+
+.empty { padding: 20px; margin: 0; font-size: 13.5px; color: $text-2; text-align: center; }
+
+.legend { margin: 12px 2px 0; font-size: 12px; color: $text-3; line-height: 1.55; }
+
+/* ── Narrow screens ─────────────────────────────────────────────────── */
+@media (max-width: 820px) {
+  .head { gap: 10px; &__title { font-size: 17px; } }
+  .month__grid { grid-auto-rows: minmax(84px, 1fr); }
+  .pill__time { display: none; }
+  .grid-view__head, .grid-view__body { grid-template-columns: 44px repeat(7, 1fr); }
+  .grid-view--day .grid-view__body { grid-template-columns: 44px 1fr; }
+}

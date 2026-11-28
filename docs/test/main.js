@@ -2,19 +2,19 @@ import {
   adminGuard,
   loginGuard,
   memberGuard
-} from "./chunk-XDJGPKWN.js";
-import "./chunk-HO5QTVB3.js";
+} from "./chunk-2P36CG26.js";
+import "./chunk-D3NAFEHU.js";
 import {
   RouterOutlet,
   provideRouter,
   withInMemoryScrolling
-} from "./chunk-CPWNAP4Z.js";
+} from "./chunk-M4TBPXRT.js";
 import {
   DomRendererFactory2,
   bootstrapApplication
-} from "./chunk-H276UI7Q.js";
-import "./chunk-KKVK7E5Z.js";
-import "./chunk-VUFO6QBK.js";
+} from "./chunk-45WQT7YH.js";
+import "./chunk-2PL3NOAB.js";
+import "./chunk-MDO7UJAH.js";
 import {
   ANIMATION_MODULE_TYPE,
   ChangeDetectionScheduler,
@@ -35,7 +35,7 @@ import {
   ɵɵdefineInjectable,
   ɵɵelement,
   ɵɵinvalidFactory
-} from "./chunk-VEX6DIAJ.js";
+} from "./chunk-ZS4B66CY.js";
 import {
   __spreadValues
 } from "./chunk-TWWAJFRB.js";
@@ -45,39 +45,39 @@ var bookingRoutes = [
   // ── Public (no auth) ──────────────────────────────────────────────
   __spreadValues({
     path: "book",
-    loadComponent: () => import("./chunk-QVRAYGNG.js").then((m) => m.ServicePickerComponent)
+    loadComponent: () => import("./chunk-H5KADFCC.js").then((m) => m.ServicePickerComponent)
   }, false ? { \u0275entryName: "src/app/booking/public/service-picker/service-picker.component.ts" } : {}),
   __spreadValues({
     // literals must precede 'book/:token' so they aren't captured as a token
     path: "book/calendar",
-    loadComponent: () => import("./chunk-QSR5CZAZ.js").then((m) => m.BookingCalendarComponent)
+    loadComponent: () => import("./chunk-LWK5VCRL.js").then((m) => m.BookingCalendarComponent)
   }, false ? { \u0275entryName: "src/app/booking/public/booking-calendar/booking-calendar.component.ts" } : {}),
   __spreadValues({
     path: "book/checkout",
-    loadComponent: () => import("./chunk-WC6TE2MV.js").then((m) => m.BookingCheckoutComponent)
+    loadComponent: () => import("./chunk-ZEW7ZNW3.js").then((m) => m.BookingCheckoutComponent)
   }, false ? { \u0275entryName: "src/app/booking/public/booking-checkout/booking-checkout.component.ts" } : {}),
   __spreadValues({
     path: "book/mine",
-    loadComponent: () => import("./chunk-AM3ULK3G.js").then((m) => m.MyBookingsComponent)
+    loadComponent: () => import("./chunk-6KC72PV2.js").then((m) => m.MyBookingsComponent)
   }, false ? { \u0275entryName: "src/app/booking/public/my-bookings/my-bookings.component.ts" } : {}),
   __spreadValues({
     // Printable invoice. ?token=… serves anon pay-link customers (get_invoice_by_token);
     // the /:id form below serves admins + the booking's own client (get_invoice).
     // Both precede 'book/:token' so 'invoice' isn't captured as a token.
     path: "book/invoice",
-    loadComponent: () => import("./chunk-562TR2ZV.js").then((m) => m.InvoiceComponent)
+    loadComponent: () => import("./chunk-VYGCE6XP.js").then((m) => m.InvoiceComponent)
   }, false ? { \u0275entryName: "src/app/booking/public/invoice/invoice.component.ts" } : {}),
   __spreadValues({
     path: "book/invoice/:id",
-    loadComponent: () => import("./chunk-562TR2ZV.js").then((m) => m.InvoiceComponent)
+    loadComponent: () => import("./chunk-VYGCE6XP.js").then((m) => m.InvoiceComponent)
   }, false ? { \u0275entryName: "src/app/booking/public/invoice/invoice.component.ts" } : {}),
   __spreadValues({
     path: "book/:token",
-    loadComponent: () => import("./chunk-6DNCW6GT.js").then((m) => m.BookPageComponent)
+    loadComponent: () => import("./chunk-W5G33OLT.js").then((m) => m.BookPageComponent)
   }, false ? { \u0275entryName: "src/app/booking/public/book-page/book-page.component.ts" } : {}),
   __spreadValues({
     path: "pay/success",
-    loadComponent: () => import("./chunk-UHYLVWEG.js").then((m) => m.PaymentSuccessComponent)
+    loadComponent: () => import("./chunk-C7NYCNUD.js").then((m) => m.PaymentSuccessComponent)
   }, false ? { \u0275entryName: "src/app/booking/public/payment-success/payment-success.component.ts" } : {}),
   // ── Per-org public booking (slug-driven) ──────────────────────────
   // `:org/book*` — the `book` second segment can't collide with the map app
@@ -85,19 +85,19 @@ var bookingRoutes = [
   // stays for the primary org.
   __spreadValues({
     path: ":org/book",
-    loadComponent: () => import("./chunk-QVRAYGNG.js").then((m) => m.ServicePickerComponent)
+    loadComponent: () => import("./chunk-H5KADFCC.js").then((m) => m.ServicePickerComponent)
   }, false ? { \u0275entryName: "src/app/booking/public/service-picker/service-picker.component.ts" } : {}),
   __spreadValues({
     path: ":org/book/calendar",
-    loadComponent: () => import("./chunk-QSR5CZAZ.js").then((m) => m.BookingCalendarComponent)
+    loadComponent: () => import("./chunk-LWK5VCRL.js").then((m) => m.BookingCalendarComponent)
   }, false ? { \u0275entryName: "src/app/booking/public/booking-calendar/booking-calendar.component.ts" } : {}),
   __spreadValues({
     path: ":org/book/checkout",
-    loadComponent: () => import("./chunk-WC6TE2MV.js").then((m) => m.BookingCheckoutComponent)
+    loadComponent: () => import("./chunk-ZEW7ZNW3.js").then((m) => m.BookingCheckoutComponent)
   }, false ? { \u0275entryName: "src/app/booking/public/booking-checkout/booking-checkout.component.ts" } : {}),
   __spreadValues({
     path: ":org/book/mine",
-    loadComponent: () => import("./chunk-AM3ULK3G.js").then((m) => m.MyBookingsComponent)
+    loadComponent: () => import("./chunk-6KC72PV2.js").then((m) => m.MyBookingsComponent)
   }, false ? { \u0275entryName: "src/app/booking/public/my-bookings/my-bookings.component.ts" } : {}),
   // ── Studio (logged-in platform) ───────────────────────────────────
   {
@@ -106,114 +106,121 @@ var bookingRoutes = [
       __spreadValues({
         path: "login",
         canActivate: [loginGuard],
-        loadComponent: () => import("./chunk-RCU2VMCV.js").then((m) => m.LoginComponent)
+        loadComponent: () => import("./chunk-EJBG33Y5.js").then((m) => m.LoginComponent)
       }, false ? { \u0275entryName: "src/app/booking/auth/login/login.component.ts" } : {}),
       __spreadValues({
         // Any member, including a worker (§38). The admin pages below carry `adminGuard`
         // themselves — the shell is the building, not the office.
         path: "",
         canActivate: [memberGuard],
-        loadComponent: () => import("./chunk-RKYAN3TL.js").then((m) => m.PlatformShellComponent),
+        loadComponent: () => import("./chunk-BWJOS7SB.js").then((m) => m.PlatformShellComponent),
         children: [
           { path: "", redirectTo: "dashboard", pathMatch: "full" },
           // ── A person's own two pages: theirs whatever their role ──────────
           {
             // Their profile, their calendar, their sending address, their payouts.
             path: "me",
-            loadComponent: () => import("./chunk-3XJBGBBL.js").then((m) => m.MyAccountComponent)
+            loadComponent: () => import("./chunk-KBPH4ASA.js").then((m) => m.MyAccountComponent)
           },
           {
             // A worker's own diary. Admins have the full bookings list instead, but this
             // page is open to them too: an owner who also shoots is a worker as well.
             path: "my-jobs",
-            loadComponent: () => import("./chunk-JIQFZP43.js").then((m) => m.MyJobsComponent)
+            loadComponent: () => import("./chunk-EYRXQLEC.js").then((m) => m.MyJobsComponent)
+          },
+          {
+            // The studio's diary (§39). Reads booking_slots, not Google: a job is here the
+            // moment it is booked, with its client and a link through to it.
+            path: "calendar",
+            canActivate: [adminGuard],
+            loadComponent: () => import("./chunk-4GT7YEUF.js").then((m) => m.CalendarComponent)
           },
           {
             path: "dashboard",
             canActivate: [adminGuard],
-            loadComponent: () => import("./chunk-ILKHO5GQ.js").then((m) => m.DashboardComponent)
+            loadComponent: () => import("./chunk-RXEQWCVA.js").then((m) => m.DashboardComponent)
           },
           {
             path: "list",
             canActivate: [adminGuard],
-            loadComponent: () => import("./chunk-5CHZG7I7.js").then((m) => m.BookingListComponent)
+            loadComponent: () => import("./chunk-DW4BA2HA.js").then((m) => m.BookingListComponent)
           },
           {
             path: "new",
             canActivate: [adminGuard],
-            loadComponent: () => import("./chunk-MCUDECTQ.js").then((m) => m.BookingFormComponent)
+            loadComponent: () => import("./chunk-M7EHKNXQ.js").then((m) => m.BookingFormComponent)
           },
           {
             path: ":id/edit",
             canActivate: [adminGuard],
-            loadComponent: () => import("./chunk-MCUDECTQ.js").then((m) => m.BookingFormComponent)
+            loadComponent: () => import("./chunk-M7EHKNXQ.js").then((m) => m.BookingFormComponent)
           },
           {
             path: "expenses",
             canActivate: [adminGuard],
-            loadComponent: () => import("./chunk-N7V5YTXJ.js").then((m) => m.ExpensesAdminComponent)
+            loadComponent: () => import("./chunk-BFEJ6EFK.js").then((m) => m.ExpensesAdminComponent)
           },
           {
             path: "organizations",
             canActivate: [adminGuard],
-            loadComponent: () => import("./chunk-IKWAEAAS.js").then((m) => m.OrganizationsComponent)
+            loadComponent: () => import("./chunk-WHGNKUSK.js").then((m) => m.OrganizationsComponent)
           },
           {
             path: "invoices",
             canActivate: [adminGuard],
-            loadComponent: () => import("./chunk-BICFPNMF.js").then((m) => m.InvoicesAdminComponent)
+            loadComponent: () => import("./chunk-LM6M3LAJ.js").then((m) => m.InvoicesAdminComponent)
           },
           {
             // Standalone invoice — no booking, no time slot. Must precede 'invoices/edit/:invoiceId'
             // so 'new' isn't captured as an id.
             path: "invoices/new",
             canActivate: [adminGuard],
-            loadComponent: () => import("./chunk-YIYBMPPX.js").then((m) => m.InvoiceEditComponent)
+            loadComponent: () => import("./chunk-ATETKPWD.js").then((m) => m.InvoiceEditComponent)
           },
           {
             // Keyed on the INVOICE id — the only way to open an invoice that has no booking.
             path: "invoices/edit/:invoiceId",
             canActivate: [adminGuard],
-            loadComponent: () => import("./chunk-YIYBMPPX.js").then((m) => m.InvoiceEditComponent)
+            loadComponent: () => import("./chunk-ATETKPWD.js").then((m) => m.InvoiceEditComponent)
           },
           {
             // Keyed on the BOOKING id (kept: the booking detail page links here).
             // Literal segment, so it precedes the catch-all ':id' below.
             path: "invoice-edit/:id",
             canActivate: [adminGuard],
-            loadComponent: () => import("./chunk-YIYBMPPX.js").then((m) => m.InvoiceEditComponent)
+            loadComponent: () => import("./chunk-ATETKPWD.js").then((m) => m.InvoiceEditComponent)
           },
           {
             path: "clients",
             canActivate: [adminGuard],
-            loadComponent: () => import("./chunk-P2EN3HGK.js").then((m) => m.ClientListComponent)
+            loadComponent: () => import("./chunk-UZJ56SD7.js").then((m) => m.ClientListComponent)
           },
           {
             path: "services",
             canActivate: [adminGuard],
-            loadComponent: () => import("./chunk-4XJYC25K.js").then((m) => m.ServicesAdminComponent)
+            loadComponent: () => import("./chunk-Z2UVLKQ5.js").then((m) => m.ServicesAdminComponent)
           },
           {
             path: "staff",
             canActivate: [adminGuard],
-            loadComponent: () => import("./chunk-RE2QOTHU.js").then((m) => m.StaffAdminComponent)
+            loadComponent: () => import("./chunk-A3MIWK4P.js").then((m) => m.StaffAdminComponent)
           },
           {
             path: "settings",
             canActivate: [adminGuard],
-            loadComponent: () => import("./chunk-DWSAO3BD.js").then((m) => m.SettingsAdminComponent)
+            loadComponent: () => import("./chunk-B62TRN6D.js").then((m) => m.SettingsAdminComponent)
           },
           {
             path: "work",
             canActivate: [adminGuard],
-            loadComponent: () => import("./chunk-25PESKUT.js").then((m) => m.WorkBoardComponent)
+            loadComponent: () => import("./chunk-HTY3OP4Z.js").then((m) => m.WorkBoardComponent)
           },
           {
             // Keep LAST: ':id' matches a single segment, so it must come after all
             // the literal routes above (list/new/clients/…) to avoid shadowing them.
             path: ":id",
             canActivate: [adminGuard],
-            loadComponent: () => import("./chunk-4JF2YQRE.js").then((m) => m.BookingDetailComponent)
+            loadComponent: () => import("./chunk-6ESVYYXT.js").then((m) => m.BookingDetailComponent)
           }
         ]
       }, false ? { \u0275entryName: "src/app/booking/platform/platform-shell/platform-shell.component.ts" } : {})
@@ -229,14 +236,14 @@ var routes = [
   __spreadValues({
     path: "",
     pathMatch: "full",
-    loadComponent: () => import("./chunk-7OVFFZF2.js").then((m) => m.LandingComponent)
+    loadComponent: () => import("./chunk-4GRY72VF.js").then((m) => m.LandingComponent)
   }, false ? { \u0275entryName: "src/app/landing/landing.component.ts" } : {}),
   // Map routes are loaded lazily so the map Supabase client (and the full
   // AuthService / UserDataService chain) is never initialised on booking pages.
   // Handles /malta, /privacy, /contact, /pay, … (everything except the bare root).
   __spreadValues({
     path: "",
-    loadChildren: () => import("./chunk-KO743OZS.js").then((m) => m.mapRoutes)
+    loadChildren: () => import("./chunk-DVBYDLTF.js").then((m) => m.mapRoutes)
   }, false ? { \u0275entryName: "src/app/map/map.routes.ts" } : {})
 ];
 
@@ -274,7 +281,7 @@ var AsyncAnimationRendererFactory = class _AsyncAnimationRendererFactory {
    * @internal
    */
   loadImpl() {
-    const loadFn = () => this.moduleImpl ?? import("./chunk-RIDEFLZS.js").then((m) => m);
+    const loadFn = () => this.moduleImpl ?? import("./chunk-UQULONB7.js").then((m) => m);
     let moduleImplPromise;
     if (this.loadingSchedulerFn) {
       moduleImplPromise = this.loadingSchedulerFn(loadFn);

@@ -5,6 +5,7 @@ import { onScopeChange } from '@booking/core/utils/scope-reload.util';
 import { BookingSummary, BookingSlot, BookingTab, Client, ClientSummary, EditableBooking, Payment, PaymentMethod, PaymentTarget, WorkerBusy } from '@booking/core/interfaces/booking.interface';
 import { LineItem, InvoiceListRow, EditableInvoice, InvoiceInput, InvoiceSend, GoogleConnection, DeletedBooking, DeletedInvoice, RestoreResult } from '@booking/core/interfaces/invoice.interface';
 import { CalendarBusy } from '@booking/core/interfaces/availability.interface';
+import { CalendarEntry } from '@booking/core/interfaces/calendar.interface';
 import { Expense, ExpenseInput, ExpenseRow, BillOutcome } from '@booking/core/interfaces/expense.interface';
 import { Profit } from '@booking/core/interfaces/profit.interface';
 import { Delivery, DeliveryLink } from '@booking/core/interfaces/delivery.interface';
@@ -272,6 +273,83 @@ export class BookingDataService implements OnDestroy {
       return { kind: 'booking' as const, id: row.booking_id!, start_at: row.start_at, end_at: row.end_at,
         title: bk?.title ?? '', status: (bk?.status ?? 'booked') as WorkerBusy['status'],
         clientName: client?.name ?? null, googleEventId: row.google_event_id ?? null };
+    });
+  }
+
+  /**
+   * Every time block in a window, for the calendar page (§39).
+   *
+   * The unit is a `booking_slots` row rather than a booking, because that is the unit
+   * Google receives: a job split over two days is two events there and must be two
+   * entries here, or the page and the diary it mirrors disagree about where the job is.
+   *
+   * LEFT joins, never `!inner`: a work block has no booking and an inner join would
+   * silently drop every reserved editing evening — the half of a busy week that explains
+   * why there is no room for another shoot.
+   *
+   * Respects the worker scope like every other list (`scoped`), so picking a person in
+   * the sidebar narrows the calendar to them without this page filtering anything itself.
+   */
+  async getCalendarEntries(fromIso: string, toIso: string): Promise<CalendarEntry[]> {
+    const org = this.auth.orgId();
+    if (!org) return [];
+    const { data, error } = await this.scoped(bookingsDb
+      .from('booking_slots')
+      .select('id, start_at, end_at, label, booking_id, work_item_id, staff_id, ' +
+              'bookings(booking_ref, title, status, contact_name, clients(name)), ' +
+              'work_items(title, production_status), ' +
+              'staff(name, calendar_color_id)')
+      .eq('org_id', org)
+      // Overlap, not containment: a job that began before this window and runs into it is
+      // still on screen, and a month grid always shows the tail of the previous month.
+      .lt('start_at', toIso)
+      .gt('end_at', fromIso)
+      .order('start_at'));
+
+    if (error) { console.error('[BookingData] getCalendarEntries:', error); return []; }
+
+    const one = <T,>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null);
+
+    return (data ?? []).map((r: unknown) => {
+      const row = r as {
+        id: string; start_at: string; end_at: string; label: string | null;
+        booking_id: string | null; work_item_id: string | null; staff_id: string | null;
+        bookings: unknown; work_items: unknown; staff: unknown;
+      };
+      const st = one(row.staff as { name?: string; calendar_color_id?: string | null } | null);
+
+      if (row.work_item_id) {
+        const w = one(row.work_items as { title?: string; production_status?: string } | null);
+        return {
+          id: row.id, kind: 'work' as const,
+          start: row.start_at, end: row.end_at,
+          title: row.label || w?.title || 'Reserved work time',
+          clientName: null,
+          status: w?.production_status ?? null,
+          bookingId: null, workItemId: row.work_item_id,
+          staffId: row.staff_id, staffName: st?.name ?? null,
+          colorId: st?.calendar_color_id ?? null, ref: null,
+        };
+      }
+
+      const bk = one(row.bookings as {
+        booking_ref?: string; title?: string; status?: string; contact_name?: string | null;
+        clients?: unknown } | null);
+      const client = one(bk?.clients as { name?: string } | null);
+      return {
+        id: row.id, kind: 'shoot' as const,
+        start: row.start_at, end: row.end_at,
+        // The block's own label first: a job with several blocks is "Filming day" and
+        // "Pre-shoot planning", not the same title twice.
+        title: row.label || bk?.title || 'Booking',
+        // A one-off booking has no client record, only a name typed on the job.
+        clientName: client?.name ?? bk?.contact_name ?? null,
+        status: bk?.status ?? null,
+        bookingId: row.booking_id, workItemId: null,
+        staffId: row.staff_id, staffName: st?.name ?? null,
+        colorId: st?.calendar_color_id ?? null,
+        ref: bk?.booking_ref ?? null,
+      };
     });
   }
 

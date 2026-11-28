@@ -703,9 +703,21 @@ export class BookingAdminService {
     return (data ?? { ok: false }) as { ok: boolean; staff_id?: string; created?: boolean; error?: string };
   }
 
-  /** The signed-in worker's own jobs (§38c). */
+  /**
+   * The signed-in worker's own jobs (§38c).
+   *
+   * The window is passed EXPLICITLY rather than left to the RPC's default. That default is
+   * six months ahead, and a job further out than that then disappears from the only page
+   * its worker has — silently, with nothing on screen to say a filter was applied. This
+   * organisation already has one (a September 2027 shoot), so it is not hypothetical. A
+   * person's own list is small enough that there is nothing to gain by bounding it tightly.
+   */
   async myJobs(orgId: string): Promise<MyJob[]> {
-    const { data, error } = await bookingsDb.rpc('my_jobs', { p_org: orgId });
+    const yearsOut = new Date(); yearsOut.setFullYear(yearsOut.getFullYear() + 3);
+    const yearBack = new Date(); yearBack.setFullYear(yearBack.getFullYear() - 1);
+    const { data, error } = await bookingsDb.rpc('my_jobs', {
+      p_org: orgId, p_from: yearBack.toISOString(), p_to: yearsOut.toISOString(),
+    });
     if (error) { console.error('[BookingAdmin] myJobs:', error); return []; }
     return (data ?? []) as MyJob[];
   }
