@@ -855,6 +855,51 @@ export class BookingAdminService {
     if (error) console.error('[BookingAdmin] revokeInvite:', error);
   }
 
+  // ── Invite LINKS (§40) ────────────────────────────────────────────
+  /**
+   * Mint a link to send (WhatsApp, a message, anything).
+   *
+   * Unlike `inviteMember` this needs no address: the person signs in behind the link with
+   * whatever account they like, which is the whole point — an invitation keyed on the
+   * address you guessed fails silently when they use their other Google.
+   *
+   * `staffId` attaches the login to a roster row that already exists, so inviting someone
+   * who is already on the Staff page keeps their jobs instead of creating a second them.
+   */
+  async createInviteLink(orgId: string, opts: {
+    role?: string; staffName?: string | null; staffColor?: string | null; staffId?: string | null;
+  } = {}): Promise<{ ok: boolean; token?: string; invite_id?: string; expires_at?: string; error?: string }> {
+    const { data, error } = await bookingsDb.rpc('create_invite_link', {
+      p_org: orgId,
+      p_role: opts.role ?? 'staff',
+      p_staff_name: opts.staffName || null,
+      p_staff_color: opts.staffColor || null,
+      p_staff_id: opts.staffId || null,
+    });
+    if (error) return { ok: false, error: error.message };
+    return (data ?? { ok: false }) as { ok: boolean; token?: string; invite_id?: string; expires_at?: string; error?: string };
+  }
+
+  /** The full URL to send. Built from the running origin so it is right on the live site,
+   *  on staging and on a dev server without a configured base anywhere. */
+  inviteUrl(token: string): string {
+    return `${window.location.origin}/bookings/login?invite=${encodeURIComponent(token)}`;
+  }
+
+  /** Readable before sign-in (granted to `anon`), so the login page can say what this is. */
+  async invitePreview(token: string): Promise<InvitePreview> {
+    const { data, error } = await bookingsDb.rpc('invite_preview', { p_token: token });
+    if (error) { console.warn('[BookingAdmin] invitePreview:', error.message); return { state: 'unknown' }; }
+    return (data ?? { state: 'unknown' }) as InvitePreview;
+  }
+
+  /** Walk through the invitation as the signed-in user. Single use. */
+  async claimInviteToken(token: string): Promise<{ ok: boolean; org_id?: string; role?: string; error?: string }> {
+    const { data, error } = await bookingsDb.rpc('claim_invite_token', { p_token: token });
+    if (error) return { ok: false, error: error.message };
+    return (data ?? { ok: false }) as { ok: boolean; org_id?: string; role?: string; error?: string };
+  }
+
   async removeMember(orgId: string, userId: string): Promise<{ ok?: boolean; error?: string }> {
     const { error } = await bookingsDb.rpc('remove_org_member', { p_org: orgId, p_user: userId });
     if (error) return { error: error.message };
@@ -867,12 +912,25 @@ export interface OrgMember { user_id: string; email: string; role: string; }
 /** An org member's login, plus the worker row they are linked to (if any). */
 export interface OrgInvite {
   id: string;
-  email: string;
+  /** NULL for a LINK invitation (§40): it is not keyed on an address. */
+  email: string | null;
   role: string;
   staff_name: string | null;
   created_at: string;
   expires_at: string;
   expired: boolean;
+  /** Present only on a link invitation — this is what makes the URL. */
+  token: string | null;
+  /** The roster row this invitation attaches the login to, if any. */
+  staff_id: string | null;
+}
+
+/** What a link shows the person BEFORE they sign in (§40b). */
+export interface InvitePreview {
+  state: 'open' | 'used' | 'expired' | 'unknown';
+  org_name?: string;
+  role?: string;
+  staff_name?: string | null;
 }
 
 export interface InviteResult {

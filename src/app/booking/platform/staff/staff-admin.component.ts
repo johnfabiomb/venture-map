@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { BookingAdminService, AdminService, AdminStaff, StaffServiceRow, MemberLogin, StaffCalendar, StaffPayment, CapabilityMode, PICKABLE_COLORS, colorHex } from '@booking/core/services/booking-admin.service';
 import { SelectComponent, SelectOption } from '@booking/ui/select/select.component';
+import { ModalComponent } from '@booking/ui/modal/modal.component';
 import { ToastService } from '@booking/ui/toast/toast.service';
 import { ConfirmService } from '@booking/ui/confirm/confirm.service';
 import { BookingsAuthService } from '@booking/core/services/bookings-auth.service';
@@ -18,7 +19,7 @@ interface SvcRow { serviceId: string; name: string; assigned: boolean; start: nu
 @Component({
   selector: 'app-staff-admin',
   standalone: true,
-  imports: [FormsModule, SelectComponent],
+  imports: [FormsModule, SelectComponent, ModalComponent],
   templateUrl: './staff-admin.component.html',
   styleUrl: './staff-admin.component.scss',
 })
@@ -95,6 +96,81 @@ export class StaffAdminComponent implements OnInit {
   loginFor(s: AdminStaff): string | null {
     return this.memberLogins().find(m => m.user_id === s.user_id)?.email ?? null;
   }
+
+  // ── Invitation links (§40) ───────────────────────────────────────────────
+  /** The link just minted, and who it is for. Null = the dialog is closed. */
+  readonly inviteLink = signal<{ url: string; name: string; forExisting: boolean } | null>(null);
+  readonly invitingId = signal('');
+  readonly copied = signal(false);
+
+  /** A worker with no login yet is the one case where an invitation means something:
+   *  it attaches a sign-in to the roster row that already holds their jobs. */
+  canInvite(s: AdminStaff): boolean { return !s.user_id; }
+
+  /**
+   * Mint a link for an existing roster row, or (with no argument) for somebody new.
+   *
+   * Passing the roster row matters: without it the person who accepts gets a SECOND
+   * worker row, and every job already assigned to the first one stays there, invisible
+   * to them.
+   */
+  async inviteWorker(s?: AdminStaff): Promise<void> {
+    const org = this.auth.orgId();
+    if (!org || this.invitingId()) return;
+    this.invitingId.set(s?.id ?? 'new');
+    try {
+      const res = await this.admin.createInviteLink(org, s
+        ? { role: 'staff', staffId: s.id }
+        : { role: 'staff', staffName: this.newInviteName().trim() || null });
+      if (!res.ok || !res.token) {
+        this.toast.error(res.error === 'worker_unavailable'
+          ? 'That worker already has a login.'
+          : (res.error ?? 'Could not create the invitation.'));
+        return;
+      }
+      this.inviteLink.set({
+        url: this.admin.inviteUrl(res.token),
+        name: s?.name ?? this.newInviteName().trim(),
+        forExisting: !!s,
+      });
+      this.copied.set(false);
+      this.newInviteName.set('');
+    } finally { this.invitingId.set(''); }
+  }
+
+  /** Name for a brand-new person, so their roster row exists the moment they accept. */
+  readonly newInviteName = signal('');
+  readonly askingInvite = signal(false);
+
+  /** The organisation's own name, for the message. There is no orgName() on the auth
+   *  service; the list of memberships it already holds is where the name lives. */
+  orgName(): string {
+    const id = this.auth.orgId();
+    return this.auth.orgs().find(o => o.id === id)?.name ?? 'the team';
+  }
+
+  /** The whole message, not just the URL: a bare link in a chat says nothing about what
+   *  it is or who sent it, and that is the one most likely to be ignored. */
+  inviteMessage(): string {
+    const l = this.inviteLink();
+    if (!l) return '';
+    const who = l.name ? `${l.name}, ` : '';
+    return `${who}here is your link to join ${this.orgName()} on the booking system. `
+         + `Open it and sign in with any account you like:\n\n${l.url}\n\n`
+         + `The link works once and expires in two weeks.`;
+  }
+
+  async copyInvite(what: 'link' | 'message'): Promise<void> {
+    const l = this.inviteLink();
+    if (!l) return;
+    try {
+      await navigator.clipboard.writeText(what === 'link' ? l.url : this.inviteMessage());
+      this.copied.set(true);
+      this.toast.success(what === 'link' ? 'Link copied' : 'Message copied');
+    } catch { this.toast.error('Could not copy — select the text and copy it by hand.'); }
+  }
+
+  closeInvite(): void { this.inviteLink.set(null); this.askingInvite.set(false); }
 
   readonly editingStaff = signal<StaffForm | null>(null);
   readonly managing = signal<AdminStaff | null>(null);

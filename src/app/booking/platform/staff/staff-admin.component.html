@@ -4,7 +4,14 @@
       <h1 class="page__title">Staff</h1>
       <p class="page__sub">Your workers, the services they do, and their hours.</p>
     </div>
-    @if (!editingStaff() && !managing()) { <button class="btn btn--primary" (click)="addStaff()">+ Add worker</button> }
+    @if (!editingStaff() && !managing()) {
+      <div class="head-actions">
+        <!-- §40: adding a worker makes a NAME on the roster; inviting makes a PERSON who
+             can sign in. Both live here because this is the page you open to add someone. -->
+        <button class="btn btn--ghost" (click)="askingInvite.set(true)">Invite someone</button>
+        <button class="btn btn--primary" (click)="addStaff()">+ Add worker</button>
+      </div>
+    }
   </div>
 
   @if (editingStaff(); as f) {
@@ -74,7 +81,13 @@
             <div class="item__meta">
               {{ servicesFor(s.id).join(' · ') || 'No services assigned' }}
               @if (loginFor(s); as e) { <span class="tag">signs in as {{ e }}</span> }
+              @else { <span class="tag tag--quiet">cannot sign in yet</span> }
             </div>
+            @if (canInvite(s)) {
+              <button class="link-btn" [disabled]="invitingId() === s.id" (click)="inviteWorker(s)">
+                {{ invitingId() === s.id ? 'Creating…' : 'Invite to sign in' }}
+              </button>
+            }
           </div>
           <!-- Their OWN Google account: both halves of being a person in this business.
                The calendar is the only one consulted for their availability (the
@@ -151,4 +164,52 @@
     </div>
   }
   }
+
+  <!-- Invite somebody who is not on the roster yet. Only a name is asked for: the whole
+       point of a link is that you do not have to know which address they will use. -->
+  <app-modal [open]="askingInvite() && !inviteLink()" (openChange)="askingInvite.set($event)"
+             title="Invite someone">
+    <p class="dlg-text">
+      They will get a link to open. Signing in with any account sets them up as a worker
+      here, with their own jobs page and their own calendar, mailbox and payout settings.
+    </p>
+    <label class="field">
+      <span>Their name</span>
+      <input type="text" [ngModel]="newInviteName()" (ngModelChange)="newInviteName.set($event)"
+             placeholder="e.g. Andrew" />
+    </label>
+    <p class="dlg-note">
+      A link works <strong>once</strong> and expires in two weeks. Anyone who opens it can
+      join, so send it to them directly rather than posting it anywhere.
+    </p>
+    <div class="dlg-actions">
+      <button class="btn btn--ghost" (click)="closeInvite()">Cancel</button>
+      <button class="btn btn--primary" [disabled]="invitingId() === 'new'" (click)="inviteWorker()">
+        {{ invitingId() === 'new' ? 'Creating…' : 'Create the link' }}
+      </button>
+    </div>
+  </app-modal>
+
+  <!-- The link itself. -->
+  <app-modal [open]="!!inviteLink()" (openChange)="closeInvite()" title="Send this link">
+    @if (inviteLink(); as l) {
+      <p class="dlg-text">
+        @if (l.forExisting) {
+          <strong>{{ l.name }}</strong> is already on your roster, so this link attaches a
+          sign-in to that same person and keeps every job already assigned to them.
+        } @else {
+          Send this to {{ l.name || 'them' }}. They will be added to your roster when they open it.
+        }
+      </p>
+      <div class="invite-url">{{ l.url }}</div>
+      <div class="dlg-actions dlg-actions--split">
+        <button class="btn btn--ghost" (click)="copyInvite('link')">Copy link</button>
+        <button class="btn btn--primary" (click)="copyInvite('message')">Copy message to send</button>
+      </div>
+      <p class="dlg-note">
+        Works once, expires in two weeks, and you can cancel it any time from
+        <strong>Settings → Team</strong>.
+      </p>
+    }
+  </app-modal>
 </div>

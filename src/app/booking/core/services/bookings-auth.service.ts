@@ -155,6 +155,38 @@ export class BookingsAuthService {
   }
 
   /** Load the org's bookable workers for the switcher, dropping a stale selection. */
+  /** Where a link invitation waits while the browser goes to Google and back. */
+  private static readonly INVITE_KEY = 'jm.bookings.invite';
+
+  /** Remember a link invitation before sign-in. Called by the login page. */
+  stashInvite(token: string): void {
+    try { localStorage.setItem(BookingsAuthService.INVITE_KEY, token); } catch { /* private window */ }
+  }
+  pendingInvite(): string | null {
+    try { return localStorage.getItem(BookingsAuthService.INVITE_KEY); } catch { return null; }
+  }
+  private clearInvite(): void {
+    try { localStorage.removeItem(BookingsAuthService.INVITE_KEY); } catch { /* ignore */ }
+  }
+
+  /**
+   * Claim a stashed link invitation, once.
+   *
+   * The token is cleared whatever the answer, success or refusal. A single-use invitation
+   * that stayed in storage after being spent would retry on every sign-in forever, and a
+   * genuinely invalid one would do the same — neither can be fixed by trying again, and a
+   * stale token sitting in a browser is a credential nobody is tracking.
+   */
+  private async claimPendingInvite(): Promise<void> {
+    const token = this.pendingInvite();
+    if (!token) return;
+    this.clearInvite();
+    const { data, error } = await bookingsDb.rpc('claim_invite_token', { p_token: token });
+    if (error) { console.warn('[BookingsAuth] claim_invite_token:', error.message); return; }
+    const res = data as { ok?: boolean; error?: string } | null;
+    if (!res?.ok) console.warn('[BookingsAuth] invitation not claimed:', res?.error);
+  }
+
   async loadStaff(): Promise<void> {
     const org = this.orgId();
     if (!org) { this.staff.set([]); return; }
@@ -226,6 +258,13 @@ export class BookingsAuthService {
       // and resolveRole itself runs once per session.
       const { error: claimErr } = await bookingsDb.rpc('claim_org_invites');
       if (claimErr) console.warn('[BookingsAuth] claim_org_invites:', claimErr.message);
+
+      // A LINK invitation (§40), stashed by the login page before sign-in. It has to
+      // survive the Google round trip, which drops the query string, so it travels in
+      // localStorage rather than the URL and is claimed here — in the same place and for
+      // the same reason as the email-keyed claim above: before org_members is read, or
+      // the person who just accepted still lands on "no access".
+      await this.claimPendingInvite();
 
       // EVERY membership, whatever the role (§38). This used to filter
       // `.in('role', ['owner','admin'])`, which is why a worker-role member could not sign

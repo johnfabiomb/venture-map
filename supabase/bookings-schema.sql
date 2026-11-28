@@ -5261,3 +5261,203 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
 $$;
 REVOKE ALL ON FUNCTION public.org_modes(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.org_modes(uuid) TO service_role, authenticated;
+
+-- ═══ 40. AN INVITATION YOU CAN SEND ══════════════════════════════════════════════
+-- (§39 is the Calendar page — frontend only, no schema of its own.)
+--
+-- §27 built invitations around an EMAIL ADDRESS: the owner types it, the row waits, and
+-- `claim_org_invites` matches it against the address the person actually signs in with.
+-- That only works when the owner knows which address that will be, and it fails silently
+-- when it is a different one — which is most of the time, because people have a personal
+-- Google and a work Google and sign in with whichever is already open. The invitee sees
+-- "no access", the owner sees an invitation still waiting, and neither can tell why.
+--
+-- This adds the other kind: a LINK. One long random token the owner sends by WhatsApp,
+-- which the person opens and signs in behind with whatever address they like.
+--
+-- ⚠ A LINK IS A BEARER CREDENTIAL. Whoever holds it can join — that is what makes it
+-- convenient and it is also the whole risk, so the limits are not optional:
+--   * SINGLE USE  — `accepted_at` closes it the moment someone walks through.
+--   * EXPIRING    — 14 days for a link, shorter than an email invitation's 30, because a
+--                   forwarded message outlives the conversation it was sent in.
+--   * REVOCABLE   — deletable from the Staff page at any time.
+--   * NEVER 'owner' — an invitation must not be a way around §26, and ownership handed
+--                   out by a forwarded message is not a decision anybody made.
+ALTER TABLE public.org_invites
+  ADD COLUMN IF NOT EXISTS token    TEXT,
+  -- Which roster row this invitation is FOR, when it is "let this worker sign in" rather
+  -- than "add a new person". Without it, inviting someone already on the roster creates a
+  -- second worker row and their existing jobs stay attached to the first.
+  ADD COLUMN IF NOT EXISTS staff_id UUID REFERENCES public.staff(id) ON DELETE SET NULL;
+
+-- A link invitation has no address to be keyed on. NULL passes the email CHECK (a NULL
+-- comparison is NULL, not false) and the partial unique index treats NULLs as distinct,
+-- so several open link invitations can coexist — which is correct, they are not "one per
+-- address" any more.
+ALTER TABLE public.org_invites ALTER COLUMN email DROP NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS org_invites_token
+  ON public.org_invites(token) WHERE token IS NOT NULL;
+
+-- ── 40a. Minting a link ──────────────────────────────────────────────────────────
+CREATE OR REPLACE FUNCTION public.create_invite_link(
+  p_org uuid, p_role text DEFAULT 'staff',
+  p_staff_name text DEFAULT NULL, p_staff_color text DEFAULT NULL,
+  p_staff_id uuid DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE v_token text; v_id uuid; v_name text := btrim(coalesce(p_staff_name,''));
+        v_color text := p_staff_color; v_expires timestamptz := now() + interval '14 days';
+BEGIN
+  IF NOT (public.is_org_admin(p_org) OR public.is_platform_admin()) THEN
+    RAISE EXCEPTION 'forbidden' USING errcode = '42501';
+  END IF;
+  -- Deliberately narrower than invite_org_member, which an owner may use to hand over
+  -- ownership deliberately. A link is forwardable, so it tops out at admin.
+  IF p_role NOT IN ('admin','staff') THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'role_not_allowed');
+  END IF;
+
+  IF p_staff_id IS NOT NULL THEN
+    -- Inviting someone already on the roster: take their details so the link cannot
+    -- disagree with the row it is for, and refuse if that row already has a login.
+    SELECT st.name, coalesce(v_color, st.calendar_color_id) INTO v_name, v_color
+      FROM staff st
+     WHERE st.id = p_staff_id AND st.org_id = p_org AND st.deleted_at IS NULL
+       AND st.user_id IS NULL;
+    IF v_name IS NULL THEN
+      RETURN jsonb_build_object('ok', false, 'error', 'worker_unavailable');
+    END IF;
+  END IF;
+
+  -- Two v4 UUIDs with the dashes taken out: 64 hex characters, ~244 bits of randomness.
+  -- ⚠ NOT gen_random_bytes(): that is pgcrypto, which Supabase installs in the
+  -- `extensions` schema, so a function pinned to `SET search_path = public` cannot see it
+  -- and fails at RUN time with 42883 — long after CREATE FUNCTION accepted the body.
+  -- gen_random_uuid() is built into Postgres, needs no extension, and draws from
+  -- pg_strong_random, so it is the right source as well as the portable one. Hex keeps the
+  -- token safe in a URL, a QR code and a chat preview with nothing to escape.
+  v_token := replace(gen_random_uuid()::text, '-', '')
+          || replace(gen_random_uuid()::text, '-', '');
+
+  INSERT INTO public.org_invites (org_id, email, role, staff_name, staff_color,
+                                  staff_id, token, invited_by, expires_at)
+  VALUES (p_org, NULL, p_role, nullif(v_name,''), v_color,
+          p_staff_id, v_token, auth.uid(), v_expires)
+  RETURNING id INTO v_id;
+
+  RETURN jsonb_build_object('ok', true, 'token', v_token, 'invite_id', v_id,
+                            'expires_at', v_expires);
+END $$;
+REVOKE ALL ON FUNCTION public.create_invite_link(uuid, text, text, text, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.create_invite_link(uuid, text, text, text, uuid) TO authenticated;
+
+-- ── 40b. What the link shows BEFORE anyone signs in ──────────────────────────────
+-- Granted to `anon`: the sign-in page has to say what you are being invited to before you
+-- have an account, or it is a bare login form asking you to trust it. It returns the
+-- organisation's NAME and nothing else — no addresses, no ids, no membership — because
+-- the caller is by definition unauthenticated and holding a token is the only claim they
+-- have made. A wrong or spent token is simply 'unknown'/'used', never an error page.
+CREATE OR REPLACE FUNCTION public.invite_preview(p_token text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE v RECORD;
+BEGIN
+  IF p_token IS NULL OR btrim(p_token) = '' THEN
+    RETURN jsonb_build_object('state','unknown');
+  END IF;
+  SELECT i.role, i.staff_name, i.accepted_at, i.expires_at, o.name AS org_name
+    INTO v
+    FROM org_invites i JOIN organizations o ON o.id = i.org_id
+   WHERE i.token = p_token;
+  IF NOT FOUND THEN RETURN jsonb_build_object('state','unknown'); END IF;
+  IF v.accepted_at IS NOT NULL THEN RETURN jsonb_build_object('state','used'); END IF;
+  IF v.expires_at <= now() THEN
+    RETURN jsonb_build_object('state','expired', 'org_name', v.org_name);
+  END IF;
+  RETURN jsonb_build_object('state','open', 'org_name', v.org_name,
+                            'role', v.role, 'staff_name', v.staff_name);
+END $$;
+REVOKE ALL ON FUNCTION public.invite_preview(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.invite_preview(text) TO anon, authenticated;
+
+-- ── 40c. Walking through it ──────────────────────────────────────────────────────
+CREATE OR REPLACE FUNCTION public.claim_invite_token(p_token text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE v_uid uuid := auth.uid(); v_inv RECORD; v_existing uuid; v_staff uuid;
+BEGIN
+  IF v_uid IS NULL THEN RETURN jsonb_build_object('ok', false, 'error','not_signed_in'); END IF;
+
+  -- FOR UPDATE: two taps on the link in quick succession must not both walk through a
+  -- single-use invitation. The second waits, then sees accepted_at set.
+  SELECT * INTO v_inv FROM org_invites
+   WHERE token = p_token AND accepted_at IS NULL AND expires_at > now()
+   FOR UPDATE;
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false, 'error','invalid_or_used'); END IF;
+
+  -- Already in this organisation? Nothing to do, and crucially the invitation is NOT
+  -- spent: the owner opening their own link to see what it looks like is the likeliest
+  -- first use of this feature, and burning the link would mean the person it was for
+  -- gets "this invitation has been used" with no way to tell why.
+  IF EXISTS (SELECT 1 FROM org_members m WHERE m.org_id = v_inv.org_id AND m.user_id = v_uid) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'already_a_member', 'org_id', v_inv.org_id);
+  END IF;
+
+  -- ⚠ DO NOTHING, never DO UPDATE SET role. Belt and braces behind the check above: an
+  -- existing member must never be demoted to the role a link carries, which for an owner
+  -- would mean locking themselves out of their own business with one tap and no way back
+  -- without a second owner.
+  INSERT INTO org_members (org_id, user_id, role)
+  VALUES (v_inv.org_id, v_uid, v_inv.role)
+  ON CONFLICT (org_id, user_id) DO NOTHING;
+
+  -- Do they already have a roster row here? Then there is nothing to create or link:
+  -- staff_org_user_key would reject a second one anyway.
+  SELECT st.id INTO v_existing FROM staff st
+   WHERE st.org_id = v_inv.org_id AND st.user_id = v_uid AND st.deleted_at IS NULL;
+
+  IF v_existing IS NOT NULL THEN
+    v_staff := v_existing;
+  ELSIF v_inv.staff_id IS NOT NULL THEN
+    -- "Let this worker sign in": attach the login to the row that already holds their
+    -- jobs, rather than creating a second one beside it.
+    UPDATE staff st
+       SET user_id = v_uid,
+           email = coalesce(st.email, (SELECT u.email FROM auth.users u WHERE u.id = v_uid))
+     WHERE st.id = v_inv.staff_id AND st.org_id = v_inv.org_id
+       AND st.deleted_at IS NULL AND st.user_id IS NULL
+    RETURNING st.id INTO v_staff;
+  ELSE
+    v_staff := public.apply_invite_staff(v_inv.org_id, v_uid, v_inv.staff_name, v_inv.staff_color);
+  END IF;
+
+  UPDATE org_invites SET accepted_at = now(), accepted_by = v_uid WHERE id = v_inv.id;
+
+  RETURN jsonb_build_object('ok', true, 'org_id', v_inv.org_id,
+                            'role', v_inv.role, 'staff_id', v_staff);
+END $$;
+REVOKE ALL ON FUNCTION public.claim_invite_token(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.claim_invite_token(text) TO authenticated;
+
+-- ── 40d. The list, now carrying its links ────────────────────────────────────────
+-- DROP first: a RETURNS TABLE signature cannot be widened by CREATE OR REPLACE.
+DROP FUNCTION IF EXISTS public.list_org_invites(uuid);
+CREATE OR REPLACE FUNCTION public.list_org_invites(p_org uuid)
+RETURNS TABLE(id uuid, email text, role text, staff_name text, created_at timestamptz,
+              expires_at timestamptz, expired boolean, token text, staff_id uuid)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public
+AS $$
+BEGIN
+  IF NOT (public.is_org_admin(p_org) OR public.is_platform_admin()) THEN
+    RAISE EXCEPTION 'forbidden' USING errcode = '42501';
+  END IF;
+  RETURN QUERY
+    SELECT i.id, i.email, i.role, i.staff_name, i.created_at, i.expires_at,
+           (i.expires_at <= now()) AS expired, i.token, i.staff_id
+      FROM org_invites i
+     WHERE i.org_id = p_org AND i.accepted_at IS NULL
+     ORDER BY i.created_at DESC;
+END $$;
+REVOKE ALL ON FUNCTION public.list_org_invites(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.list_org_invites(uuid) TO authenticated;
