@@ -801,7 +801,7 @@ export class BookingDataService implements OnDestroy {
     const existing = await this.getInvoiceItems(e.booking_id);
     const line: LineItem = { description: e.description.trim(), amount: Number(e.amount) };
     const res = await this.saveInvoice(orgId, e.booking_id, {
-      lineItems: [...existing, line], notes: null, issueDate: null,
+      lineItems: [...existing, line],
     });
     if (res.error) { console.error('[BookingData] chargeExpenseToInvoice:', res.error); return { kind: 'none' }; }
 
@@ -1027,11 +1027,24 @@ export class BookingDataService implements OnDestroy {
    * just the line items can never blank out the invoice's own client/worker/date.
    */
   async saveInvoice(orgId: string, bookingId: string, input: {
-    lineItems: LineItem[]; notes: string | null; issueDate: string | null;
+    lineItems: LineItem[]; notes?: string | null; issueDate?: string | null;
   }): Promise<{ ok?: boolean; error?: string }> {
+    // ⚠ ONLY the keys actually supplied are sent, because save_invoice's patch test is
+    // `p_invoice ? 'field'` — true for a key present with a JSON null. So `notes: null`
+    // does not mean "leave it alone", it means "clear it", exactly as InvoiceInput says.
+    //
+    // This helper used to send `notes` and `issue_date` unconditionally, and all three of
+    // its callers pass nulls meaning "I'm only changing the lines". So every save from the
+    // booking form silently wiped the invoice's issue date and its notes. That is where 94
+    // issued invoices lost their issue date and started printing TODAY's date on a document
+    // that was raised weeks earlier (found 30 Nov, after a repair was undone within the
+    // hour by ordinary booking edits).
+    const invoice: Record<string, unknown> = { booking_id: bookingId };
+    if (input.notes !== undefined) invoice['notes'] = input.notes;
+    if (input.issueDate !== undefined) invoice['issue_date'] = input.issueDate;
     const { error } = await bookingsDb.rpc('save_invoice', {
       p_org: orgId,
-      p_invoice: { booking_id: bookingId, notes: input.notes, issue_date: input.issueDate },
+      p_invoice: invoice,
       p_lines: input.lineItems,
     });
     if (error) return { error: error.message };

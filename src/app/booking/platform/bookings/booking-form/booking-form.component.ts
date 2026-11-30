@@ -309,6 +309,28 @@ export class BookingFormComponent implements OnInit {
     if (!b) { this.errorMsg.set('Could not find the booking to copy from.'); return; }
     this.applyBookingFields(b);
     this.lineItems = await this.loadItems(id, b);
+
+    // A GENERATED title must not survive the copy as though a person had written it.
+    // `suggestBookingTitle` builds the title out of the CLIENT, the work and the location,
+    // and `applyBookingFields` marks any non-empty title as touched, which freezes it. So
+    // copying a job and then changing the client left the previous client's name sitting
+    // in the title — and from there on the booking, on its calendar event and on the new
+    // invoice's title. (Reported 30 Nov: "when I make a copy, it brings back some of the
+    // names".)
+    //
+    // Telling generated from hand-written without storing a flag: ask the suggester what
+    // it WOULD have produced for the booking being copied. Everything it reads is loaded
+    // by now — the line items last, which is why this sits after `loadItems`. An exact
+    // match means nobody typed this, so the copy is free to re-suggest.
+    //
+    // Deliberately NOT done when EDITING: that booking already exists, its title is on a
+    // calendar event people may have seen, and silently rewriting it underneath them is a
+    // different and worse surprise than leaving it.
+    if ((b.title ?? '').trim() === this.suggestedTitle.trim()) {
+      this.titleTouched = false;
+      this.title = this.suggestedTitle;
+    }
+
     this.copiedFrom.set(b.booking_ref);
   }
 
@@ -451,7 +473,7 @@ export class BookingFormComponent implements OnInit {
       if (this.isEditing) {
         const res = await this.data.updateBooking(this.editingId()!, shared);
         if (res.error) { this.errorMsg.set(this.errorText(res.error)); return; }
-        await this.data.saveInvoice(org, this.editingId()!, { lineItems: items, notes: null, issueDate: null });
+        await this.data.saveInvoice(org, this.editingId()!, { lineItems: items });
         // `update_booking` deletes slots WHERE booking_id, so the ticket's blocks survive
         // it untouched — but it cannot create or change a ticket, so that goes through the
         // work APIs here. Not atomic like the create path; the booking is already saved by
@@ -486,7 +508,7 @@ export class BookingFormComponent implements OnInit {
       });
       if (res.error || !res.id) { this.errorMsg.set(this.errorText(res.error)); return; }
       // Persist the line-item breakdown as the invoice (source of truth).
-      await this.data.saveInvoice(org, res.id, { lineItems: items, notes: null, issueDate: null });
+      await this.data.saveInvoice(org, res.id, { lineItems: items });
       // Onto the calendar either way. A tentative booking already HOLDS the slot, so
       // keeping it out of the diary hid time that was genuinely gone — the day looked free
       // and was not. It goes on in the reserved grey, marked "to confirm", and becomes a

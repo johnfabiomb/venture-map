@@ -330,8 +330,14 @@ GRANT EXECUTE ON FUNCTION public.create_booking(jsonb,jsonb) TO authenticated;
 CREATE OR REPLACE FUNCTION public.update_booking(p_booking_id uuid, p_booking jsonb, p_slots jsonb)
 RETURNS text[] LANGUAGE plpgsql SECURITY INVOKER SET search_path=public AS $$
 DECLARE v_org uuid; v_staff uuid; v_start timestamptz; v_end timestamptz; v_slot jsonb; v_old jsonb; v_orphans text[];
+        v_was_client uuid; v_was_contact text; v_was_staff uuid;
 BEGIN
-  SELECT org_id INTO v_org FROM bookings WHERE id = p_booking_id;
+  -- Captured BEFORE the UPDATE below overwrites them: §43 needs to know what the
+  -- booking's identity USED to be to tell an invoice that was following it from one
+  -- deliberately pointed somewhere else.
+  SELECT org_id, client_id, contact_name, staff_id
+    INTO v_org, v_was_client, v_was_contact, v_was_staff
+    FROM bookings WHERE id = p_booking_id;
   v_staff := (p_booking->>'staff_id')::uuid;
   SELECT min((e->>'start')::timestamptz), max((e->>'end')::timestamptz) INTO v_start, v_end
     FROM jsonb_array_elements(p_slots) e;
@@ -366,6 +372,51 @@ BEGIN
                            THEN NULLIF(p_booking->>'calendar_color_id','')
                            ELSE calendar_color_id END
   WHERE id=p_booking_id;
+
+  -- ── §43. THE INVOICE FOLLOWS THE BOOKING'S CLIENT AND WORKER ───────────
+  -- An invoice carries its OWN client_id/staff_id/contact_name, seeded from the booking
+  -- by save_invoice and never touched again: the booking form sends only line items, and
+  -- save_invoice PATCHES. So changing a booking's client left its invoice billing the
+  -- previous one for good — wrong name, wrong VAT number, wrong billing address, and the
+  -- send dialog pre-filling the previous client's email. Worse for the worker, because
+  -- that is who the job's earnings count toward and, under §37, whose mailbox it goes
+  -- out from.
+  --
+  -- The invoice carrying its own copy is deliberate and stays (it is what lets a detached
+  -- invoice still name who it bills). What was missing is keeping them in step while the
+  -- booking still exists.
+  --
+  -- ⚠ Only invoices that were still TRACKING the booking are moved: `IS NOT DISTINCT
+  -- FROM` the value the booking held a moment ago. An invoice deliberately pointed at
+  -- another client or credited to another worker has diverged on purpose and is left
+  -- exactly where it is — per field, so re-pointing the client never also re-credits the
+  -- worker.
+  --
+  -- ⚠ Not a void invoice (withdrawn: it is the historical record of what was withdrawn)
+  -- and not one already PAID (someone has settled it; who it billed is now a fact, not a
+  -- preference). Both are visible on the Invoices page, so a drift left behind here is
+  -- one the owner can see and fix by hand.
+  --
+  -- The record_history trigger logs this like any other change, so an invoice that moves
+  -- says so in its own history rather than appearing to have always been that way.
+  IF (p_booking->>'client_id')::uuid        IS DISTINCT FROM v_was_client
+     OR NULLIF(p_booking->>'contact_name','') IS DISTINCT FROM v_was_contact
+     OR v_staff                              IS DISTINCT FROM v_was_staff THEN
+    UPDATE invoices i SET
+      client_id    = CASE WHEN i.client_id IS NOT DISTINCT FROM v_was_client
+                          THEN (p_booking->>'client_id')::uuid ELSE i.client_id END,
+      contact_name = CASE WHEN i.client_id IS NOT DISTINCT FROM v_was_client
+                          THEN NULLIF(p_booking->>'contact_name','') ELSE i.contact_name END,
+      staff_id     = CASE WHEN i.staff_id  IS NOT DISTINCT FROM v_was_staff
+                          THEN v_staff ELSE i.staff_id END
+    WHERE i.booking_id = p_booking_id
+      AND i.deleted_at IS NULL
+      AND i.status <> 'void'
+      AND NOT EXISTS (SELECT 1 FROM payments p
+                       WHERE p.invoice_id = i.id AND p.status = 'completed'
+                         AND p.deleted_at IS NULL);
+  END IF;
+
   FOR v_slot IN SELECT e FROM jsonb_array_elements(p_slots) e LOOP
     INSERT INTO booking_slots (org_id, booking_id, staff_id, start_at, end_at, label, google_event_id)
     VALUES (v_org, p_booking_id, v_staff, (v_slot->>'start')::timestamptz, (v_slot->>'end')::timestamptz,
