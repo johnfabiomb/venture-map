@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import { BookingAdminService, AdminService, AdminStaff, StaffServiceRow, MemberLogin, StaffCalendar, StaffPayment, CapabilityMode, PICKABLE_COLORS, colorHex } from '@booking/core/services/booking-admin.service';
 import { SelectComponent, SelectOption } from '@booking/ui/select/select.component';
 import { ModalComponent } from '@booking/ui/modal/modal.component';
@@ -28,6 +29,8 @@ export class StaffAdminComponent implements OnInit {
   private readonly auth = inject(BookingsAuthService);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   readonly staff = signal<AdminStaff[]>([]);
   readonly services = signal<AdminService[]>([]);
@@ -54,7 +57,8 @@ export class StaffAdminComponent implements OnInit {
     if (this.calendarBusy()) return;
     this.calendarBusy.set(s.id);
     try {
-      const res = await this.admin.connectStaffCalendar(s.id);
+      // Back to this page afterwards, not Settings (§41).
+      const res = await this.admin.connectStaffCalendar(s.id, '/bookings/staff');
       if (!res.url) { this.toast.error(res.error ?? 'Could not start the Google connection.'); return; }
       // Same-tab redirect, like the Stripe and org-Google flows: Google refuses to render
       // its consent screen inside an iframe, and a popup is blocked as often as not.
@@ -177,7 +181,23 @@ export class StaffAdminComponent implements OnInit {
   readonly rows = signal<SvcRow[]>([]);
   readonly savingRow = signal<string | null>(null);
 
-  async ngOnInit(): Promise<void> { await this.auth.initialize(); await this.reload(); }
+  async ngOnInit(): Promise<void> {
+    await this.auth.initialize();
+    await this.reload();
+
+    // Back from Google's consent screen, having connected a worker's calendar from this
+    // page (§41). Before the return page travelled with the flow this landed on Settings,
+    // where the message was about the organisation's account rather than the worker's.
+    const g = this.route.snapshot.queryParamMap.get('google');
+    if (g) {
+      const reason = this.route.snapshot.queryParamMap.get('reason');
+      this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
+      if (g === 'connected') this.toast.success('Calendar connected');
+      else if (g === 'denied') this.toast.info('Google sign-in was cancelled');
+      else if (reason === 'scope') this.toast.error('The calendar permission wasn\'t granted. Connect again and allow it.');
+      else this.toast.error('Could not connect the calendar. Please try again.');
+    }
+  }
 
   private async reload(): Promise<void> {
     const org = this.auth.orgId();

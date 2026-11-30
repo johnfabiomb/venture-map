@@ -723,9 +723,15 @@ export class BookingAdminService {
   }
 
   // ── Google / Gmail (per-org sending) ──────────────────────────────
-  /** Start the Google consent flow; returns the URL to redirect the browser to. */
-  async connectGoogleStart(orgId: string): Promise<{ url?: string; error?: string }> {
-    const { data, error } = await bookingsDb.functions.invoke('connect-google-start', { body: { orgId } });
+  /**
+   * Start the Google consent flow; returns the URL to redirect the browser to.
+   *
+   * `returnTo` is the page to come back to afterwards (§41) — the caller's own, because
+   * only the caller knows where the person was. It is allow-listed in the Edge Function,
+   * so an unknown value lands on Settings rather than failing the connection.
+   */
+  async connectGoogleStart(orgId: string, returnTo = '/bookings/settings'): Promise<{ url?: string; error?: string }> {
+    const { data, error } = await bookingsDb.functions.invoke('connect-google-start', { body: { orgId, returnTo } });
     if (error) return { error: error.message };
     return data as { url?: string; error?: string };
   }
@@ -813,9 +819,15 @@ export class BookingAdminService {
     if (error) console.error('[BookingAdmin] setStaffCalendarColor:', error);
   }
 
-  /** Start Google consent for a WORKER's own calendar. Returns the URL to send them to. */
-  async connectStaffCalendar(staffId: string): Promise<{ url?: string; error?: string }> {
-    const { data, error } = await bookingsDb.functions.invoke('connect-google-start', { body: { staffId } });
+  /**
+   * Start Google consent for a WORKER's own calendar. Returns the URL to send them to.
+   *
+   * `returnTo` matters more here than for the org flow (§41): a worker starts this from
+   * their own My account page, and the old fixed redirect to Settings bounced them off an
+   * admin page the moment they came back.
+   */
+  async connectStaffCalendar(staffId: string, returnTo = '/bookings/me'): Promise<{ url?: string; error?: string }> {
+    const { data, error } = await bookingsDb.functions.invoke('connect-google-start', { body: { staffId, returnTo } });
     if (error) return { error: error.message };
     const p = data as { url?: string; error?: string } | null;
     return p?.url ? { url: p.url } : { error: p?.error ?? 'could not start' };

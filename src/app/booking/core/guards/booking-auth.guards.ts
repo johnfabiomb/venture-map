@@ -28,16 +28,30 @@ export const memberGuard: CanActivateFn = () => {
  * it, and bouncing them to a sign-in form they have already passed reads as "your account
  * is broken".
  *
- * While auth is still loading this allows through, as it always has — the role is restored
- * synchronously from the cache for anyone who has been here before, and the shell's own
- * effect is the backstop for a first-ever load.
+ * This one WAITS when the role is not yet known, unlike the other two guards here. It used
+ * to allow through while loading and leave the shell's effect to bounce a worker
+ * afterwards, which is a real difference and not a cosmetic one: an admin page that
+ * renders has already started fetching, so a worker's first-ever sign-in briefly put them
+ * on a page built for someone else. RLS and the SECURITY DEFINER functions mean they could
+ * not actually read anything privileged — but "the tables said no" is not the same as "the
+ * page was never theirs to open", and it is the second one that should be true.
+ *
+ * Waiting is bounded: initialize() always settles, on its own 8s timeout at worst, and for
+ * anyone who has signed in before the role is restored synchronously from cache, so the
+ * common case does not await at all. memberGuard deliberately still lets people through
+ * while loading — the shell renders its spinner, which beats a blank screen for a visitor
+ * whose session is simply slow to confirm.
  */
-export const adminGuard: CanActivateFn = () => {
+export const adminGuard: CanActivateFn = async () => {
   const auth = inject(BookingsAuthService);
   const router = inject(Router);
-  auth.initialize();
+  const ready = auth.initialize();
+  if (auth.state() === 'loading') await ready;
   const s = auth.state();
-  if (s === 'loading') return true;
+  // Still loading after initialize() settled means it timed out without an answer. Treat
+  // an unknown role as not-an-admin: the cost is a worker-shaped landing for an admin on a
+  // broken connection, against showing an admin page to someone whose role never resolved.
+  if (s === 'loading') return router.createUrlTree(WORKER_HOME);
   if (s !== 'member') return router.createUrlTree(['/bookings', 'login']);
   return auth.isAdmin() ? true : router.createUrlTree(WORKER_HOME);
 };

@@ -55,6 +55,45 @@
                         [summary]="summary()" />
     }
 
+    <!-- SEVERAL INVOICES, ONE EMAIL (§42).
+         Appears only once something is ticked, so the page is unchanged until it is
+         wanted. It states the client by name rather than just a count: the one mistake
+         worth preventing here is emailing a client someone else's invoice. -->
+    @if (!showDeleted() && pickedRows().length) {
+      <div class="bulk" role="status">
+        <div class="bulk__what">
+          <strong>{{ pickedRows().length }} selected</strong>
+          @if (oneClient()) {
+            <span class="bulk__who">{{ pickedClientName() ?? 'this client' }}</span>
+            @if (pickedBalance() > 0) {
+              <span class="bulk__sum">{{ pickedBalance() | currency:currency():'symbol':'1.0-2' }} outstanding</span>
+            }
+          } @else {
+            <span class="bulk__warn">
+              These are {{ pickedClientKeys().size }} different clients. One email goes to one client,
+              so untick all but one.
+            </span>
+          }
+        </div>
+        <div class="bulk__acts">
+          @if (restForClient().length) {
+            <button class="btn btn--ghost btn--sm" (click)="pickRestForClient()">
+              Add this client's other {{ restForClient().length }}
+            </button>
+          }
+          @if (allPickedOwe()) {
+            <button class="btn btn--ghost btn--sm" [disabled]="!oneClient()" (click)="openSendPicked('reminder')">
+              Send reminder
+            </button>
+          }
+          <button class="btn btn--primary btn--sm" [disabled]="!oneClient()" (click)="openSendPicked('invoice')">
+            Send together
+          </button>
+          <button class="btn btn--ghost btn--sm" (click)="clearPicked()">Clear</button>
+        </div>
+      </div>
+    }
+
     @if (showDeleted()) {
       <!-- Its own table: these rows come from an RPC (hide_deleted blocks a normal read)
            and carry a different shape, so forcing them through the live table would mean
@@ -96,13 +135,22 @@
         <table class="table">
           <thead>
             <tr>
+              <th class="pick"><span class="sr-only">Select</span></th>
               <th>Invoice</th><th>Date</th><th>Due</th><th>Client</th><th>Worker</th><th>Raised by</th><th>Service</th>
               <th class="num">Total</th><th class="num">Paid</th><th class="num">Balance</th><th>Status</th><th></th>
             </tr>
           </thead>
           <tbody>
             @for (r of paged.items(); track r.id) {
-              <tr class="row" (click)="open(r)">
+              <tr class="row" [class.row--picked]="isPicked(r)" (click)="open(r)">
+                <!-- stopPropagation: the row itself opens the printable invoice, and
+                     ticking a box must not also open a tab. -->
+                <td class="pick" data-label="" (click)="$event.stopPropagation()">
+                  @if (canPick(r)) {
+                    <input type="checkbox" [checked]="isPicked(r)" (change)="togglePick(r)"
+                           [attr.aria-label]="'Select invoice ' + (r.invoice_number ?? '')" />
+                  }
+                </td>
                 <td class="mono" data-label="Invoice">
                   {{ r.invoice_number ?? '—' }}
                   <!-- Which job it bills, one click away; a standalone invoice says so, so its
@@ -160,7 +208,7 @@
 
 <!-- One dialog for the whole page: it loads its own data from the invoice id, so hosting
      one per row would mean an idle component behind every line of the table. -->
-<app-invoice-send [(open)]="sendOpen" [invoiceId]="sendId()" [(kind)]="sendKind" (sent)="reload()" />
+<app-invoice-send [(open)]="sendOpen" [invoiceIds]="sendIds()" [(kind)]="sendKind" (sent)="onSent()" />
 <!-- Settles the invoice itself: the only way to mark a standalone invoice paid. -->
 <app-payment-dialog [(open)]="payOpen" [invoiceId]="payRow()?.id ?? null" [balance]="payRow()?.balance_due ?? 0"
                     [reference]="payRow()?.invoice_number ?? ''" (saved)="reload()" />

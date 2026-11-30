@@ -1,16 +1,37 @@
-<app-modal [(open)]="open" [title]="kind() === 'reminder' ? 'Send a reminder' : 'Send invoice'">
+<app-modal [(open)]="open" [title]="title()">
   @if (loading()) {
     <p class="muted">Loading…</p>
+  } @else if (loaded().length === 0) {
+    <p class="err">{{ error() || 'Could not load this invoice.' }}</p>
   } @else {
-    @if (bundle(); as b) {
     <!-- What is being sent, so the owner can sanity-check before it reaches a client. -->
     <div class="head">
-      <span class="head__num">{{ b.invoice.number ?? 'Draft' }}</span>
-      <span class="head__who">{{ b.client?.company || b.client?.name || '—' }}</span>
-      @if (b.invoice.due_date) {
-        <span class="head__due">Due {{ b.invoice.due_date }}</span>
+      @if (isBatch()) {
+        <span class="head__num">{{ count() }} invoices</span>
+        <span class="head__who">{{ clientName() ?? '—' }}</span>
+        <span class="head__due">{{ totalBalance() | currency:currency():'symbol':'1.0-2' }} outstanding</span>
+      } @else {
+        <span class="head__num">{{ loaded()[0].bundle.invoice.number ?? 'Draft' }}</span>
+        <span class="head__who">{{ clientName() ?? '—' }}</span>
+        @if (loaded()[0].bundle.invoice.due_date) {
+          <span class="head__due">Due {{ loaded()[0].bundle.invoice.due_date }}</span>
+        }
       }
     </div>
+
+    <!-- Every invoice in the batch, named. Sending the wrong one to a client is not a
+         mistake a count alone would catch. -->
+    @if (isBatch()) {
+      <ul class="batch">
+        @for (it of loaded(); track it.id) {
+          <li class="batch__item">
+            <span class="batch__num">{{ it.bundle.invoice.number ?? 'Draft' }}</span>
+            <span class="batch__title">{{ it.bundle.invoice.title || '—' }}</span>
+            <span class="batch__amt">{{ it.bundle.invoice.total | currency:currency():'symbol':'1.0-2' }}</span>
+          </li>
+        }
+      </ul>
+    }
 
     <app-recipients-editor label="To" [(emails)]="to" [suggestions]="prior()" />
     <app-recipients-editor label="Cc" [(emails)]="cc" />
@@ -27,6 +48,13 @@
       }
     </p>
 
+    <!-- §37 makes the sender a property of the INVOICE, so a batch spanning two workers
+         has no honest From address. Said here, before anything is typed. -->
+    @if (senderMixed()) {
+      <p class="err">These invoices were done by different people, so they would go out from
+        different mailboxes. Send each person's invoices separately.</p>
+    }
+
     <label class="field">
       <span>Subject</span>
       <input type="text" [(ngModel)]="subject" name="subject" />
@@ -39,7 +67,7 @@
 
     <label class="check">
       <input type="checkbox" [(ngModel)]="attachPdf" name="attachPdf" />
-      <span>Attach the invoice PDF</span>
+      <span>{{ isBatch() ? 'Attach all ' + count() + ' invoice PDFs' : 'Attach the invoice PDF' }}</span>
     </label>
 
     @if (error()) { <p class="err">{{ error() }}</p> }
@@ -50,13 +78,18 @@
       <div class="draft-done">
         <p class="draft-done__title">Your mail app should have opened.</p>
         @if (attachPdf) {
-          <p class="draft-done__todo">One thing left: <strong>attach the PDF</strong> that was just downloaded — email drafts can't carry a file.</p>
+          <p class="draft-done__todo">One thing left: <strong>attach the {{ isBatch() ? 'zip' : 'PDF' }}</strong>
+            that was just downloaded — email drafts can't carry a file.
+            @if (isBatch()) { All {{ count() }} invoices are inside it. }
+          </p>
         }
         @if (truncated()) {
           <p class="draft-done__todo">The message was too long for your mail app, so it was shortened — the full text is on your clipboard, paste it in.</p>
         }
         <div class="draft-done__acts">
-          <button type="button" class="btn btn--ghost btn--sm" (click)="redownloadPdf()">Download the PDF again</button>
+          <button type="button" class="btn btn--ghost btn--sm" (click)="redownloadPdf()">
+            Download the {{ isBatch() ? 'zip' : 'PDF' }} again
+          </button>
           <button type="button" class="btn btn--ghost btn--sm" (click)="copyBody()">Copy the message</button>
           <button type="button" class="btn btn--primary btn--sm" (click)="close()">Done</button>
         </div>
@@ -64,8 +97,15 @@
     } @else {
       <div class="acts">
         @if (canSendViaGmail) {
-          <button type="button" class="btn btn--primary" [disabled]="busy() || !recipientCount" (click)="sendViaGmail()">
-            {{ busy() ? 'Sending…' : 'Send' + (recipientCount > 1 ? ' to ' + recipientCount + ' people' : '') }}
+          <button type="button" class="btn btn--primary"
+                  [disabled]="busy() || !recipientCount || senderMixed()" (click)="sendViaGmail()">
+            @if (busy()) {
+              <!-- Nine sheets take a few seconds to rasterise; a button stuck on
+                   "Sending…" for that long reads as a hang. -->
+              {{ prepared() && isBatch() ? 'Preparing ' + prepared() + ' of ' + count() + '…' : 'Sending…' }}
+            } @else {
+              {{ 'Send' + (recipientCount > 1 ? ' to ' + recipientCount + ' people' : '') }}
+            }
           </button>
           <button type="button" class="btn btn--ghost" [disabled]="busy()" (click)="sendAsDraft()">Open in my mail app</button>
         } @else {
@@ -99,12 +139,13 @@
     }
 
     <!-- Offscreen, purely to produce PDF bytes. `position:fixed; left:-10000px` rather
-         than display:none — html2canvas cannot capture an element with no layout box. -->
+         than display:none — html2canvas cannot capture an element with no layout box.
+         One per invoice, in `loaded()` order: renderPdfs() pairs the Nth element with
+         the Nth invoice, so this @for must not be reordered or filtered. -->
     <div class="pdf-stage" aria-hidden="true">
-      <app-invoice-sheet [bundle]="b" />
+      @for (it of loaded(); track it.id) {
+        <app-invoice-sheet [bundle]="it.bundle" />
+      }
     </div>
-    } @else {
-      <p class="err">{{ error() || 'Could not load this invoice.' }}</p>
-    }
   }
 </app-modal>

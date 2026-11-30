@@ -115,6 +115,143 @@ export function renderInvoiceEmail(tpl: EmailTemplate, ctx: InvoiceEmailContext)
   };
 }
 
+/* ────────────────────────────────────────────────────────────────────────────
+ * SEVERAL INVOICES, ONE EMAIL
+ *
+ * A client with nine open invoices was nine separate emails, each one a separate thing
+ * for them to open, pay and reply to. One message carrying all nine is what actually
+ * gets paid, so this is its own template rather than the single one sent in a loop:
+ * "Your invoice JFMB-2026-134 is attached" cannot be said about nine invoices, and the
+ * figure that matters stops being this invoice's total and becomes what they owe.
+ *
+ * Deliberately NOT stored in org settings alongside the single-invoice templates. Those
+ * are editable in Settings; adding two more editable templates is a Settings change this
+ * did not ask for, and a half-filled template is worse than a good default. The single
+ * templates are untouched, so nothing a client already receives changes.
+ * ──────────────────────────────────────────────────────────────────────────── */
+
+/** Rendered in the dialog's help text straight from this array, never restated in HTML. */
+export const COMBINED_EMAIL_KEY_DEFS: readonly TemplateKeyDef[] = [
+  { key: '{clientFirstName}', describe: 'First name only, for the greeting' },
+  { key: '{clientName}',      describe: 'Client or company name' },
+  { key: '{invoiceCount}',    describe: 'How many invoices are attached' },
+  { key: '{invoiceList}',     describe: 'One line per invoice, with its link' },
+  { key: '{total}',           describe: 'All the invoices added up' },
+  { key: '{balance}',         describe: 'Still outstanding across them all' },
+  { key: '{dueDate}',         describe: 'The earliest due date of the set' },
+  { key: '{daysOverdue}',     describe: 'Days past due on the latest one (0 if none)' },
+  { key: '{paymentTerms}',    describe: 'e.g. "14 days"' },
+  { key: '{businessName}',    describe: 'Your business name' },
+] as const;
+
+export const DEFAULT_COMBINED_INVOICE_EMAIL: EmailTemplate = {
+  subject: '{invoiceCount} invoices from {businessName}',
+  body:
+`Hi {clientFirstName},
+
+Thanks for your business. Here are {invoiceCount} invoices totalling {total}, attached as PDFs:
+
+{invoiceList}
+
+Any questions, just reply to this email.
+
+{businessName}`,
+};
+
+export const DEFAULT_COMBINED_REMINDER_EMAIL: EmailTemplate = {
+  subject: 'Reminder: {invoiceCount} invoices, {balance} outstanding',
+  body:
+`Hi {clientFirstName},
+
+A quick reminder that {invoiceCount} invoices are still open, with {balance} outstanding in total:
+
+{invoiceList}
+
+If you have already sent payment, please ignore this, and thank you.
+
+{businessName}`,
+};
+
+export function defaultCombinedTemplate(kind: InvoiceEmailKind): EmailTemplate {
+  return kind === 'reminder' ? DEFAULT_COMBINED_REMINDER_EMAIL : DEFAULT_COMBINED_INVOICE_EMAIL;
+}
+
+/** One invoice's worth of what the combined email needs to say about it. */
+export interface CombinedEmailLine {
+  number: string | null;
+  title: string | null;
+  total: number;
+  balance: number;
+  dueDate: string | null;
+  link: string | null;
+}
+
+export interface CombinedEmailContext {
+  clientName: string | null;
+  invoices: readonly CombinedEmailLine[];
+  businessName: string;
+  paymentTermsDays: number | null;
+  currency: string;
+}
+
+/**
+ * Render the combined template.
+ *
+ * The totals are summed HERE from the same per-invoice figures the attached PDFs were
+ * rendered from, so the sentence in the email and the documents under it cannot disagree
+ * about what is owed. `{balance}` is the number that matters when chasing: an invoice
+ * part-paid months ago must not be asked for in full again.
+ */
+export function renderCombinedEmail(tpl: EmailTemplate, ctx: CombinedEmailContext): EmailTemplate {
+  const money = (n: number) => formatMoney(n, ctx.currency);
+  const name = (ctx.clientName ?? '').trim();
+  const list = ctx.invoices;
+
+  const total = list.reduce((s, i) => s + (i.total || 0), 0);
+  const balance = list.reduce((s, i) => s + (i.balance || 0), 0);
+
+  const dueDates = list.map(i => i.dueDate).filter((d): d is string => !!d).sort();
+  const earliestDue = dueDates[0] ?? null;
+  // The LATEST due date that has passed is what "how late are you" means across a set:
+  // the oldest invoice is the most overdue, so it is the one the number should describe.
+  const daysOverdue = dueDates.reduce((worst, d) => {
+    const days = Math.floor((Date.now() - new Date(d).getTime()) / 86_400_000);
+    return Math.max(worst, days);
+  }, 0);
+
+  // One block per invoice: the identifying line, then its own link underneath. Each
+  // invoice keeps its own link because they are separate documents and a client may want
+  // to open, query or pay exactly one of them.
+  const invoiceList = list.map(i => {
+    const head = [
+      i.number ?? 'Invoice',
+      (i.title ?? '').trim() || null,
+    ].filter(Boolean).join(', ');
+    const figures = [
+      money(i.balance > 0 && i.balance < i.total ? i.balance : i.total),
+      i.dueDate ? `due ${formatDate(i.dueDate)}` : null,
+    ].filter(Boolean).join(', ');
+    return i.link ? `${head}: ${figures}\n${i.link}` : `${head}: ${figures}`;
+  }).join('\n\n');
+
+  const values: Record<string, string> = {
+    '{clientFirstName}': name ? name.split(/\s+/)[0] : 'there',
+    '{clientName}':      name || 'there',
+    '{invoiceCount}':    String(list.length),
+    '{invoiceList}':     invoiceList,
+    '{total}':           money(total),
+    '{balance}':         money(balance),
+    '{dueDate}':         formatDate(earliestDue),
+    '{daysOverdue}':     String(Math.max(0, daysOverdue)),
+    '{paymentTerms}':    ctx.paymentTermsDays ? `${ctx.paymentTermsDays} days` : '',
+    '{businessName}':    ctx.businessName,
+  };
+  return {
+    subject: renderTemplate(tpl.subject, values),
+    body:    renderTemplate(tpl.body, values),
+  };
+}
+
 /**
  * Build a `mailto:` URL for the draft path.
  *

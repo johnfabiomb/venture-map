@@ -14,6 +14,22 @@
   &__due { font-size: 12px; font-weight: 700; color: #b45309; }
 }
 
+// Every invoice in a batch, named. Capped in height and scrolled rather than growing:
+// a client with twenty open invoices must not push Send below the fold.
+.batch {
+  list-style: none; margin: 0 0 14px; padding: 0;
+  max-height: 180px; overflow-y: auto;
+  border: 1px solid $border; border-radius: $radius-md;
+  &__item {
+    display: flex; align-items: baseline; gap: 10px;
+    padding: 7px 11px; font-size: 12.5px;
+    & + & { border-top: 1px solid $border; }
+  }
+  &__num   { font-weight: 700; color: $text; white-space: nowrap; }
+  &__title { flex: 1 1 auto; color: $text-2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  &__amt   { font-weight: 700; color: $text; white-space: nowrap; }
+}
+
 app-recipients-editor { display: block; margin-bottom: 12px; }
 
 .from {

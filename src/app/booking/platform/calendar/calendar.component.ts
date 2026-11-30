@@ -1,10 +1,9 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { BookingDataService } from '@booking/core/services/booking-data.service';
 import { BookingsAuthService } from '@booking/core/services/bookings-auth.service';
 import { colorHex } from '@booking/core/services/booking-admin.service';
 import { CalendarEntry, CalendarView } from '@booking/core/interfaces/calendar.interface';
-import { onScopeChange } from '@booking/core/utils/scope-reload.util';
 import {
   HOURS, PositionedEntry, addDays, entriesOn, hourLabel, isToday, layoutDay,
   monthGrid, rangeFor, sameDay, startOfDay, step, timeLabel, titleFor, weekGrid,
@@ -35,7 +34,7 @@ import {
   templateUrl: './calendar.component.html',
   styleUrl: './calendar.component.scss',
 })
-export class CalendarComponent implements OnInit {
+export class CalendarComponent {
   private readonly data = inject(BookingDataService);
   private readonly router = inject(Router);
   readonly auth = inject(BookingsAuthService);
@@ -43,6 +42,32 @@ export class CalendarComponent implements OnInit {
   readonly view = signal<CalendarView>('month');
   /** The day the view is anchored to. Month views anchor to the 1st. */
   readonly ref = signal<Date>(new Date());
+
+  // ── Mine / Everyone ───────────────────────────────────────────────────────
+  // The calendar's OWN scope, deliberately not the sidebar's worker switcher: that one
+  // governs Bookings, Invoices and Work, and flipping the calendar must not quietly
+  // change what another page is counting. Starts on MINE, because the first question on
+  // opening your own diary is what YOU are doing, and an overview of everybody is the
+  // deliberate second look rather than the thing you have to filter your way out of.
+  //
+  // Remembered per browser so the answer survives a reload. It is a view preference, not
+  // a permission: an owner sees every job's full detail in either position, and a worker
+  // is held to their own by RLS whatever this says.
+  private static readonly MINE_KEY = 'jm.bookings.calendar.mine';
+  readonly mine = signal<boolean>(CalendarComponent.readMine());
+  private static readMine(): boolean {
+    try { return localStorage.getItem(CalendarComponent.MINE_KEY) !== 'all'; }
+    catch { return true; }   // private window / blocked storage: the default stands
+  }
+
+  /** Whose jobs this page is currently asking for: null = everyone's. */
+  readonly scopeStaffId = computed(() => this.mine() ? this.auth.myStaffId() : null);
+
+  /** Only worth showing when there IS someone else, and only when we can tell which
+   *  roster row is you — otherwise "Mine" has nothing to filter to and would read as an
+   *  empty calendar rather than as a setting that does not apply. */
+  readonly canSwitchScope = computed(() =>
+    !!this.auth.myStaffId() && this.auth.staff().length > 1);
   readonly entries = signal<CalendarEntry[]>([]);
   readonly loading = signal(true);
 
@@ -74,7 +99,9 @@ export class CalendarComponent implements OnInit {
    * side by side within your column instead of pushing everyone else's narrower.
    */
   readonly dayColumns = computed(() => {
-    const scoped = this.auth.staffId();
+    // This page's own scope (Mine / Everyone), NOT auth.staffId(): that is the sidebar's
+    // switcher and governs the other pages.
+    const scoped = this.scopeStaffId();
     const roster = this.auth.staff().filter(s => !scoped || s.id === scoped);
     const known = new Set(roster.map(s => s.id));
 
@@ -101,16 +128,49 @@ export class CalendarComponent implements OnInit {
   /** How many jobs are in view — the one number that makes a quiet month obvious. */
   readonly shownCount = computed(() => this.entries().length);
 
-  ngOnInit(): void {
-    // Replaces an ngOnInit fetch rather than adding to one, or the page loads twice.
-    onScopeChange(this.auth, () => void this.load());
+  constructor() {
+    // ⚠ MUST be the constructor, not ngOnInit: this registers an effect(), and effect()
+    // needs an injection context. ngOnInit is not one, so the previous version threw
+    // NG0203 before the effect existed and the page had no initial load at all — it sat
+    // on "Loading…" over an empty grid until you pressed next month, because
+    // go()/today()/setView() call load() directly and so appeared to work.
+    //
+    // Keyed on the org AND this page's own scope, rather than the shared onScopeChange
+    // helper, because the calendar does not follow the sidebar's worker switcher (see
+    // getCalendarEntries). The scope part is not decoration: `myStaffId` resolves from the
+    // roster, which arrives a moment AFTER sign-in, so the first paint can legitimately
+    // not know yet which roster row is you. Without the key, "Mine" would load everyone
+    // once and never correct itself.
+    let lastKey: string | null = null;
+    effect(() => {
+      const org = this.auth.orgId();
+      if (!org) return;                                   // still booting
+      // On "Mine", wait for the roster: until it lands we cannot know which row is you, so
+      // firing now would fetch EVERYONE's jobs, paint them, and then narrow — other
+      // people's work appearing on your calendar for a moment and vanishing again.
+      if (this.mine() && !this.auth.staffLoaded()) return;
+      const key = `${org}:${this.scopeStaffId() ?? 'all'}`;
+      if (key === lastKey) return;                        // a token refresh is not a change
+      lastKey = key;
+      void this.load();
+    });
   }
 
   private async load(): Promise<void> {
     this.loading.set(true);
     const { from, to } = rangeFor(this.view(), this.ref());
-    this.entries.set(await this.data.getCalendarEntries(from.toISOString(), to.toISOString()));
+    this.entries.set(await this.data.getCalendarEntries(
+      from.toISOString(), to.toISOString(), this.scopeStaffId()));
     this.loading.set(false);
+  }
+
+  /** Flip between your own jobs and the whole organisation's. */
+  setMine(mine: boolean): void {
+    if (mine === this.mine()) return;
+    this.mine.set(mine);
+    try { localStorage.setItem(CalendarComponent.MINE_KEY, mine ? 'mine' : 'all'); } catch { /* not essential */ }
+    // No load() here on purpose: flipping this changes scopeStaffId, and the keyed effect
+    // in the constructor is what reloads. Calling it here too would fetch twice.
   }
 
   setView(v: CalendarView): void {

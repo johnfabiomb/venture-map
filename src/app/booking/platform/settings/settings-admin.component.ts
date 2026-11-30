@@ -371,7 +371,7 @@ export class SettingsAdminComponent implements OnInit {
     if (!org || this.gmailBusy()) return;
     this.gmailBusy.set(true);
     try {
-      const res = await this.admin.connectGoogleStart(org);
+      const res = await this.admin.connectGoogleStart(org, '/bookings/settings');
       if (res.url) { window.location.href = res.url; return; }
       this.toast.error(res.error ?? 'Could not start Google sign-in.');
     } catch {

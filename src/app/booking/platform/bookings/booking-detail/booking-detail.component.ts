@@ -147,6 +147,8 @@ export class BookingDetailComponent implements OnInit {
   // do not mean N idle dialogs.
   readonly sendOpen = signal(false);
   readonly sendId = signal('');
+  /** The dialog sends a LIST (§42); from here it is always a list of one. */
+  readonly sendIds = computed(() => this.sendId() ? [this.sendId()] : []);
   readonly sendKind = signal<InvoiceEmailKind>('invoice');
 
   onInvoiceSend(inv: InvoiceListRow, kind: InvoiceEmailKind): void {

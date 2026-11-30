@@ -3,13 +3,15 @@
 
 :host { display: block; }
 
-// Wide list page, matching the Bookings list. This table carries TWELVE columns —
-// Invoice, Date, Due, Client, Worker, Service, Total, Paid, Balance, Status, actions —
-// which is the most in the app, and admin.shared's default .page is 1200px. Inheriting
-// that default forced the table past its container: a scrollbar appeared, the layout lost
-// ~25px, and the row backgrounds stopped short of the last column.
+// Wide list page, matching the Bookings list. This table carries THIRTEEN columns —
+// the select box, Invoice, Date, Due, Client, Worker, Raised by, Service, Total, Paid,
+// Balance, Status, actions — which is the most in the app, and admin.shared's default
+// .page is 1200px. Inheriting that default forced the table past its container: a
+// scrollbar appeared, the layout lost ~25px, and the row backgrounds stopped short of the
+// last column. The select column (§42) is 40px wide, and the page grew by the same 40px
+// so no content column gave up room for it.
 // If you add another column here, check this width still holds.
-.page { max-width: 1600px; padding: 36px 48px;
+.page { max-width: 1640px; padding: 36px 48px;
   @media (max-width: 900px) { padding: 24px 20px; }
 }
 
@@ -140,3 +142,41 @@ th.num { text-align: right; }
 // still show in full on a phone.
 .ellipsis { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .due { color: #b45309; font-weight: 600; }
+
+// ── Selecting several invoices for one email (§42) ────────────────────────
+// A fixed, narrow first column. `width` on a td is a suggestion to the table layout
+// algorithm, so the three together are what actually hold it at 40px against twelve
+// content columns that would happily take the space.
+.table th.pick, .table td.pick {
+  width: 40px; min-width: 40px; max-width: 40px;
+  padding-left: 12px; padding-right: 0; text-align: left;
+  input { width: 16px; height: 16px; accent-color: $accent; cursor: pointer; margin: 0; }
+}
+// Visible but quiet: the bar below says what is selected, so the rows only need to agree.
+.row--picked > td { background: $accent-dim; }
+
+// Only in the DOM to name the column for a screen reader; the checkboxes carry their own
+// labels, but a header cell with no text reads as nothing at all.
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+.bulk {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 10px 16px; margin: 0 0 14px; padding: 11px 16px;
+  border: 1.5px solid $accent; border-radius: $radius-md; background: $accent-dim;
+
+  &__what { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; font-size: 13px; }
+  strong  { font-size: 13.5px; color: $text; }
+  &__who  { color: $text-2; }
+  &__sum  { font-weight: 700; color: #b45309; }
+  // Not an error state: nothing has gone wrong, the selection simply cannot be sent as
+  // one email yet. Red would read as a failure.
+  &__warn { color: $text-2; max-width: 52ch; }
+  &__acts { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  @media (max-width: 760px) {
+    &__acts { width: 100%; .btn { flex: 1 1 auto; justify-content: center; } }
+  }
+}

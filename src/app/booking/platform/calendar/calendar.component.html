@@ -15,6 +15,15 @@
       } @else {
         <span class="counter">{{ shownCount() }} {{ shownCount() === 1 ? 'entry' : 'entries' }}</span>
       }
+      <!-- Mine / Everyone (this page's own scope, not the sidebar's worker switcher).
+           Hidden when you are the only one on the roster: a switch between "me" and
+           "everyone, which is me" is just a thing to wonder about. -->
+      @if (canSwitchScope()) {
+        <div class="views views--scope" data-tour="calendar-scope">
+          <button class="views__btn" [class.is-on]="mine()" (click)="setMine(true)">Mine</button>
+          <button class="views__btn" [class.is-on]="!mine()" (click)="setMine(false)">Everyone</button>
+        </div>
+      }
       <div class="views">
         <button class="views__btn" [class.is-on]="view() === 'month'" (click)="setView('month')">Month</button>
         <button class="views__btn" [class.is-on]="view() === 'week'"  (click)="setView('week')">Week</button>
@@ -155,5 +164,9 @@
     Each entry is one time block, exactly as it goes to Google Calendar. Coloured by who it
     belongs to; faded means cancelled; hatched means reserved editing time rather than a shoot.
     The Day view gives each person their own column, so an empty one means they are free.
+    @if (canSwitchScope()) {
+      <strong>Mine</strong> shows only your own jobs, <strong>Everyone</strong> the whole
+      studio's; this page remembers which, and does not change what the other pages show.
+    }
   </p>
 </div>

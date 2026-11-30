@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DatePipe, CurrencyPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { BookingDataService } from '@booking/core/services/booking-data.service';
@@ -67,8 +67,88 @@ export class InvoicesAdminComponent implements OnInit {
   // One instance hosted at page level rather than one per row: the dialog fetches its
   // own data from the invoice id, so N rows would mean N idle components.
   readonly sendOpen = signal(false);
-  readonly sendId = signal('');
+  /** The dialog takes a LIST (§42): one row from the kebab menu, or everything ticked. */
+  readonly sendIds = signal<string[]>([]);
   readonly sendKind = signal<InvoiceEmailKind>('invoice');
+
+  // ── Several invoices, one email (§42) ───────────────────────────────────
+  // A client with nine open invoices was nine separate emails. Ticking them and sending
+  // once is the whole feature; everything below exists to make the selection honest.
+  //
+  // Held as a Set of ids rather than a flag on the row, so a selection SURVIVES paging
+  // and re-filtering: the nine invoices of one client routinely straddle two pages, and
+  // a selection that silently emptied when you turned the page would be useless.
+  readonly picked = signal<ReadonlySet<string>>(new Set<string>());
+
+  /**
+   * Which client a row belongs to, for the "one email, one client" rule.
+   *
+   * A walk-in has no client record, only a typed name, so the name is the identity there.
+   * A row with NEITHER is its own key: two nameless invoices are not evidence of one
+   * client, and quietly batching them would email one person someone else's bill.
+   */
+  private clientKey(r: InvoiceListRow): string {
+    if (r.client_id) return `id:${r.client_id}`;
+    const n = (r.client_name ?? '').trim().toLowerCase();
+    return n ? `name:${n}` : `row:${r.id}`;
+  }
+
+  /** A draft has no number and was never handed to anyone, so InvoiceActionsComponent
+   *  refuses to send it. A checkbox on one would offer what the row's own menu won't. */
+  canPick(r: InvoiceListRow): boolean { return r.status !== 'draft'; }
+  isPicked(r: InvoiceListRow): boolean { return this.picked().has(r.id); }
+
+  togglePick(r: InvoiceListRow): void {
+    if (!this.canPick(r)) return;
+    const next = new Set(this.picked());
+    if (!next.delete(r.id)) next.add(r.id);
+    this.picked.set(next);
+  }
+
+  clearPicked(): void { this.picked.set(new Set<string>()); }
+
+  /** Resolved against `visible()`, so what is counted is always what is on screen. */
+  readonly pickedRows = computed(() => {
+    const ids = this.picked();
+    return ids.size ? this.visible().filter(r => ids.has(r.id)) : [];
+  });
+  readonly pickedClientKeys = computed(() => new Set(this.pickedRows().map(r => this.clientKey(r))));
+  /** One email goes to one client. Two clients ticked is a mistake, not a mode. */
+  readonly oneClient = computed(() => this.pickedClientKeys().size === 1);
+  readonly pickedClientName = computed(() => this.pickedRows()[0]?.client_name ?? null);
+  readonly pickedBalance = computed(() => this.pickedRows().reduce((s, r) => s + r.balance_due, 0));
+  /** Chasing only makes sense while every one of them is actually owed. */
+  readonly allPickedOwe = computed(() =>
+    this.pickedRows().length > 0 && this.pickedRows().every(r => r.balance_due > 0));
+
+  /** This client's other sendable rows in view. Ticking nine boxes across two pages is
+   *  the tedium this removes. */
+  readonly restForClient = computed(() => {
+    if (!this.oneClient()) return [];
+    const [key] = [...this.pickedClientKeys()];
+    const ids = this.picked();
+    return this.visible().filter(r => this.canPick(r) && !ids.has(r.id) && this.clientKey(r) === key);
+  });
+
+  pickRestForClient(): void {
+    const next = new Set(this.picked());
+    for (const r of this.restForClient()) next.add(r.id);
+    this.picked.set(next);
+  }
+
+  openSendPicked(kind: InvoiceEmailKind): void {
+    if (!this.oneClient()) return;
+    this.sendIds.set(this.pickedRows().map(r => r.id));
+    this.sendKind.set(kind);
+    this.sendOpen.set(true);
+  }
+
+  /** After a send: the selection is spent, and sending can issue a draft or change a
+   *  row's tab, so the list is re-pulled too. */
+  onSent(): void {
+    this.clearPicked();
+    void this.reload();
+  }
 
   // ── Deleted / restore ───────────────────────────────────────────────────
   readonly deleted = signal<DeletedInvoice[]>([]);
@@ -114,7 +194,7 @@ export class InvoicesAdminComponent implements OnInit {
   }
 
   openSend(r: InvoiceListRow, kind: InvoiceEmailKind): void {
-    this.sendId.set(r.id);
+    this.sendIds.set([r.id]);
     this.sendKind.set(kind);
     this.sendOpen.set(true);
   }
@@ -238,6 +318,19 @@ export class InvoicesAdminComponent implements OnInit {
     // Any change to the window or the chips changes the set, so a stale page number
     // would show an empty table on a list that has rows.
     effect(() => { this.filterState(); this.period(); this.paged.reset(); });
+
+    // Keep the selection inside what is on screen. A row filtered out of view must not
+    // stay silently ticked and then be emailed to a client from a bar that no longer
+    // shows it. `untracked` so writing the set doesn't re-trigger this effect.
+    effect(() => {
+      const visible = new Set(this.visible().map(r => r.id));
+      untracked(() => {
+        const current = this.picked();
+        if (!current.size) return;
+        const kept = [...current].filter(id => visible.has(id));
+        if (kept.length !== current.size) this.picked.set(new Set(kept));
+      });
+    });
 
     // Invoices carry a staff_id and queryInvoices() is scoped, so the list and the
     // Deleted tab both have to re-pull when the worker being viewed changes. This is also

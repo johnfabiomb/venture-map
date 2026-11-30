@@ -39,9 +39,37 @@ export class BookingsAuthService {
   // entry — two stores would drift and leave a worker selected under an org they do not
   // belong to. Clearing it on an org switch is what prevents exactly that.
   readonly staffId = signal<string | null>(null);
-  /** Bookable workers in the active org — drives the switcher. */
-  readonly staff = signal<{ id: string; name: string }[]>([]);
+  /** Bookable workers in the active org — drives the switcher. `user_id` is the login
+   *  each one signs in as, carried so the app can tell WHICH of them is you. */
+  readonly staff = signal<{ id: string; name: string; user_id?: string | null }[]>([]);
   readonly activeStaff = computed(() => this.staff().find(s => s.id === this.staffId()) ?? null);
+  /**
+   * YOUR OWN roster row, as opposed to `staffId`, which is the person being VIEWED.
+   *
+   * Two different questions that were the same question while an admin was the only one
+   * who could sign in. "Show me only my jobs" needs this one; a page that reached for
+   * `staffId` instead would follow the sidebar switcher and stop meaning "mine" the moment
+   * anybody used it. Null when the signed-in account has no bookable roster row, which is
+   * a real state (an admin who does not shoot), and callers must treat it as "no filter"
+   * rather than filtering to nothing.
+   */
+  readonly myStaffId = computed(() => {
+    const uid = this.myUserId();
+    if (!uid) return null;
+    return this.staff().find(s => s.user_id === uid)?.id ?? null;
+  });
+  /** The signed-in auth user, as a signal so `myStaffId` recomputes when it lands. */
+  private readonly myUserId = signal<string | null>(null);
+  /**
+   * Has the roster been fetched for the active org yet?
+   *
+   * `staff()` being empty cannot answer that on its own — it is also what an org with
+   * nobody bookable looks like — and the difference matters to anything that filters to
+   * "me": acting while the roster is still in flight means `myStaffId` is null, so the
+   * filter silently becomes "everybody" and then corrects itself a moment later, which
+   * reads as the page showing other people's work and then hiding it.
+   */
+  readonly staffLoaded = signal(false);
   /** True while looking at the whole organization rather than one person. */
   readonly isOrgScope = computed(() => this.staffId() === null);
   private _initPromise: Promise<void> | null = null;
@@ -189,13 +217,15 @@ export class BookingsAuthService {
 
   async loadStaff(): Promise<void> {
     const org = this.orgId();
-    if (!org) { this.staff.set([]); return; }
+    if (!org) { this.staff.set([]); this.staffLoaded.set(false); return; }
     const { data } = await bookingsDb
-      .from('staff').select('id, name')
+      .from('staff').select('id, name, user_id')
       .eq('org_id', org).is('deleted_at', null).eq('is_bookable', true)
       .order('name');
-    const rows = (data ?? []) as { id: string; name: string }[];
+    const rows = (data ?? []) as { id: string; name: string; user_id: string | null }[];
     this.staff.set(rows);
+    // After the rows, so a reader woken by this flag never sees it true over a stale list.
+    this.staffLoaded.set(true);
     // A worker cached under another org would otherwise filter every query to nothing.
     if (this.staffId() && !rows.some(r => r.id === this.staffId())) {
       this.staffId.set(null);
@@ -221,7 +251,7 @@ export class BookingsAuthService {
     this.role.set((this.orgs().find(o => o.id === orgId)?.role as OrgRole | undefined) ?? null);
     // Workers belong to an org, so a switch must drop the selection rather than carry a
     // foreign staff id across and silently filter everything to zero rows.
-    if (orgChanged) { this.staffId.set(null); this.staff.set([]); }
+    if (orgChanged) { this.staffId.set(null); this.staff.set([]); this.staffLoaded.set(false); }
     this.persistCache();
     // Always, not only on a change: on a cached boot the org is already set, so a
     // change-gated load would leave the switcher empty until the next org switch.
@@ -241,6 +271,7 @@ export class BookingsAuthService {
 
     if (!userId) {
       this.currentUserId = null;
+      this.myUserId.set(null);
       this.orgs.set([]);
       this.role.set(null);
       localStorage.removeItem(ROLE_CACHE_KEY);
@@ -248,6 +279,9 @@ export class BookingsAuthService {
       return;
     }
     this.currentUserId = userId;
+    // The signal twin of currentUserId: `myStaffId` is a computed and cannot read a plain
+    // field, so this is what makes "which roster row is me" update when sign-in resolves.
+    this.myUserId.set(userId);
 
     try {
       // Claim any invitation waiting for this address BEFORE reading membership (§27).

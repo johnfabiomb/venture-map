@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders as _cors } from '../_shared/cors.ts';
-import { oauthAuthorizeUrl, CONNECT_SCOPES } from '../_shared/google-oauth.ts';
+import { oauthAuthorizeUrl, CONNECT_SCOPES, safeReturnTo } from '../_shared/google-oauth.ts';
 import { actorForStaff, isOrgAdmin } from '../_shared/authz.ts';
 
 // Org owner/admin starts the Gmail-send OAuth flow for THEIR org: mint a one-time state
@@ -31,8 +31,15 @@ Deno.serve(async (req) => {
     // Two shapes: connect the ORGANISATION's account (Gmail + the shared overview
     // calendar), or connect ONE WORKER's own calendar (§28). Same consent flow, same
     // registered OAuth client; what differs is which row the callback writes to.
-    const { orgId: bodyOrg, staffId } = await req.json() as { orgId?: string; staffId?: string };
+    const { orgId: bodyOrg, staffId, returnTo } = await req.json() as
+      { orgId?: string; staffId?: string; returnTo?: string };
     if (!bodyOrg && !staffId) return json({ error: 'orgId or staffId required' }, 400);
+
+    // The page that started the flow, so the callback can put them back on it (§41).
+    // Allow-listed here and again at the callback; an unrecognised value is dropped
+    // rather than rejected, because landing on Settings is a cosmetic disappointment and
+    // failing the connection outright is not.
+    const backTo = safeReturnTo(returnTo);
 
     let orgId = bodyOrg ?? '';
     let staffEmail: string | null = null;
@@ -76,7 +83,8 @@ Deno.serve(async (req) => {
     const state = crypto.randomUUID() + crypto.randomUUID();
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
     const { error: stateErr } = await service.from('google_oauth_states')
-      .insert({ state, org_id: orgId, user_id: user.id, staff_id: staffId ?? null, expires_at: expiresAt });
+      .insert({ state, org_id: orgId, user_id: user.id, staff_id: staffId ?? null,
+                return_to: backTo, expires_at: expiresAt });
     if (stateErr) throw stateErr;
 
     // Derived, never hardcoded (roadmap rule F9): this function's own deployed URL. Must

@@ -5461,3 +5461,28 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.list_org_invites(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.list_org_invites(uuid) TO authenticated;
+
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- §41. BACK TO THE PAGE YOU STARTED FROM
+-- ═══════════════════════════════════════════════════════════════════════════════
+-- Google's consent flow leaves our app and comes back to connect-google-callback, which
+-- then has to redirect the browser on to a page of ours. It always sent everyone to
+-- /bookings/settings, from the days when the organisation's own Gmail account was the only
+-- thing that could be connected and an owner was the only person who could connect it.
+--
+-- Since §38 a WORKER connects their own calendar, from their own page, and Settings is an
+-- admin page: adminGuard correctly threw them straight back off it, so a connection that
+-- had in fact succeeded looked to them like it had gone wrong and dumped them somewhere
+-- random. (Reported from the owner's own first run of it, 28 Nov.)
+--
+-- So the page to come back to travels with the flow, on the state row that already carries
+-- the org, the user and the worker, for the same reason those live there: the callback must
+-- read it from a row THIS app wrote, never from Google's query string.
+--
+-- ⚠ The allow-list of acceptable paths is in _shared/google-oauth.ts (safeReturnTo), not
+-- here, and is applied twice — when connect-google-start stores the row and again when
+-- connect-google-callback reads it. The callback 302s the browser to whatever this
+-- resolves to, so a free-text path would turn it into an open redirect wearing Google's
+-- consent screen as credibility. NULL is normal and means "use the default".
+ALTER TABLE public.google_oauth_states
+  ADD COLUMN IF NOT EXISTS return_to TEXT;

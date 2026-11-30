@@ -29,6 +29,26 @@ export const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar';
 /** Scopes requested when an org connects its Google account. */
 export const CONNECT_SCOPES: string[] = [OPENID_SCOPE, EMAIL_SCOPE, GMAIL_SEND_SCOPE, CALENDAR_SCOPE];
 
+// ── Where the consent flow comes back to (§41) ──────────────────────────────
+// Google's redirect lands on connect-google-callback, which has to send the browser on to
+// a page of OUR app. It used to send everyone to /bookings/settings, which is an admin
+// page: a worker who had just connected their own calendar from My account was bounced
+// straight back out again by adminGuard, and the one thing they went there to do appeared
+// to have failed.
+//
+// So the page to come back to travels with the flow. It is an ALLOW-LIST, not a path the
+// caller can choose freely: the callback redirects the browser to whatever this resolves
+// to, so accepting an arbitrary string would make this function an open redirect that
+// Google's own consent screen lends its credibility to. Validated when it is stored AND
+// again when it is read, because a state row can outlive a deploy that shortened the list.
+const RETURN_PAGES: string[] = ['/bookings/settings', '/bookings/me', '/bookings/staff'];
+
+/** The page to return to, or null when it is not one we are willing to redirect to. */
+export function safeReturnTo(path: string | null | undefined): string | null {
+  if (!path) return null;
+  return RETURN_PAGES.includes(path) ? path : null;
+}
+
 /**
  * Thrown by getOrgAccessToken when the org has never connected a Google account (no row,
  * or a row with no usable refresh token). Distinguished from GoogleReauthRequiredError so

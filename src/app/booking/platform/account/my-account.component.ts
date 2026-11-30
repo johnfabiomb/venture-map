@@ -75,6 +75,31 @@ export class MyAccountComponent implements OnInit {
       await this.refreshStripe(true);
       this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
     }
+
+    // Coming back from Google's consent screen (§41). This page could not say anything
+    // about it before, because the callback always redirected to Settings — so a worker
+    // connecting their own calendar got no confirmation at all, on a page they were not
+    // allowed to be on. `reload()` above ran before this, so re-read the profile: the
+    // credential was written during the redirect and the card still shows it unconnected.
+    const g = this.route.snapshot.queryParamMap.get('google');
+    if (g) {
+      const reason = this.route.snapshot.queryParamMap.get('reason');
+      this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
+      if (g === 'connected') {
+        // No re-read needed: reload() above already ran AFTER the redirect, so the
+        // credential written during it is in the profile this page is showing.
+        const email = this.google()?.email;
+        this.toast.success(email ? `Connected as ${email}` : 'Google connected');
+      } else if (g === 'denied') {
+        this.toast.info('Google sign-in was cancelled');
+      } else if (reason === 'no_refresh_token') {
+        this.toast.error('Google didn\'t return a lasting permission. Remove this app at myaccount.google.com → Third-party access, then connect again.');
+      } else if (reason === 'scope') {
+        this.toast.error('The calendar permission wasn\'t granted. Connect again and allow it.');
+      } else {
+        this.toast.error('Could not connect your Google account. Please try again.');
+      }
+    }
   }
 
   private async reload(): Promise<void> {

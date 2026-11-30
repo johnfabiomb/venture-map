@@ -287,13 +287,22 @@ export class BookingDataService implements OnDestroy {
    * silently drop every reserved editing evening — the half of a busy week that explains
    * why there is no room for another shoot.
    *
-   * Respects the worker scope like every other list (`scoped`), so picking a person in
-   * the sidebar narrows the calendar to them without this page filtering anything itself.
+   * ⚠ Does NOT use `scoped()`, unlike every other list here. The calendar carries its own
+   * Mine / Everyone switch, so it asks for exactly one person or for the whole
+   * organisation and says which on screen. Running the sidebar's worker scope underneath
+   * that would mean "Everyone" quietly showed one person whenever the sidebar was set, and
+   * the page would be lying about what it is showing. The sidebar still governs every
+   * other page; the calendar governs itself.
+   *
+   * `onlyStaffId` is that choice: an id for one person's jobs, null for all of them.
+   * Narrowing beyond what the viewer may see is not this parameter's job — RLS decides
+   * that, as it does for every other query in this file.
    */
-  async getCalendarEntries(fromIso: string, toIso: string): Promise<CalendarEntry[]> {
+  async getCalendarEntries(fromIso: string, toIso: string,
+                           onlyStaffId: string | null = null): Promise<CalendarEntry[]> {
     const org = this.auth.orgId();
     if (!org) return [];
-    const { data, error } = await this.scoped(bookingsDb
+    const base = bookingsDb
       .from('booking_slots')
       .select('id, start_at, end_at, label, booking_id, work_item_id, staff_id, ' +
               'bookings(booking_ref, title, status, contact_name, clients(name)), ' +
@@ -304,7 +313,8 @@ export class BookingDataService implements OnDestroy {
       // still on screen, and a month grid always shows the tail of the previous month.
       .lt('start_at', toIso)
       .gt('end_at', fromIso)
-      .order('start_at'));
+      .order('start_at');
+    const { data, error } = await (onlyStaffId ? base.eq('staff_id', onlyStaffId) : base);
 
     if (error) { console.error('[BookingData] getCalendarEntries:', error); return []; }
 

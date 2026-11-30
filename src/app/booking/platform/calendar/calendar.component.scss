@@ -36,6 +36,12 @@
   }
 }
 
+/* The scope switch sits beside the view switch and must not read as a second copy of it.
+   "Everyone" takes the accent rather than the dark fill, so a glance at the header tells
+   you whether you are looking at your own week or the whole studio's. */
+.views--scope .views__btn.is-on { background: $dark; }
+.views--scope .views__btn:last-child.is-on { background: $accent; color: $dark; }
+
 .card { padding: 0; overflow: hidden; }
 
 /* ── Month ──────────────────────────────────────────────────────────── */
