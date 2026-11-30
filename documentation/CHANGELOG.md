@@ -6,6 +6,14 @@ All notable changes to Venture Map are recorded here.
 
 ## [Unreleased]
 
+### Fixed (live data, 30 Nov 2026)
+- **94 issued invoices had no `issue_date`**, so every one of them printed TODAY as its issue date whenever it was rendered: JFMB-2026-134 read "issued 30 Nov 2026, payment due 20 Oct 2026", which contradicts itself and is worse than useless for chasing a 41-day-old debt. It also meant the owner's copy stopped matching the copy the client already held. Legacy rows: nothing wrote `issue_date` before §36's `set_invoice_issued` existed.
+  - Reconstructed as **`due_date - payment_terms_days`**, which is not a guess but the inverse of the app's own formula: `save_invoice` materialises `due_date` from the issue date and the terms. It checks out independently, since for all but two rows the result equals `created_at::date` exactly.
+  - **92 corrected, 2 deliberately left**: JFMB-2026-085 reconstructs to 2025-10-30 and JFMB-2026-116 to 2027-09-09, both of which disagree with the year in their own invoice number. 116's service date is 2027-09-09, which looks like a typo that then produced its due date; neither should be fixed by a formula.
+  - Verified after the write: nothing issued after its own due date, nothing issued in the future, no issue-date year disagreeing with the invoice number.
+  - **No money moved and no figure changed.** `get_earnings` keys off `service_date` and the payment date, never `issue_date` (checked in its body before the write), so earnings, outstanding and overdue totals are all untouched. What changes is what an invoice PDF prints, and the optional "by issue date" period on the Invoices page.
+  - The fallback itself is left alone: `InvoiceSheetComponent.issueDate` still falls back to today, which is right for a DRAFT preview. An issued invoice can no longer reach it, because `set_invoice_issued` dates one at issue.
+
 ### Added
 - **Several invoices, one email** (§42). A client with nine open invoices was nine separate emails: nine things for them to open, nine replies, nine payments to reconcile, and nine chances to pay one and forget the rest. Tick them in the Invoices list and send once, with every PDF attached.
   - **Ticking is locked to ONE client**, because one email goes to one person. Rows of a second client can be ticked, but the bar says so in words and Send stays disabled until the selection is one client's — rather than silently sending somebody else's bill, which is the single mistake worth engineering against here. A walk-in with no client record is identified by the typed name; an invoice with neither a client nor a name is its own group, since two nameless invoices are not evidence of one client.
