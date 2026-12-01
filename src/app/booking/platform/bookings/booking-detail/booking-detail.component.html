@@ -14,6 +14,14 @@
         <a class="back" routerLink="/bookings/list">← All bookings</a>
         <h1 class="page__title">{{ b.title }}</h1>
         <p class="page__sub">{{ b.booking_ref }} · {{ b.client_name ?? 'No client' }}</p>
+        <!-- §44. Stated here rather than only in the edit form, because this page is
+             where a job is checked before it is chased, invoiced or delivered — and
+             "why is this evening still free" has to be answerable without opening the
+             form that set it. -->
+        @if (b.outsourced) {
+          <p class="outsourced-note">Somebody outside the team is doing this one, so it reserves
+            no time in the calendar. It is still invoiced and delivered as normal.</p>
+        }
       </div>
       <div class="head-actions">
         <button class="btn btn--ghost" (click)="copyLink()">{{ copied() ? '✓ Copied' : 'Copy client link' }}</button>

@@ -67,6 +67,16 @@ interface BookingRow {
   calendar_detail: string | null;
   /** 'admin' | 'client' — WHO raised it, which decides whether a pending one holds the slot. */
   created_by: string | null;
+  /**
+   * §44 — sold by the business, carried out by somebody outside it.
+   *
+   * The event is KEPT. The rule this file mirrors is "whatever reserves a slot must be
+   * visible in the diary"; the inverse was never required, and dropping the event would
+   * hide a delivery the business still owes on a date it still has to honour. What it
+   * does instead is SAY so, in the title and in the description, so the owner reading a
+   * full-looking evening can tell which of those hours are actually theirs.
+   */
+  outsourced: boolean | null;
   client: unknown;
   service: unknown;
   payments: Array<{ amount: number; status: string; method: string; deleted_at: string | null }> | null;
@@ -76,7 +86,12 @@ interface BookingRow {
 function composeDescription(b: BookingRow, pending: boolean): string {
   // Said in words, not only in colour: a grey event in an agenda list, in a phone
   // notification or in anyone else's copy of the invite carries no colour at all.
-  const head = pending ? ['To confirm: not agreed yet.', ''] : [];
+  const head: string[] = [];
+  if (pending) head.push('To confirm: not agreed yet.');
+  // Kept at 'minimal' too (head is shared): a second shooter or the client reading this
+  // event needs to know who is actually turning up more than anyone.
+  if (b.outsourced) head.push('Outsourced: somebody outside the team is doing this. It does not reserve your time.');
+  if (head.length) head.push('');
 
   // ── 'minimal' — safe to have other people in the event ────────────────────
   // A Google Calendar event has ONE description, and every attendee reads it. So the moment
@@ -135,7 +150,7 @@ function composeDescription(b: BookingRow, pending: boolean): string {
  */
 export async function ensureBookingEvent(service: SupabaseClient, bookingId: string): Promise<string | null> {
   const { data } = await service.from('bookings')
-    .select('id, org_id, staff_id, booking_ref, title, description, location, start_at, end_at, price_total, status, production_status, google_event_id, notes, calendar_detail, calendar_color_id, created_by, client:client_id(name), service:service_id(name), staffRow:staff_id(calendar_color_id), payments(amount, status, method, deleted_at), slots:booking_slots(id, start_at, end_at, label, google_event_id, org_event_id)')
+    .select('id, org_id, staff_id, booking_ref, title, description, location, start_at, end_at, price_total, status, production_status, google_event_id, notes, calendar_detail, calendar_color_id, created_by, outsourced, client:client_id(name), service:service_id(name), staffRow:staff_id(calendar_color_id), payments(amount, status, method, deleted_at), slots:booking_slots(id, start_at, end_at, label, google_event_id, org_event_id)')
     .eq('id', bookingId)
     .single();
   if (!data) return null;
@@ -200,7 +215,10 @@ export async function ensureBookingEvent(service: SupabaseClient, bookingId: str
     const part = label
       ? ` — ${label}`
       : (slots.length > 1 ? ` (${i + 1}/${slots.length})` : '');
-    const mark = pending ? ' (to confirm)' : '';
+    // Both can hold at once: a job can be handed on AND not agreed yet, and a title that
+    // showed only one of those would be wrong about the other.
+    const marks = [pending ? 'to confirm' : null, b.outsourced ? 'outsourced' : null].filter(Boolean);
+    const mark = marks.length ? ` (${marks.join(', ')})` : '';
     const summary = `${b.title}${part}${mark} [${b.booking_ref}]`;
 
     // The worker's own (or legacy) calendar — the one that matters, so a failure here is

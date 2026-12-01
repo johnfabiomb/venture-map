@@ -61,6 +61,10 @@ export interface BookingSummary {
   service_name: string | null;
   staff_name: string | null;
   is_external: boolean;
+  /** Sold by the business, carried out by somebody outside it (§44). The job is real —
+   *  client, price, invoice, delivery owed — but it spends none of the team's hours, so
+   *  its time blocks do not reserve the worker and never refuse another job. */
+  outsourced: boolean;
   google_event_id: string | null;
   /** Where the job happens. */
   location: string | null;
@@ -98,6 +102,7 @@ export interface EditableBooking {
   deposit_percent: number | null;   // per-booking override; null = inherit org default
   deposit_allowed: boolean | null;  // per-booking override; null = inherit org default
   needs_production: boolean;         // on the Work board (post-production) when true
+  outsourced: boolean;               // §44 — somebody outside the team does it; reserves no time
   /**
    * How much the Google Calendar event may say.
    *   'full'    — client, total, payment state, progress, internal notes.

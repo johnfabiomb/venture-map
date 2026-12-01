@@ -127,6 +127,9 @@ export class BookingDataService implements OnDestroy {
     allowCard: boolean; allowInperson: boolean;
     depositAllowed: boolean; depositPercent: number; needsProduction: boolean;
     confirmed: boolean;
+    /** §44 — somebody outside the team does this one, so its blocks reserve nobody.
+     *  Independent of `confirmed`: a handed-on job is still agreed, invoiced and owed. */
+    outsourced?: boolean;
     location?: string | null; notes?: string | null;
     /** How much the Google Calendar event may disclose. Omit to take the org default. */
     calendarDetail?: 'full' | 'minimal';
@@ -150,6 +153,7 @@ export class BookingDataService implements OnDestroy {
         allow_card: input.allowCard, allow_inperson: input.allowInperson,
         deposit_allowed: input.depositAllowed, deposit_percent: input.depositPercent,
         needs_production: input.needsProduction, is_external: false,
+        outsourced: input.outsourced ?? false,
         location: input.location ?? null, notes: input.notes ?? null,
         // Omitted (null) means "use the org default" — create_booking resolves it.
         calendar_detail: input.calendarDetail ?? null,
@@ -175,7 +179,7 @@ export class BookingDataService implements OnDestroy {
   async getBooking(id: string): Promise<EditableBooking | null> {
     const { data } = await bookingsDb
       .from('bookings')
-      .select('id, org_id, booking_ref, staff_id, service_id, client_id, contact_name, title, description, start_at, end_at, price_total, location, notes, status, allow_card, allow_inperson, deposit_percent, deposit_allowed, needs_production, calendar_detail, calendar_color_id')
+      .select('id, org_id, booking_ref, staff_id, service_id, client_id, contact_name, title, description, start_at, end_at, price_total, location, notes, status, allow_card, allow_inperson, deposit_percent, deposit_allowed, needs_production, outsourced, calendar_detail, calendar_color_id')
       .eq('id', id)
       .maybeSingle();
     return (data as EditableBooking) ?? null;
@@ -200,6 +204,9 @@ export class BookingDataService implements OnDestroy {
     location?: string | null; notes?: string | null;
     calendarDetail?: 'full' | 'minimal';
     calendarColorId?: string | null;
+    /** §44. Sent only when the caller actually knows about it — `update_booking` PATCHES
+     *  on key presence, so omitting it leaves a handed-on job handed on. */
+    outsourced?: boolean;
   }): Promise<{ ok?: boolean; error?: string }> {
     const { data, error } = await bookingsDb.rpc('update_booking', {
       p_booking_id: id,
@@ -211,6 +218,7 @@ export class BookingDataService implements OnDestroy {
         deposit_allowed: input.depositAllowed, deposit_percent: input.depositPercent,
         needs_production: input.needsProduction,
         location: input.location ?? null, notes: input.notes ?? null,
+        ...(input.outsourced === undefined ? {} : { outsourced: input.outsourced }),
         // update_booking only overwrites this when a value is actually sent, so an edit
         // from a screen that doesn't expose the field can't reset it to 'full'.
         calendar_detail: input.calendarDetail ?? null,
@@ -305,7 +313,7 @@ export class BookingDataService implements OnDestroy {
     const base = bookingsDb
       .from('booking_slots')
       .select('id, start_at, end_at, label, booking_id, work_item_id, staff_id, ' +
-              'bookings(booking_ref, title, status, contact_name, clients(name)), ' +
+              'bookings(booking_ref, title, status, contact_name, outsourced, clients(name)), ' +
               'work_items(title, production_status), ' +
               'staff(name, calendar_color_id)')
       .eq('org_id', org)
@@ -339,12 +347,16 @@ export class BookingDataService implements OnDestroy {
           bookingId: null, workItemId: row.work_item_id,
           staffId: row.staff_id, staffName: st?.name ?? null,
           colorId: st?.calendar_color_id ?? null, ref: null,
+          // A work block ALWAYS reserves its hours (slot_set_blocking short-circuits for
+          // one), so it is never outsourced — reserved editing time is time somebody here
+          // is spending by definition.
+          outsourced: false,
         };
       }
 
       const bk = one(row.bookings as {
         booking_ref?: string; title?: string; status?: string; contact_name?: string | null;
-        clients?: unknown } | null);
+        outsourced?: boolean; clients?: unknown } | null);
       const client = one(bk?.clients as { name?: string } | null);
       return {
         id: row.id, kind: 'shoot' as const,
@@ -359,6 +371,7 @@ export class BookingDataService implements OnDestroy {
         staffId: row.staff_id, staffName: st?.name ?? null,
         colorId: st?.calendar_color_id ?? null,
         ref: bk?.booking_ref ?? null,
+        outsourced: bk?.outsourced ?? false,
       };
     });
   }

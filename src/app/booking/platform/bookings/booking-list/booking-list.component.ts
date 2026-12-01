@@ -140,7 +140,7 @@ export class BookingListComponent {
                                   ['in_progress', 'In progress'], ['done', 'Done'],
                                   ['cancelled', 'Cancelled'], ['expired', 'Expired']]),
       build('pay',    'Payment', [['unpaid', 'Unpaid'], ['partial', 'Partial'], ['paid', 'Paid']], 'unpaid'),
-      build('kind',   'Kind',    [['external', 'From calendar']]),
+      build('kind',   'Kind',    [['external', 'From calendar'], ['outsourced', 'Outsourced']]),
     ];
   });
 
@@ -170,7 +170,9 @@ export class BookingListComponent {
         : new Date(b.next_end_at ?? b.end_at).getTime() <  this.nowMs();
       case 'status': return b.status === value;
       case 'pay':    return b.payment_status === value;
-      case 'kind':   return value === 'external' ? !!b.is_external : false;
+      case 'kind':   return value === 'external'   ? !!b.is_external
+                          : value === 'outsourced' ? !!b.outsourced
+                          : false;
       default:       return true;
     }
   }

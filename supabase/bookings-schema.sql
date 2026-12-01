@@ -187,6 +187,11 @@ CREATE TABLE public.bookings (
   allow_inperson  BOOLEAN NOT NULL DEFAULT true,
   google_event_id TEXT,
   is_external     BOOLEAN NOT NULL DEFAULT false,
+  -- §44. Sold by this business, carried out by somebody outside it. A real job in
+  -- every other respect (client, price, invoice, delivery owed) that spends none of
+  -- the team's hours, so its slots do not reserve the worker. See §44 for why this is
+  -- a flag here rather than a status, and why `blocking` is still never set by hand.
+  outsourced      BOOLEAN NOT NULL DEFAULT false,
   notes           TEXT,
   -- Per-booking deposit override; NULL ⇒ inherit the org default (booking_params).
   -- deposit_percent is whole-percent; deposit amount = price_total * pct/100.
@@ -296,7 +301,8 @@ BEGIN
   IF v_start IS NULL THEN RAISE EXCEPTION 'no_slots'; END IF;
   INSERT INTO bookings (org_id, staff_id, service_id, client_id, contact_name, title, description,
     start_at, end_at, price_total, price_expenses, status, created_by,
-    allow_card, allow_inperson, deposit_allowed, deposit_percent, needs_production, is_external, location, notes,
+    allow_card, allow_inperson, deposit_allowed, deposit_percent, needs_production, is_external,
+    outsourced, location, notes,
     calendar_detail, calendar_color_id)
   VALUES (v_org, v_staff, (p_booking->>'service_id')::uuid, (p_booking->>'client_id')::uuid,
     NULLIF(p_booking->>'contact_name',''),
@@ -306,6 +312,7 @@ BEGIN
     COALESCE((p_booking->>'allow_card')::boolean, true), COALESCE((p_booking->>'allow_inperson')::boolean, true),
     COALESCE((p_booking->>'deposit_allowed')::boolean, true), COALESCE((p_booking->>'deposit_percent')::int, 30),
     COALESCE((p_booking->>'needs_production')::boolean, false), COALESCE((p_booking->>'is_external')::boolean, false),
+    COALESCE((p_booking->>'outsourced')::boolean, false),
     p_booking->>'location', p_booking->>'notes',
     -- Explicit value wins; otherwise the org's default; otherwise 'full' (today's behaviour,
     -- so nothing changes for a caller that knows nothing about this field).
@@ -370,7 +377,14 @@ BEGIN
     -- choice already made, which is how every other field on this UPDATE behaves.
     calendar_color_id=CASE WHEN p_booking ? 'calendar_color_id'
                            THEN NULLIF(p_booking->>'calendar_color_id','')
-                           ELSE calendar_color_id END
+                           ELSE calendar_color_id END,
+    -- §44. PATCHED for the same reason: a screen that does not know about outsourcing
+    -- must not quietly bring a handed-on job back onto the owner's own hours. Setting
+    -- it back to false re-reserves the time and can fail with 23P01 if that time has
+    -- since been sold — which refuses the edit, and is the right answer.
+    outsourced=CASE WHEN p_booking ? 'outsourced'
+                    THEN COALESCE((p_booking->>'outsourced')::boolean, false)
+                    ELSE outsourced END
   WHERE id=p_booking_id;
 
   -- ── §43. THE INVOICE FOLLOWS THE BOOKING'S CLIENT AND WORKER ───────────
@@ -687,7 +701,10 @@ SELECT
   -- Who entered this booking. An INTERNAL audit trail only — see §26; nothing about it
   -- reaches the client's invoice.
   b.created_by_user,
-  public.creator_label(b.org_id, b.created_by_user) AS created_by_name
+  public.creator_label(b.org_id, b.created_by_user) AS created_by_name,
+  -- §44. Sold and handed on. Appended like every other column added here, because
+  -- CREATE OR REPLACE VIEW can only add at the end.
+  b.outsourced
 FROM public.bookings b
 LEFT JOIN public.staff    st ON st.id = b.staff_id
 LEFT JOIN public.services s  ON s.id  = b.service_id
@@ -4069,7 +4086,8 @@ BEGIN
 
   INSERT INTO bookings (org_id, staff_id, service_id, client_id, contact_name, title, description,
     start_at, end_at, price_total, price_expenses, status, created_by,
-    allow_card, allow_inperson, deposit_allowed, deposit_percent, needs_production, is_external, location, notes,
+    allow_card, allow_inperson, deposit_allowed, deposit_percent, needs_production, is_external,
+    outsourced, location, notes,
     calendar_detail, calendar_color_id)
   VALUES (v_org, v_staff, (p_booking->>'service_id')::uuid, (p_booking->>'client_id')::uuid,
     NULLIF(p_booking->>'contact_name',''),
@@ -4081,6 +4099,7 @@ BEGIN
     -- Kept only so the legacy trigger and older rows still make sense; the form no longer
     -- offers it. A ticket now exists because one was asked for, not because a flag was set.
     COALESCE((p_booking->>'needs_production')::boolean, false), COALESCE((p_booking->>'is_external')::boolean, false),
+    COALESCE((p_booking->>'outsourced')::boolean, false),
     p_booking->>'location', p_booking->>'notes',
     COALESCE(NULLIF(p_booking->>'calendar_detail',''),
              (SELECT o.booking_params->>'calendar_detail' FROM organizations o WHERE o.id = v_org),
@@ -5537,3 +5556,84 @@ GRANT EXECUTE ON FUNCTION public.list_org_invites(uuid) TO authenticated;
 -- consent screen as credibility. NULL is normal and means "use the default".
 ALTER TABLE public.google_oauth_states
   ADD COLUMN IF NOT EXISTS return_to TEXT;
+
+
+-- ═══ 44. A JOB SOMEBODY ELSE IS DOING ════════════════════════════════════════
+-- Every status that makes a job REAL also reserves the worker: `blocking` is derived
+-- from the status by slot_set_blocking, never set by hand. That is right for work the
+-- team does, and wrong for work it sells and hands on. An outsourced shoot is a real
+-- job — it has a client, a price, an invoice and a delivery the business owes — but
+-- nobody on the roster is standing there, so the hours are not spent and the evening
+-- is still free. Without a way to say so the only routes were a lie in one direction
+-- or the other: leave it `pending`/`cancelled` (the diary and the invoice stop agreeing
+-- that the job is on) or let it reserve time that is not reserved, which then refuses
+-- the job the owner really is doing that night.
+--
+-- So: ONE flag on the booking, and `blocking` keeps being derived — from the status AND
+-- from this. Nothing sets `blocking` by hand, which is what kept the overlap guarantee
+-- honest in the first place.
+ALTER TABLE public.bookings ADD COLUMN IF NOT EXISTS outsourced BOOLEAN NOT NULL DEFAULT false;
+
+-- ⚠ Mirrored in supabase/functions/_shared/booking-event.ts, which decides what the diary
+-- shows. The rule there stays "a reserved slot must be visible"; the inverse is not
+-- required, so an outsourced job KEEPS its event (the business still owes the delivery
+-- and the owner still has to know it is happening) and says in its title that it is
+-- somebody else's hours.
+CREATE OR REPLACE FUNCTION public.slot_set_blocking() RETURNS TRIGGER
+LANGUAGE plpgsql AS $f$
+BEGIN
+  IF NEW.work_item_id IS NOT NULL THEN
+    NEW.blocking := true;
+    RETURN NEW;
+  END IF;
+  SELECT (NOT outsourced
+          AND (status IN ('hold','booked','in_progress','done')
+               OR (status = 'pending' AND created_by = 'admin'))) INTO NEW.blocking
+    FROM public.bookings WHERE id = NEW.booking_id;
+  RETURN NEW;
+END $f$;
+
+CREATE OR REPLACE FUNCTION public.bookings_sync_slot_blocking() RETURNS TRIGGER
+LANGUAGE plpgsql AS $f$
+BEGIN
+  UPDATE public.booking_slots
+     SET blocking = (NOT NEW.outsourced
+                     AND (NEW.status IN ('hold','booked','in_progress','done')
+                          OR (NEW.status = 'pending' AND NEW.created_by = 'admin')))
+   WHERE booking_id = NEW.id;
+  RETURN NEW;
+END $f$;
+
+-- ⚠ `UPDATE OF status` was enough while status was the only input. Taking the flag back
+-- off has to re-reserve the time, and turning it on has to free it, so the trigger has to
+-- fire on it too — otherwise the flag would only ever take effect on the next status
+-- change. Re-reserving can legitimately FAIL with 23P01 when that time has since been
+-- sold: the edit is refused, which is the correct answer.
+DROP TRIGGER IF EXISTS bookings_blocking_after ON public.bookings;
+CREATE TRIGGER bookings_blocking_after AFTER UPDATE OF status, outsourced ON public.bookings
+  FOR EACH ROW EXECUTE FUNCTION public.bookings_sync_slot_blocking();
+
+-- Public availability is computed from the booking's STATUS, not from `blocking`, so it
+-- needs telling separately or a client would still be refused a slot nobody is working.
+CREATE OR REPLACE FUNCTION public.get_busy_ranges(
+  p_staff_id UUID, range_start TIMESTAMPTZ, range_end TIMESTAMPTZ
+) RETURNS TABLE (start_at TIMESTAMPTZ, end_at TIMESTAMPTZ)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$
+  SELECT s.start_at, s.end_at
+    FROM booking_slots s
+    LEFT JOIN bookings   b ON b.id = s.booking_id
+    LEFT JOIN work_items w ON w.id = s.work_item_id
+   WHERE s.staff_id = p_staff_id
+     AND s.deleted_at IS NULL
+     AND s.start_at < range_end AND s.end_at > range_start
+     AND (
+       (s.work_item_id IS NOT NULL AND s.blocking AND w.deleted_at IS NULL)
+       OR (s.booking_id IS NOT NULL AND b.deleted_at IS NULL AND NOT b.outsourced
+           AND ( b.status IN ('booked','in_progress','done')
+                 OR (b.status = 'hold' AND b.hold_expires_at > now()) ))
+     );
+$$;
+GRANT EXECUTE ON FUNCTION public.get_busy_ranges(UUID,TIMESTAMPTZ,TIMESTAMPTZ) TO anon, authenticated;
+-- The view and the two write RPCs above carry `outsourced` too (§9 booking_summary,
+-- §30 create_booking, §5 update_booking) — edited in place rather than restated here,
+-- because a second definition of either is how two of them start to drift.

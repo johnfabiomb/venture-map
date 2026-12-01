@@ -27,6 +27,16 @@ export interface CalendarEntry {
   colorId: string | null;
   /** Booking reference, for the tooltip and the detail link. */
   ref: string | null;
+  /**
+   * §44 — sold, and carried out by somebody outside the team.
+   *
+   * It MUST be visible here. An outsourced job keeps its time blocks, so it draws in the
+   * grid exactly where it happens; drawn like any other job it would make the evening
+   * read as double-booked on precisely the night this feature exists to keep free. The
+   * entry stays on the page (the delivery is still owed and the owner has to know it is
+   * happening) and says it is not their hours.
+   */
+  outsourced: boolean;
 }
 
 export type CalendarView = 'month' | 'week' | 'day';

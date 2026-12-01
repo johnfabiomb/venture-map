@@ -142,6 +142,11 @@ export class BookingFormComponent implements OnInit {
    *  safely have other attendees on it. Defaults to the org setting via the RPC. */
   calendarDetail: 'full' | 'minimal' = 'full';
   confirmed = false;         // OFF (default) → tentative booking (held, awaits confirmation); ON → booked + calendar now
+  /** §44. Somebody outside the team carries this one out, so it reserves nobody's time.
+   *  Offered when EDITING as well as creating, unlike `confirmed`: a job is handed on
+   *  after it is agreed at least as often as before, and the diary has to be able to
+   *  give the evening back. */
+  outsourced = false;
 
   private orgDefaults = { depositPercent: 30, depositAllowed: true };
 
@@ -255,6 +260,10 @@ export class BookingFormComponent implements OnInit {
     this.depositPercent = b.deposit_percent ?? this.orgDefaults.depositPercent;
 
     this.calendarDetail = b.calendar_detail ?? 'full';
+    // Carried by a COPY as well as an edit, unlike `confirmed`: who does the work is a
+    // fact about the job, not about whether this instance of it has been agreed, and a
+    // repeat of a job that was handed on is handed on again.
+    this.outsourced = b.outsourced ?? false;
   }
 
   /** The saved invoice breakdown, or a single line derived from the booking itself. */
@@ -468,6 +477,9 @@ export class BookingFormComponent implements OnInit {
         calendarDetail: this.calendarDetail,
         calendarColorId: this.calendarColorId || null,
         location: this.location.trim() || null, notes: this.notes.trim() || null,
+        // Always sent from this form, in both directions: it is the only screen that
+        // offers the flag, so it is the only one that can take it back off.
+        outsourced: this.outsourced,
       };
 
       if (this.isEditing) {
@@ -534,7 +546,18 @@ export class BookingFormComponent implements OnInit {
   }
 
   private errorText(error?: string): string {
-    if (error === 'slot_taken') return 'That worker is already booked for that time. Pick another slot or worker.';
+    // The message names the third way out on purpose. A clash is exactly the moment the
+    // owner finds out they cannot enter a job they have genuinely sold, and "pick another
+    // slot or worker" is no help when the client has already named the evening and the
+    // answer is that somebody else is shooting it.
+    if (error === 'slot_taken') {
+      return this.outsourced
+        ? 'That time is already taken on this worker. An outsourced job reserves nobody, '
+          + 'so this clash is with another outsourced or cancelled booking — check the calendar.'
+        : 'That worker is already booked for that time. Pick another slot or worker — or, if '
+          + 'somebody outside the team is doing this one, tick \u201cSomebody else is doing this '
+          + 'job\u201d under Options and it will stop needing the time.';
+    }
     return error ?? 'Something went wrong. Please try again.';
   }
 
@@ -577,6 +600,7 @@ export class BookingFormComponent implements OnInit {
     this.workAssignee = ''; this.workDescription = '';
     this.calendarDetail = 'full';
     this.confirmed = false;
+    this.outsourced = false;
     this.created.set(null); this.errorMsg.set('');
     // "Create another" starts from blank, so the clone banner must not linger.
     this.copiedFrom.set('');

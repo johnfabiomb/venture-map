@@ -286,6 +286,33 @@
           }
         }
 
+        <!-- §44. Outside the @if (!isEditing) above on purpose: a job gets handed on after
+             it has been agreed at least as often as before, and taking the flag back off is
+             how the time comes back. Hidden only for a post-production-only entry, where it
+             would mean nothing — a work block always reserves its hours. -->
+        @if (!isWorkOnly) {
+          <div class="opt-row">
+            <label class="check">
+              <input type="checkbox" [(ngModel)]="outsourced" name="outsourced" />
+              <span>Somebody else is doing this job</span>
+            </label>
+            <app-info-hint label="Somebody else is doing this job">
+              For work you have sold and handed to a freelancer or another company. The job
+              stays completely real: it keeps its reference, its price, its invoice and the
+              delivery you owe the client.
+              <br /><br />
+              What changes is the <strong>time</strong>. It stops reserving the worker, so it
+              no longer refuses another job that evening and no longer shows you as busy to a
+              client booking themselves in. That is what lets you enter a job that overlaps
+              one you are shooting yourself.
+              <br /><br />
+              It stays on your calendar, marked <em>outsourced</em>, because you still have to
+              know it is happening. Turn it back off and the time is reserved again, unless
+              something else has taken it by then.
+            </app-info-hint>
+          </div>
+        }
+
         <!-- "Needs post-production" used to live here as a checkbox. It created an EMPTY
              card — no type, no brief, no deadline, no time — which then had to be filled
              in somewhere else. Mark a time block as post-production instead and the ticket

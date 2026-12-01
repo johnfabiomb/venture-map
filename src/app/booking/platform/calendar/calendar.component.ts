@@ -217,6 +217,10 @@ export class CalendarComponent {
     return e.status === 'cancelled' || e.status === 'expired';
   }
 
+  /** §44. Shown, but as somebody else's hours. Separate from isOff: a cancelled job is
+   *  not happening at all, an outsourced one is happening without you. */
+  isElsewhere(e: CalendarEntry): boolean { return e.outsourced; }
+
   timeOf(iso: string): string { return timeLabel(iso); }
   labelForHour(h: number): string { return hourLabel(h); }
   isToday(d: Date): boolean { return isToday(d); }

@@ -45,6 +45,7 @@
             <div class="cell__items">
               @for (e of visibleIn(day); track trackPlain($index, e)) {
                 <button class="pill" [class.pill--off]="isOff(e)" [class.pill--work]="e.kind === 'work'"
+                        [class.pill--elsewhere]="isElsewhere(e)"
                         [style.--dot]="colorFor(e)" (click)="open(e)"
                         [title]="(e.ref ? e.ref + ' · ' : '') + e.title + (e.clientName ? ' · ' + e.clientName : '') + (e.staffName ? ' · ' + e.staffName : '')">
                   <span class="pill__dot"></span>
@@ -84,6 +85,7 @@
             @if (showsToday(col.day)) { <div class="now" [style.top.%]="nowOffset()"></div> }
             @for (p of col.items; track trackEntry($index, p)) {
               <button class="ev" [class.ev--off]="isOff(p.entry)" [class.ev--work]="p.entry.kind === 'work'"
+                      [class.ev--elsewhere]="isElsewhere(p.entry)"
                       [style.top.%]="p.top" [style.height.%]="p.height"
                       [style.left.%]="p.left" [style.width.%]="p.width"
                       [style.--dot]="colorFor(p.entry)" (click)="open(p.entry)"
@@ -126,6 +128,7 @@
               @if (showsToday(ref())) { <div class="now" [style.top.%]="nowOffset()"></div> }
               @for (p of c.items; track trackEntry($index, p)) {
                 <button class="ev ev--roomy" [class.ev--off]="isOff(p.entry)" [class.ev--work]="p.entry.kind === 'work'"
+                        [class.ev--elsewhere]="isElsewhere(p.entry)"
                         [style.top.%]="p.top" [style.height.%]="p.height"
                         [style.left.%]="p.left" [style.width.%]="p.width"
                         [style.--dot]="colorFor(p.entry)" (click)="open(p.entry)"
@@ -142,6 +145,7 @@
             @if (showsToday(ref())) { <div class="now" [style.top.%]="nowOffset()"></div> }
             @for (p of dayLayout(); track trackEntry($index, p)) {
               <button class="ev ev--roomy" [class.ev--off]="isOff(p.entry)" [class.ev--work]="p.entry.kind === 'work'"
+                        [class.ev--elsewhere]="isElsewhere(p.entry)"
                       [style.top.%]="p.top" [style.height.%]="p.height"
                       [style.left.%]="p.left" [style.width.%]="p.width"
                       [style.--dot]="colorFor(p.entry)" (click)="open(p.entry)">
@@ -162,7 +166,8 @@
 
   <p class="legend">
     Each entry is one time block, exactly as it goes to Google Calendar. Coloured by who it
-    belongs to; faded means cancelled; hatched means reserved editing time rather than a shoot.
+    belongs to; faded means cancelled; hatched means reserved editing time rather than a shoot;
+    a dashed outline means somebody outside the team is doing it, so that time is still yours.
     The Day view gives each person their own column, so an empty one means they are free.
     @if (canSwitchScope()) {
       <strong>Mine</strong> shows only your own jobs, <strong>Everyone</strong> the whole

@@ -277,3 +277,16 @@
 .doc__warn { font-weight: 700; color: #b45309; }
 .doc--expired .doc__warn { color: #b91c1c; }
 .docs__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+// §44. Why this job's evening still reads as free everywhere else. Local on purpose:
+// inventing a shared `.page__note` for a single use is how admin.shared.scss grew the
+// drifted copies it already carries.
+.outsourced-note {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: $text-2;
+  max-width: 54ch;
+  padding-left: 9px;
+  border-left: 3px solid $border;
+}

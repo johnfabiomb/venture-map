@@ -179,6 +179,13 @@
                   @if (workLabel(b); as w) {
                     <span class="badge" [ngClass]="workClass(b)" title="Post-production">{{ w }}</span>
                   }
+                  <!-- §44. Beside the status, never instead of it: an outsourced job is
+                       booked, confirmed and owed like any other. What this badge says is
+                       that the hours are not yours, which is why the evening still looks
+                       free elsewhere. -->
+                  @if (b.outsourced) {
+                    <span class="badge badge--outsourced" title="Somebody outside the team is doing this job, so it reserves no time">Outsourced</span>
+                  }
                 </td>
                 <td class="cell--actions" data-label="">
                   @if (!b.is_external) {

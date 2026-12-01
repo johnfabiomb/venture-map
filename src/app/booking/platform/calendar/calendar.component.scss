@@ -83,6 +83,12 @@
 
   &--off { opacity: 0.45; .pill__text { text-decoration: line-through; } }
   &--work .pill__dot { background: $card; border: 2px solid var(--dot, #{$muted}); width: 9px; height: 9px; }
+  /* §44. Hollow dot and quieter text: the job is on, the hours are not ours. Distinct
+     from --off, which strikes through because the job is not happening at all. */
+  &--elsewhere {
+    .pill__dot { background: transparent; border: 1px dashed var(--dot, #{$muted}); }
+    .pill__text { color: $text-2; font-style: italic; }
+  }
 }
 
 .more {
@@ -167,6 +173,15 @@
   &--off  { opacity: 0.5; .ev__text { text-decoration: line-through; } }
   /* Reserved editing time reads as held, not booked: outlined rather than filled. */
   &--work { background: repeating-linear-gradient(135deg, #fff, #fff 5px, $bg 5px, $bg 10px); }
+  /* §44. Outlined, not filled, and the left bar dashed: it occupies the grid because it
+     really is happening then, but it is not taking the slot. Must not be mistaken for a
+     clash with the job beside it, which is the whole reason it is drawn differently. */
+  &--elsewhere {
+    background: $card;
+    border: 1px dashed color-mix(in srgb, var(--dot, #{$muted}) 55%, #fff);
+    border-left: 3px dashed var(--dot, #{$muted});
+    .ev__text { font-style: italic; color: $text-2; }
+  }
   &--roomy { padding: 4px 8px; }
 }
 
