@@ -29,7 +29,7 @@ Deno.serve(async (req) => {
     if (!user) return json({ error: 'not signed in' }, 401);
 
     const { data: booking } = await service.from('bookings')
-      .select('id, org_id, staff_id, google_event_id, status, slots:booking_slots(id, google_event_id, org_event_id)').eq('id', bookingId).maybeSingle();
+      .select('id, org_id, staff_id, google_event_id, status, slots:booking_slots(id, staff_id, google_event_id, org_event_id)').eq('id', bookingId).maybeSingle();
     if (!booking) return json({ error: 'not_found' });
 
     const { data: member } = await service.from('org_members')
@@ -79,9 +79,22 @@ Deno.serve(async (req) => {
     // one) and the organisation's overview. Each id is deleted from the calendar it is
     // actually on, rather than guessed — a delete aimed at the wrong calendar returns 404,
     // which deleteCalendarEvent treats as success, and the real event would survive.
-    const cals = await bookingCalendars(service, booking.org_id, booking.staff_id ?? null);
-    const slots = (booking.slots ?? []) as Array<{ id: string; google_event_id: string | null; org_event_id: string | null }>;
+    // §45: per BLOCK, not per booking. On a job two people share the two blocks sit on
+    // two different diaries, and one resolution for the whole booking would aim the
+    // second person's delete at the first person's calendar — a 404, which reads as
+    // success, leaving the real event on their diary for ever.
+    const calCache = new Map<string, Awaited<ReturnType<typeof bookingCalendars>>>();
+    const calsFor = async (staffId: string | null) => {
+      const key = staffId ?? '-';
+      const hit = calCache.get(key);
+      if (hit) return hit;
+      const resolved = await bookingCalendars(service, booking.org_id, staffId);
+      calCache.set(key, resolved);
+      return resolved;
+    };
+    const slots = (booking.slots ?? []) as Array<{ id: string; staff_id: string | null; google_event_id: string | null; org_event_id: string | null }>;
     for (const slot of slots) {
+      const cals = await calsFor(slot.staff_id ?? booking.staff_id ?? null);
       if (slot.google_event_id && cals.primary) {
         try {
           await deleteCalendarEvent(slot.google_event_id, cals.primary);

@@ -41,11 +41,22 @@ Deno.serve(async (req) => {
     // An orphan id could be on the worker's own calendar OR the organisation's overview
     // (§28) and the caller does not know which, so both are tried. Deleting against only
     // one would return 404 — which reads as success — and leave the real event in place.
+    // §45: an orphan from a shared job could be on EITHER person's diary, and by the time
+    // we are called its block is already gone, so nothing says whose it was. Every worker
+    // who still holds a block on this booking is tried, plus its lead. Extra attempts cost
+    // one 404 each, which deleteCalendarEvent already treats as success; missing the right
+    // calendar costs an event left on somebody's diary for ever.
+    const { data: slotRows } = await service.from('booking_slots')
+      .select('staff_id').eq('booking_id', bookingId);
+    const owners = new Set<string | null>([booking.staff_id ?? null]);
+    for (const r of (slotRows ?? []) as Array<{ staff_id: string | null }>) owners.add(r.staff_id ?? null);
     for (const eid of (deleteEventIds ?? [])) {
       if (!eid) continue;
-      try {
-        await deleteEventFromAny(service, booking.org_id, booking.staff_id ?? null, eid, deleteCalendarEvent);
-      } catch (e) { console.error('orphan event delete failed:', (e as Error).message); }
+      for (const owner of owners) {
+        try {
+          await deleteEventFromAny(service, booking.org_id, owner, eid, deleteCalendarEvent);
+        } catch (e) { console.error('orphan event delete failed:', (e as Error).message); }
+      }
     }
     const eventId = await ensureBookingEvent(service, bookingId);
     return json({ ok: true, event_id: eventId });

@@ -186,6 +186,13 @@
                   @if (b.outsourced) {
                     <span class="badge badge--outsourced" title="Somebody outside the team is doing this job, so it reserves no time">Outsourced</span>
                   }
+                  <!-- §45. Beside the status, never instead of it: a shared job is
+                       booked, paid and delivered like any other. What this says is that
+                       its money is divided, which is why the dashboard credits it to more
+                       than one person. -->
+                  @if (b.is_shared) {
+                    <span class="badge badge--shared" title="Two of you are on this job and its money is divided">Shared</span>
+                  }
                 </td>
                 <td class="cell--actions" data-label="">
                   @if (!b.is_external) {

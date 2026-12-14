@@ -21,6 +21,7 @@ import { DeliveryDialogComponent } from '@booking/ui/delivery-dialog/delivery-di
 import { Payment, PaymentMethod, BookingSlot } from '@booking/core/interfaces/booking.interface';
 import { LineItem, InvoiceListRow } from '@booking/core/interfaces/invoice.interface';
 import { Delivery } from '@booking/core/interfaces/delivery.interface';
+import { BookingSplit } from '@booking/core/interfaces/split.interface';
 import { Expense } from '@booking/core/interfaces/expense.interface';
 
 const METHOD_LABEL: Record<PaymentMethod, string> = {
@@ -114,6 +115,13 @@ export class BookingDetailComponent implements OnInit {
   }
 
   expiry(d: OrgDocument): 'none' | 'ok' | 'soon' | 'expired' { return this.docs.expiryState(d); }
+
+  // ── §45. How this job divides ───────────────────────────────────────────
+  // Read, never computed here: `get_booking_split` is the same SQL the dashboard divides
+  // a shared job with, and it is also the only place that can honour `share_detail` —
+  // what a second person may see is decided server-side, not by hiding it in a template.
+  readonly split = signal<BookingSplit | null>(null);
+  readonly isShared = computed(() => this.split()?.shared ?? false);
 
   readonly resyncing = signal(false);
 
@@ -215,6 +223,7 @@ export class BookingDetailComponent implements OnInit {
         this.admin.workItemForBooking(this.id),
         this.data.getExpenses(this.id),
       ]);
+      void this.data.getBookingSplit(this.id).then(sp => this.split.set(sp));
       this.payments.set(payments);
       this.expenses.set(expenses);
       this.slots.set(slots);

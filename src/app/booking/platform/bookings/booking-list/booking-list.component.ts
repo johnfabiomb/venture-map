@@ -140,7 +140,7 @@ export class BookingListComponent {
                                   ['in_progress', 'In progress'], ['done', 'Done'],
                                   ['cancelled', 'Cancelled'], ['expired', 'Expired']]),
       build('pay',    'Payment', [['unpaid', 'Unpaid'], ['partial', 'Partial'], ['paid', 'Paid']], 'unpaid'),
-      build('kind',   'Kind',    [['external', 'From calendar'], ['outsourced', 'Outsourced']]),
+      build('kind',   'Kind',    [['external', 'From calendar'], ['outsourced', 'Outsourced'], ['shared', 'Shared']]),
     ];
   });
 
@@ -172,6 +172,7 @@ export class BookingListComponent {
       case 'pay':    return b.payment_status === value;
       case 'kind':   return value === 'external'   ? !!b.is_external
                           : value === 'outsourced' ? !!b.outsourced
+                          : value === 'shared'     ? !!b.is_shared
                           : false;
       default:       return true;
     }

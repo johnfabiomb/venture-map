@@ -201,7 +201,14 @@
               <div class="req">
                 <div class="req__main">
                   <div class="req__who">{{ w.staff_name ?? 'Unassigned' }}</div>
-                  <div class="req__meta">{{ w.cash | currency:'EUR':'symbol':'1.0-0' }} received · {{ w.gross | currency:'EUR':'symbol':'1.0-0' }} billed</div>
+                  <!-- §45: "earned", not "billed". On a job two people share this is that
+                       person's own share after whatever came off, which is not the same as
+                       what the client was billed — and calling it billed would be wrong
+                       about both of them. -->
+                  <div class="req__meta">
+                    {{ w.cash | currency:'EUR':'symbol':'1.0-0' }} received · {{ w.gross | currency:'EUR':'symbol':'1.0-0' }} earned
+                    @if (w.deducted) { · {{ w.deducted | currency:'EUR':'symbol':'1.0-0' }} deducted }
+                  </div>
                 </div>
               </div>
             }

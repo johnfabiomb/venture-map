@@ -38,8 +38,14 @@ export interface EarningsByService {
 export interface EarningsByWorker {
   staff_id: string | null;
   staff_name: string | null;
+  /** What this person EARNED: their take on a shared job (§45), the whole invoice on
+   *  every other. */
   gross: number;
   cash: number;
+  /** §45. Their own deductions, summed. These rows sum to the org total MINUS every
+   *  deduction, because a deduction is money neither person keeps — the same way
+   *  expenses already sit between work_done_gross and work_done_net. */
+  deducted: number;
 }
 
 export interface Earnings {

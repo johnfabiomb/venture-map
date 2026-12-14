@@ -213,6 +213,14 @@ CREATE TABLE public.bookings (
   -- data that is already in use.
   calendar_detail TEXT NOT NULL DEFAULT 'full'
     CHECK (calendar_detail IN ('full','minimal')),
+  -- §45. How much of a SHARED job's money the other people on it may read:
+  --   full — the whole breakdown: client total, every deduction, everyone's share.
+  --   own  — their own share and their own deductions, nothing of anyone else's.
+  --   none — the time and the brief; no money at all.
+  -- Per job for the same reason calendar_detail is: one shoot is a true partnership and
+  -- the next is a day rate the other person has no business auditing. Admins see all.
+  share_detail TEXT NOT NULL DEFAULT 'own'
+    CHECK (share_detail IN ('full','own','none')),
   created_at      TIMESTAMPTZ DEFAULT now(),
   updated_at      TIMESTAMPTZ DEFAULT now(),
   deleted_at      TIMESTAMPTZ,            -- soft delete (see §18); cascades to children
@@ -288,6 +296,66 @@ CREATE POLICY bs_admin ON public.booking_slots FOR ALL
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.booking_slots TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.booking_slots TO service_role;  -- Edge Functions (calendar sync, cancel, purge)
 
+-- ── §45 tables: a job two people share ────────────────────────────────────
+-- Defined here, beside the other tables, because booking_summary (§9) reads them.
+-- Their policies, triggers and every function that divides the money are in §45.
+-- One row per person per booking. The booking keeps its single `staff_id` (the LEAD:
+-- whose job it is, who invoices it, whose mailbox it leaves from) because a hundred
+-- things depend on it; these rows say how the money divides, which is a different
+-- question and deliberately a different table.
+--
+-- Hard-deleted and re-inserted on save, like `booking_slots` — these are the job's
+-- current arrangement, not a ledger. The money itself lives in invoices and payments,
+-- which are soft-deleted and keep their history.
+CREATE TABLE IF NOT EXISTS public.booking_shares (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id     UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  booking_id UUID NOT NULL REFERENCES public.bookings(id) ON DELETE CASCADE,
+  -- RESTRICT, never CASCADE: removing someone from the roster must not silently
+  -- re-divide money on jobs already done. The share has to be settled by hand first.
+  staff_id   UUID NOT NULL REFERENCES public.staff(id) ON DELETE RESTRICT,
+  share_pct  NUMERIC(5,2) NOT NULL CHECK (share_pct >= 0 AND share_pct <= 100),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (booking_id, staff_id)
+);
+CREATE INDEX IF NOT EXISTS booking_shares_booking_idx ON public.booking_shares(booking_id);
+CREATE INDEX IF NOT EXISTS booking_shares_staff_idx   ON public.booking_shares(staff_id);
+
+-- What comes off before the division, and whose it is.
+--
+-- `staff_id` IS THE WHOLE POINT:
+--   NULL      → SHARED. Comes off the job total first, so everyone carries it together.
+--               €1,000 job, €150 shared, 50/50 → €425 each.
+--   a worker  → PERSONAL. Comes off that one person's share after the division.
+--               €1,000 job, 50/50 → €500 each, then their €150 leaves them €350.
+-- The same €150 therefore means two different things depending on this column, which is
+-- precisely the distinction the owner asked for ("the tax is on my side").
+--
+-- `amount` OR `pct`, never both: tax is a rate, a fuel bill is a number, and forcing
+-- either into the other shape is how a 18% line silently stops following the price.
+-- A pct resolves against the JOB TOTAL (the base below), not against the pot, because
+-- that is what a tax rate means.
+--
+-- NOT the expenses ledger (§22), deliberately. An expense answers "what did the business
+-- spend" and belongs in the P&L whether or not anybody shares the job. A deduction here
+-- answers "what comes off before we divide", which is a question only a shared job has.
+-- Recording a real cost in both is a legitimate thing to do and means both are true.
+CREATE TABLE IF NOT EXISTS public.booking_deductions (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id     UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
+  booking_id UUID NOT NULL REFERENCES public.bookings(id) ON DELETE CASCADE,
+  label      TEXT NOT NULL CHECK (btrim(label) <> ''),
+  amount     NUMERIC(10,2) CHECK (amount >= 0),
+  pct        NUMERIC(5,2)  CHECK (pct >= 0 AND pct <= 100),
+  staff_id   UUID REFERENCES public.staff(id) ON DELETE RESTRICT,
+  position   INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CONSTRAINT booking_deduction_one_measure CHECK (num_nonnulls(amount, pct) = 1)
+);
+CREATE INDEX IF NOT EXISTS booking_deductions_booking_idx ON public.booking_deductions(booking_id);
+
 -- Atomic create/update of a booking + its slots (envelope = min/max of slots).
 -- p_slots = [{ "start": iso, "end": iso }, …]. SQLSTATE 23P01 propagates on overlap.
 CREATE OR REPLACE FUNCTION public.create_booking(p_booking jsonb, p_slots jsonb)
@@ -324,8 +392,12 @@ BEGIN
     NULLIF(p_booking->>'calendar_color_id',''))
   RETURNING bookings.id INTO v_id;
   FOR v_slot IN SELECT e FROM jsonb_array_elements(p_slots) e LOOP
+    -- §45. The block's OWN worker when one is named, the booking's otherwise — which is
+    -- byte-for-byte what this did before. booking_slots_no_overlap is partitioned by
+    -- staff_id, so a second person on the same hours is a second reservation, not a clash.
     INSERT INTO booking_slots (org_id, booking_id, staff_id, start_at, end_at, label)
-    VALUES (v_org, v_id, v_staff, (v_slot->>'start')::timestamptz, (v_slot->>'end')::timestamptz,
+    VALUES (v_org, v_id, COALESCE(NULLIF(v_slot->>'staff_id','')::uuid, v_staff),
+            (v_slot->>'start')::timestamptz, (v_slot->>'end')::timestamptz,
             NULLIF(v_slot->>'label',''));
   END LOOP;
   RETURN QUERY SELECT v_id, b.booking_ref FROM bookings b WHERE b.id = v_id;
@@ -351,7 +423,10 @@ BEGIN
   IF v_start IS NULL THEN RAISE EXCEPTION 'no_slots'; END IF;
   -- Snapshot the slot→event mapping so unchanged blocks keep their Google Calendar event
   -- (matched by exact start/end) instead of being recreated/orphaned on every edit.
-  SELECT COALESCE(jsonb_agg(jsonb_build_object('s', start_at, 'e', end_at, 'g', google_event_id)), '[]'::jsonb)
+  -- §45: keyed on the WORKER too. Two people filming the same hours are two blocks with
+  -- identical start/end, and matching on time alone handed both of them the same event id.
+  SELECT COALESCE(jsonb_agg(jsonb_build_object('s', start_at, 'e', end_at, 'w', staff_id,
+                                               'g', google_event_id)), '[]'::jsonb)
     INTO v_old FROM booking_slots WHERE booking_id = p_booking_id;
   -- Events for OLD blocks not present in the NEW slot set → orphans for the caller to delete.
   SELECT COALESCE(array_agg(o->>'g'), '{}') INTO v_orphans
@@ -359,7 +434,10 @@ BEGIN
     WHERE o->>'g' IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p_slots) e
         WHERE (e->>'start')::timestamptz = (o->>'s')::timestamptz
-          AND (e->>'end')::timestamptz = (o->>'e')::timestamptz);
+          AND (e->>'end')::timestamptz = (o->>'e')::timestamptz
+          -- Taking a person OFF a shared job orphans THEIR event and leaves the other
+          -- person's alone, which is the only reading that empties the right diary.
+          AND COALESCE(NULLIF(e->>'staff_id','')::uuid, v_staff) = (o->>'w')::uuid);
   DELETE FROM booking_slots WHERE booking_id = p_booking_id;
   UPDATE bookings SET staff_id=v_staff, service_id=(p_booking->>'service_id')::uuid,
     client_id=(p_booking->>'client_id')::uuid, contact_name=NULLIF(p_booking->>'contact_name',''),
@@ -433,11 +511,13 @@ BEGIN
 
   FOR v_slot IN SELECT e FROM jsonb_array_elements(p_slots) e LOOP
     INSERT INTO booking_slots (org_id, booking_id, staff_id, start_at, end_at, label, google_event_id)
-    VALUES (v_org, p_booking_id, v_staff, (v_slot->>'start')::timestamptz, (v_slot->>'end')::timestamptz,
+    VALUES (v_org, p_booking_id, COALESCE(NULLIF(v_slot->>'staff_id','')::uuid, v_staff),
+      (v_slot->>'start')::timestamptz, (v_slot->>'end')::timestamptz,
       NULLIF(v_slot->>'label',''),
       (SELECT o->>'g' FROM jsonb_array_elements(v_old) o
         WHERE (o->>'s')::timestamptz = (v_slot->>'start')::timestamptz
           AND (o->>'e')::timestamptz = (v_slot->>'end')::timestamptz
+          AND (o->>'w')::uuid = COALESCE(NULLIF(v_slot->>'staff_id','')::uuid, v_staff)
           AND o->>'g' IS NOT NULL LIMIT 1));
   END LOOP;
   RETURN v_orphans;
@@ -704,7 +784,10 @@ SELECT
   public.creator_label(b.org_id, b.created_by_user) AS created_by_name,
   -- §44. Sold and handed on. Appended like every other column added here, because
   -- CREATE OR REPLACE VIEW can only add at the end.
-  b.outsourced
+  b.outsourced,
+  -- §45. Carried out and divided with somebody else on the team. Appended for the same
+  -- reason; the list needs it to tell a shared job apart at a glance.
+  EXISTS (SELECT 1 FROM public.booking_shares sh WHERE sh.booking_id = b.id) AS is_shared
 FROM public.bookings b
 LEFT JOIN public.staff    st ON st.id = b.staff_id
 LEFT JOIN public.services s  ON s.id  = b.service_id
@@ -4110,8 +4193,12 @@ BEGIN
   RETURNING bookings.id INTO v_id;
 
   FOR v_slot IN SELECT e FROM jsonb_array_elements(p_slots) e LOOP
+    -- §45. The block's OWN worker when one is named, the booking's otherwise — which is
+    -- byte-for-byte what this did before. booking_slots_no_overlap is partitioned by
+    -- staff_id, so a second person on the same hours is a second reservation, not a clash.
     INSERT INTO booking_slots (org_id, booking_id, staff_id, start_at, end_at, label)
-    VALUES (v_org, v_id, v_staff, (v_slot->>'start')::timestamptz, (v_slot->>'end')::timestamptz,
+    VALUES (v_org, v_id, COALESCE(NULLIF(v_slot->>'staff_id','')::uuid, v_staff),
+            (v_slot->>'start')::timestamptz, (v_slot->>'end')::timestamptz,
             NULLIF(v_slot->>'label',''));
   END LOOP;
 
@@ -5637,3 +5724,646 @@ GRANT EXECUTE ON FUNCTION public.get_busy_ranges(UUID,TIMESTAMPTZ,TIMESTAMPTZ) T
 -- The view and the two write RPCs above carry `outsourced` too (§9 booking_summary,
 -- §30 create_booking, §5 update_booking) — edited in place rather than restated here,
 -- because a second definition of either is how two of them start to drift.
+
+
+-- ═══════════════════════════════════════════════════════════════════════════
+-- 45. A JOB TWO PEOPLE SHARE
+-- ═══════════════════════════════════════════════════════════════════════════
+-- Two of us film the same wedding and divide what is left after tax. Until now the
+-- model could not say that at all: a booking has ONE worker, and every euro of it is
+-- credited to whoever `invoices.staff_id` names. The owner's own books therefore gave
+-- a shared job entirely to one person and the other person could not even see it.
+--
+-- Three things were missing, and only one of them is new storage:
+--
+--  1. BOTH PEOPLE'S TIME. Already possible: `booking_slots.staff_id` is the block's own
+--     worker, not a copy of the booking's, and `booking_slots_no_overlap` is partitioned
+--     by it. Two people filming 19:00–23:00 are two reservations in two partitions, not
+--     a clash. All that was missing was a way to SAY which block is whose, so the write
+--     RPCs now read `staff_id` off each block (defaulting to the booking's worker, which
+--     is exactly what they did before).
+--
+--  2. WHO GETS WHAT. New: `booking_shares` (a percentage per person) and
+--     `booking_deductions` (what comes off, and whose it is).
+--
+--  3. WHO MAY SEE IT. New: `bookings.share_detail`, chosen per job, modelled on
+--     `calendar_detail` (§32) for the same reason — how much a second person may read
+--     is a property of the JOB, not a global preference. One shoot is a true 50/50
+--     partnership, the next is a day rate the other person has no business auditing.
+--
+-- ⚠ OPT-IN, AND SILENT UNTIL USED. No share rows means "not a shared job", and every
+-- number in this file then behaves exactly as it did before §45 — provably, because the
+-- split functions return ZERO ROWS for such a booking and every caller falls back to the
+-- single worker it already used. Nothing changes for the 100-odd bookings already here.
+
+ALTER TABLE public.bookings
+  ADD COLUMN IF NOT EXISTS share_detail TEXT NOT NULL DEFAULT 'own'
+    CHECK (share_detail IN ('full','own','none'));
+
+COMMENT ON COLUMN public.bookings.share_detail IS
+  'How much of a shared job''s money the OTHER people on it may read: full = the whole '
+  'breakdown (client total, every deduction, everyone''s share), own = their own share '
+  'and their own deductions only, none = the time and the brief, no money at all. '
+  'Admins always see everything. Defaults to ''own''.';
+
+-- ── 45a. The split itself ──────────────────────────────────────────────────
+-- `booking_shares` and `booking_deductions` are defined UP WITH THE OTHER TABLES, not
+-- here: `booking_summary` (§9) reads them, and a table created after the view that reads
+-- it cannot be built from this file in order. Everything else about them is below.
+
+DROP TRIGGER IF EXISTS booking_shares_updated ON public.booking_shares;
+CREATE TRIGGER booking_shares_updated BEFORE UPDATE ON public.booking_shares
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+DROP TRIGGER IF EXISTS booking_deductions_updated ON public.booking_deductions;
+CREATE TRIGGER booking_deductions_updated BEFORE UPDATE ON public.booking_deductions
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+-- RLS: ADMIN ONLY on the tables themselves, nothing to a worker.
+-- A worker reads their split through `get_booking_split` instead, which is the only
+-- place `share_detail` can be honoured — a table policy cannot redact a column, and
+-- "she may see her own share but not his" is exactly a column-level answer.
+ALTER TABLE public.booking_shares     ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.booking_deductions ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS bsh_admin ON public.booking_shares;
+CREATE POLICY bsh_admin ON public.booking_shares FOR ALL
+  USING (public.is_org_admin(org_id)) WITH CHECK (public.is_org_admin(org_id));
+DROP POLICY IF EXISTS bdd_admin ON public.booking_deductions;
+CREATE POLICY bdd_admin ON public.booking_deductions FOR ALL
+  USING (public.is_org_admin(org_id)) WITH CHECK (public.is_org_admin(org_id));
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.booking_shares     TO authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.booking_deductions TO authenticated;
+GRANT ALL ON public.booking_shares     TO service_role;
+GRANT ALL ON public.booking_deductions TO service_role;
+
+-- ── 45b. ONE definition of the division ────────────────────────────────────
+-- Everything that reports a shared job's money goes through here: the booking page, the
+-- dashboard's per-worker breakdown, the P&L. This file already carries the scar of four
+-- divergent payment_status implementations (§15h); a split computed once on screen and
+-- again in SQL would be the fifth.
+--
+-- Returns NO ROWS for a booking with no shares. That is the fallback signal every caller
+-- uses to mean "credit the single worker, exactly as before".
+--
+-- p_base is passed IN rather than looked up, because the right base differs by caller:
+-- the booking page wants the job's price, while the dashboard is attributing one
+-- INVOICE and must divide that invoice's gross, not the booking's list price.
+--
+-- ROUNDING: shares are rounded to the cent and the remainder (at most a cent or two)
+-- goes to the LARGEST share, ties broken by staff_id so it is deterministic. The parts
+-- therefore always add back up to the pot, which matters more than whose cent it is.
+-- The maths, over PLAIN ARRAYS and nothing else. Split out from the table-reading
+-- wrapper below for one reason: the booking form has to show what a division comes to
+-- BEFORE it is saved, and a preview computed in TypeScript would be a second definition
+-- of what somebody is owed. `preview_booking_split` calls this with the unsaved numbers,
+-- so the figure on the form and the figure in the dashboard are the same function.
+--
+-- p_shares:     [{staff_id, share_pct}, …]
+-- p_deductions: [{amount|null, pct|null, staff_id|null}, …]   staff_id null = shared
+CREATE OR REPLACE FUNCTION public.split_amounts(
+  p_base numeric, p_shares jsonb, p_deductions jsonb)
+RETURNS TABLE (staff_id uuid, share_pct numeric, pot_share numeric, personal numeric, take numeric)
+LANGUAGE sql IMMUTABLE AS $$
+  WITH ded AS (
+    SELECT NULLIF(e->>'staff_id','')::uuid AS who,
+           COALESCE(NULLIF(e->>'amount','')::numeric,
+                    round(p_base * NULLIF(e->>'pct','')::numeric / 100, 2), 0) AS amt
+      FROM jsonb_array_elements(COALESCE(p_deductions, '[]'::jsonb)) e
+  ),
+  pot AS (SELECT p_base - COALESCE((SELECT SUM(amt) FROM ded WHERE who IS NULL), 0) AS amt),
+  rows AS (
+    SELECT (e->>'staff_id')::uuid AS who,
+           (e->>'share_pct')::numeric AS pct,
+           round((SELECT amt FROM pot) * (e->>'share_pct')::numeric / 100, 2) AS pot_share,
+           COALESCE((SELECT SUM(d.amt) FROM ded d WHERE d.who = (e->>'staff_id')::uuid), 0) AS personal,
+           row_number() OVER (ORDER BY (e->>'share_pct')::numeric DESC, (e->>'staff_id')::uuid) AS rn
+      FROM jsonb_array_elements(COALESCE(p_shares, '[]'::jsonb)) e
+  )
+  SELECT r.who, r.pct, r.pot_share + r.fix, r.personal, r.pot_share + r.fix - r.personal
+    FROM (SELECT rows.*,
+                 -- The rounding remainder (a cent or two) goes to the LARGEST share, ties
+                 -- broken by staff_id so it is deterministic. The parts therefore always
+                 -- add back up to the pot, which matters more than whose cent it is.
+                 CASE WHEN rows.rn = 1
+                      THEN (SELECT amt FROM pot) - (SELECT COALESCE(SUM(x.pot_share),0) FROM rows x)
+                      ELSE 0 END AS fix
+            FROM rows) r
+   ORDER BY r.pct DESC, r.who;
+$$;
+-- Pure arithmetic on numbers the caller already holds: it reads no table and takes no
+-- booking id, so there is nothing here for it to leak.
+GRANT EXECUTE ON FUNCTION public.split_amounts(numeric, jsonb, jsonb) TO authenticated;
+
+-- What a SAVED job's division comes to. Returns NO ROWS for a booking with no shares —
+-- the fallback signal every caller uses to mean "credit the single worker, as before".
+--
+-- p_base is passed IN rather than looked up, because the right base differs by caller:
+-- the booking page wants the job's price, while the dashboard is attributing one INVOICE
+-- and must divide that invoice's gross, not the booking's list price.
+CREATE OR REPLACE FUNCTION public.booking_split_rows(p_booking uuid, p_base numeric)
+RETURNS TABLE (staff_id uuid, share_pct numeric, pot_share numeric, personal numeric, take numeric)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT * FROM public.split_amounts(
+    p_base,
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('staff_id', sh.staff_id, 'share_pct', sh.share_pct))
+                FROM booking_shares sh WHERE sh.booking_id = p_booking), '[]'::jsonb),
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('amount', d.amount, 'pct', d.pct, 'staff_id', d.staff_id))
+                FROM booking_deductions d WHERE d.booking_id = p_booking), '[]'::jsonb));
+$$;
+-- INTERNAL. SECURITY DEFINER and takes a booking id, so granting it would let any signed-in
+-- worker read any job's division and walk straight past share_detail. Its callers are
+-- themselves SECURITY DEFINER and gated.
+REVOKE ALL ON FUNCTION public.booking_split_rows(uuid, numeric) FROM PUBLIC;
+
+-- The form's live preview, on numbers that are not saved yet. Same maths, same function,
+-- so what the form promises and what the dashboard later reports cannot disagree.
+CREATE OR REPLACE FUNCTION public.preview_booking_split(
+  p_base numeric, p_shares jsonb, p_deductions jsonb)
+RETURNS jsonb LANGUAGE sql IMMUTABLE AS $$
+  SELECT jsonb_build_object(
+    'base', p_base,
+    'shared_deducted', COALESCE((
+      SELECT SUM(COALESCE(NULLIF(e->>'amount','')::numeric,
+                          round(p_base * NULLIF(e->>'pct','')::numeric / 100, 2), 0))
+        FROM jsonb_array_elements(COALESCE(p_deductions,'[]'::jsonb)) e
+       WHERE NULLIF(e->>'staff_id','') IS NULL), 0),
+    'workers', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+               'staff_id', r.staff_id, 'share_pct', r.share_pct,
+               'pot_share', r.pot_share, 'personal', r.personal, 'take', r.take)
+               ORDER BY r.share_pct DESC)
+        FROM public.split_amounts(p_base, p_shares, p_deductions) r), '[]'::jsonb));
+$$;
+GRANT EXECUTE ON FUNCTION public.preview_booking_split(numeric, jsonb, jsonb) TO authenticated;
+
+-- The job's money, for the booking page: what an issued invoice actually says if there
+-- is one, otherwise the agreed price. Both are shown as such (`base_source`) rather than
+-- quietly swapped, because "€650 agreed" and "€650 invoiced" are different facts.
+CREATE OR REPLACE FUNCTION public.booking_base(p_booking uuid)
+RETURNS numeric LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT COALESCE(
+    NULLIF((SELECT COALESCE(SUM(l.amount), 0)
+              FROM invoices i
+              JOIN invoice_lines l ON l.invoice_id = i.id AND l.deleted_at IS NULL
+             WHERE i.booking_id = p_booking AND i.deleted_at IS NULL AND i.status = 'issued'), 0),
+    (SELECT b.price_total FROM bookings b WHERE b.id = p_booking),
+    0);
+$$;
+REVOKE ALL ON FUNCTION public.booking_base(uuid) FROM PUBLIC;
+
+-- One worker's fraction of a booking, or NULL when the job is not shared.
+-- NULL is load-bearing: it is how every caller tells "not a shared job" (credit the
+-- single worker) apart from "shared, and this person's fraction is zero".
+CREATE OR REPLACE FUNCTION public.booking_worker_weight(p_booking uuid, p_worker uuid)
+RETURNS numeric LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT CASE WHEN COUNT(*) = 0 OR public.booking_base(p_booking) = 0 THEN NULL
+              ELSE COALESCE(SUM(r.take) FILTER (WHERE r.staff_id = p_worker), 0)
+                   / public.booking_base(p_booking) END
+    FROM public.booking_split_rows(p_booking, public.booking_base(p_booking)) r;
+$$;
+REVOKE ALL ON FUNCTION public.booking_worker_weight(uuid, uuid) FROM PUBLIC;
+
+-- ── 45c. Reading a job's split ─────────────────────────────────────────────
+-- The ONE place share_detail is enforced. An admin sees everything; a worker on the job
+-- sees what the job says they may; anybody else is refused outright.
+CREATE OR REPLACE FUNCTION public.get_booking_split(p_booking uuid)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_org uuid; v_lead uuid; v_detail text; v_admin boolean; v_me uuid;
+  v_base numeric; v_src text; v_shared numeric; v_count int; v_money boolean;
+BEGIN
+  SELECT b.org_id, b.staff_id, b.share_detail INTO v_org, v_lead, v_detail
+    FROM bookings b WHERE b.id = p_booking AND b.deleted_at IS NULL;
+  IF v_org IS NULL THEN RETURN NULL; END IF;
+
+  v_admin := public.is_org_admin(v_org) OR public.is_platform_admin();
+  v_me    := public.current_staff_id(v_org);
+  IF NOT v_admin THEN
+    IF v_me IS NULL OR NOT (v_me = v_lead OR EXISTS (
+         SELECT 1 FROM booking_shares sh WHERE sh.booking_id = p_booking AND sh.staff_id = v_me)) THEN
+      RAISE EXCEPTION 'forbidden' USING errcode = '42501';
+    END IF;
+  END IF;
+
+  SELECT COUNT(*) INTO v_count FROM booking_shares sh WHERE sh.booking_id = p_booking;
+  -- 'none' hides the money from the other people on the job but never from an admin.
+  v_money := v_admin OR v_detail <> 'none';
+
+  v_base := public.booking_base(p_booking);
+  SELECT CASE WHEN EXISTS (SELECT 1 FROM invoices i
+                            WHERE i.booking_id = p_booking AND i.deleted_at IS NULL
+                              AND i.status = 'issued')
+              THEN 'invoice' ELSE 'booking' END INTO v_src;
+  SELECT COALESCE(SUM(COALESCE(d.amount, round(v_base * d.pct / 100, 2))), 0) INTO v_shared
+    FROM booking_deductions d WHERE d.booking_id = p_booking AND d.staff_id IS NULL;
+
+  RETURN jsonb_build_object(
+    'booking_id', p_booking,
+    'shared',     v_count > 0,
+    'detail',     v_detail,
+    'can_edit',   v_admin,
+    'base',       CASE WHEN v_money THEN v_base END,
+    'base_source', CASE WHEN v_money THEN v_src END,
+    'shared_deducted', CASE WHEN v_money THEN v_shared END,
+    'pot',        CASE WHEN v_money THEN v_base - v_shared END,
+    'deductions', CASE WHEN NOT v_money THEN '[]'::jsonb ELSE COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+               'id', d.id, 'label', d.label, 'amount', d.amount, 'pct', d.pct,
+               'resolved', COALESCE(d.amount, round(v_base * d.pct / 100, 2)),
+               'staff_id', d.staff_id, 'staff_name', st.name,
+               'scope', CASE WHEN d.staff_id IS NULL THEN 'shared' ELSE 'personal' END)
+               ORDER BY d.position, d.created_at)
+        FROM booking_deductions d
+        LEFT JOIN staff st ON st.id = d.staff_id
+       WHERE d.booking_id = p_booking
+         -- 'own': their own personal deductions and the shared ones that reduced the pot
+         -- they are paid from. Never another person's private line.
+         AND (v_admin OR v_detail = 'full'
+              OR d.staff_id IS NULL OR d.staff_id = v_me)), '[]'::jsonb) END,
+    'workers', CASE WHEN NOT v_money THEN '[]'::jsonb ELSE COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+               'staff_id', r.staff_id, 'staff_name', st.name,
+               'share_pct', r.share_pct, 'pot_share', r.pot_share,
+               'personal', r.personal, 'take', r.take,
+               'is_lead', r.staff_id = v_lead)
+               ORDER BY r.share_pct DESC)
+        FROM public.booking_split_rows(p_booking, v_base) r
+        LEFT JOIN staff st ON st.id = r.staff_id
+       WHERE v_admin OR v_detail = 'full' OR r.staff_id = v_me), '[]'::jsonb) END);
+END $$;
+REVOKE ALL ON FUNCTION public.get_booking_split(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_booking_split(uuid) TO authenticated;
+
+-- ── 45d. Writing a job's split ─────────────────────────────────────────────
+-- Admin only, and atomic: the shares and the deductions are one arrangement, and a
+-- half-applied one would divide money by numbers nobody agreed to.
+--
+-- p_shares: [{staff_id, share_pct}, …]  — empty array ⇒ the job stops being shared
+-- p_deductions: [{label, amount|pct, staff_id|null}, …]
+-- p_detail: 'full' | 'own' | 'none' | null (leave as it is)
+CREATE OR REPLACE FUNCTION public.save_booking_split(
+  p_booking uuid, p_shares jsonb, p_deductions jsonb DEFAULT '[]'::jsonb,
+  p_detail text DEFAULT NULL)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE v_org uuid; v_sum numeric; v_n int; v_e jsonb;
+BEGIN
+  SELECT b.org_id INTO v_org FROM bookings b WHERE b.id = p_booking AND b.deleted_at IS NULL;
+  IF v_org IS NULL THEN RETURN jsonb_build_object('ok', false, 'error', 'not_found'); END IF;
+  IF NOT (public.is_org_admin(v_org) OR public.is_platform_admin()) THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'forbidden');
+  END IF;
+
+  p_shares     := COALESCE(p_shares, '[]'::jsonb);
+  p_deductions := COALESCE(p_deductions, '[]'::jsonb);
+  v_n := jsonb_array_length(p_shares);
+
+  IF v_n > 0 THEN
+    -- Everyone named must be on THIS org's roster. Without this an admin could divide a
+    -- job with somebody else's worker and credit another tenant's books.
+    IF EXISTS (
+      SELECT 1 FROM jsonb_array_elements(p_shares) e
+       WHERE NOT EXISTS (SELECT 1 FROM staff s
+                          WHERE s.id = (e->>'staff_id')::uuid AND s.org_id = v_org
+                            AND s.deleted_at IS NULL)) THEN
+      RETURN jsonb_build_object('ok', false, 'error', 'unknown_worker');
+    END IF;
+    -- Exactly 100. A split that does not add up is not a rounding question, it is money
+    -- going nowhere, and it would be found months later in the dashboard.
+    SELECT COALESCE(SUM((e->>'share_pct')::numeric), 0) INTO v_sum
+      FROM jsonb_array_elements(p_shares) e;
+    IF round(v_sum, 2) <> 100 THEN
+      RETURN jsonb_build_object('ok', false, 'error', 'shares_must_total_100',
+                                'total', round(v_sum, 2));
+    END IF;
+  END IF;
+
+  -- Every deduction must name an amount or a rate, and a personal one must name
+  -- somebody who is actually in the split: a deduction against a person who takes no
+  -- share has nothing to come off.
+  FOR v_e IN SELECT e FROM jsonb_array_elements(p_deductions) e LOOP
+    IF num_nonnulls(NULLIF(v_e->>'amount','')::numeric, NULLIF(v_e->>'pct','')::numeric) <> 1 THEN
+      RETURN jsonb_build_object('ok', false, 'error', 'deduction_needs_amount_or_pct',
+                                'label', v_e->>'label');
+    END IF;
+    IF NULLIF(v_e->>'staff_id','') IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p_shares) s
+                        WHERE s->>'staff_id' = v_e->>'staff_id') THEN
+      RETURN jsonb_build_object('ok', false, 'error', 'deduction_worker_not_in_split',
+                                'label', v_e->>'label');
+    END IF;
+  END LOOP;
+
+  DELETE FROM booking_deductions WHERE booking_id = p_booking;
+  DELETE FROM booking_shares     WHERE booking_id = p_booking;
+
+  IF v_n > 0 THEN
+    INSERT INTO booking_shares (org_id, booking_id, staff_id, share_pct)
+    SELECT v_org, p_booking, (e->>'staff_id')::uuid, (e->>'share_pct')::numeric
+      FROM jsonb_array_elements(p_shares) e;
+
+    INSERT INTO booking_deductions (org_id, booking_id, label, amount, pct, staff_id, position)
+    SELECT v_org, p_booking, btrim(e->>'label'),
+           NULLIF(e->>'amount','')::numeric, NULLIF(e->>'pct','')::numeric,
+           NULLIF(e->>'staff_id','')::uuid, (i - 1)
+      FROM jsonb_array_elements(p_deductions) WITH ORDINALITY AS t(e, i);
+  END IF;
+
+  IF p_detail IS NOT NULL THEN
+    UPDATE bookings SET share_detail = p_detail WHERE id = p_booking;
+  END IF;
+
+  RETURN jsonb_build_object('ok', true, 'split', public.get_booking_split(p_booking));
+END $$;
+REVOKE ALL ON FUNCTION public.save_booking_split(uuid, jsonb, jsonb, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.save_booking_split(uuid, jsonb, jsonb, text) TO authenticated;
+
+-- ── 45e. The other person can now SEE the job ──────────────────────────────
+-- `bk_staff_r` let a worker read a booking only when they WERE its worker. On a shared
+-- job led by somebody else that returned nothing: not on their jobs list, not on their
+-- calendar, not on the booking they are about to go and film.
+-- "Am I on this job?", and nothing else.
+--
+-- SECURITY DEFINER because it is read from a POLICY. `booking_shares` is admin-only, so
+-- a plain EXISTS against it inside the policy is evaluated under the reader's own RLS,
+-- finds no rows, and the policy can never be true — the worker it exists for is the one
+-- person it would always refuse. Answering one boolean about the caller's own membership
+-- leaks nothing the caller does not already know.
+CREATE OR REPLACE FUNCTION public.shares_booking(p_booking uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM booking_shares sh
+      JOIN bookings b ON b.id = sh.booking_id
+     WHERE sh.booking_id = p_booking
+       AND sh.staff_id = public.current_staff_id(b.org_id));
+$$;
+REVOKE ALL ON FUNCTION public.shares_booking(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.shares_booking(uuid) TO authenticated;
+
+DROP POLICY IF EXISTS bk_staff_r ON public.bookings;
+CREATE POLICY bk_staff_r ON public.bookings FOR SELECT
+  USING (staff_id = public.current_staff_id(org_id)
+         OR public.shares_booking(bookings.id));
+
+-- booking_slots had NO staff policy at all, only `bs_admin` — so a worker could not read
+-- even their OWN blocks and the Calendar page was empty for anyone but an admin. Their
+-- own blocks, and nobody else's: the grid is coloured by worker and a second person's
+-- hours are not theirs to read.
+DROP POLICY IF EXISTS bs_staff_r ON public.booking_slots;
+CREATE POLICY bs_staff_r ON public.booking_slots FOR SELECT
+  USING (staff_id = public.current_staff_id(org_id));
+
+
+-- ── 45f. The dashboard divides a shared job ────────────────────────────────
+-- Two shapes do all the work here, and both are built so that NOTHING moves for a job
+-- nobody shares:
+--
+--   w_all  — one row per invoice per person who earns from it. An unshared invoice
+--            yields exactly one row (`solo`), its own worker, the whole gross: which is
+--            what this function has always assumed without having to say so.
+--   factor — that worker's fraction of one invoice, used by every scalar aggregate.
+--            p_staff IS NULL → 1 (identical to before). Not shared → 1 or 0 on
+--            i.staff_id, which IS the old `WHERE i.staff_id = p_staff` filter.
+--
+-- So the worker switcher in the sidebar now shows Posveda her half of a job John leads,
+-- instead of nothing, and the totals still add up to the org's.
+CREATE OR REPLACE FUNCTION public.get_earnings(
+  p_org   uuid,
+  p_from  date DEFAULT NULL,
+  p_to    date DEFAULT NULL,
+  p_staff uuid DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE v_tz text; v_result jsonb;
+BEGIN
+  IF NOT (public.is_org_admin(p_org) OR public.is_platform_admin()) THEN
+    RAISE EXCEPTION 'forbidden' USING errcode = '42501';
+  END IF;
+
+  SELECT timezone INTO v_tz FROM organizations WHERE id = p_org;
+  v_tz := COALESCE(v_tz, 'UTC');
+
+  WITH inv_all AS (
+    -- Deliberately NOT filtered by worker any more: the division happens below, and a
+    -- shared invoice has to be visible here to be divided at all.
+    SELECT i.id, i.booking_id, i.staff_id, i.service_date, i.amount_expenses,
+           COALESCE((SELECT SUM(l.amount) FROM invoice_lines l
+                      WHERE l.invoice_id = i.id AND l.deleted_at IS NULL), 0) AS gross,
+           COALESCE((SELECT SUM(p.amount) FROM payments p
+                      WHERE p.invoice_id = i.id
+                        AND p.status = 'completed' AND p.deleted_at IS NULL), 0) AS paid
+      FROM invoices i
+     WHERE i.org_id = p_org
+       AND i.deleted_at IS NULL
+       AND i.status = 'issued'
+       AND (p_from  IS NULL OR i.service_date >= p_from)
+       AND (p_to    IS NULL OR i.service_date <= p_to)
+  ),
+  w_all AS (
+    SELECT a.id AS invoice_id, a.staff_id AS wid, a.gross AS amt, 0::numeric AS ded, true AS solo
+      FROM inv_all a
+     WHERE NOT EXISTS (SELECT 1 FROM public.booking_split_rows(a.booking_id, a.gross) r)
+    UNION ALL
+    SELECT a.id, r.staff_id, r.take, r.personal, false
+      FROM inv_all a
+      CROSS JOIN LATERAL public.booking_split_rows(a.booking_id, a.gross) r
+  ),
+  w_tot AS (SELECT invoice_id, SUM(amt) AS total FROM w_all GROUP BY invoice_id),
+  inv AS (
+    SELECT a.*,
+           CASE
+             WHEN p_staff IS NULL THEN 1::numeric
+             -- A zero-gross invoice cannot be divided by its own total; fall back to the
+             -- old all-or-nothing test so its presence in the count does not change.
+             WHEN a.gross = 0 THEN CASE WHEN a.staff_id = p_staff THEN 1 ELSE 0 END
+             ELSE COALESCE((SELECT SUM(w.amt) FROM w_all w
+                             WHERE w.invoice_id = a.id AND w.wid = p_staff), 0) / a.gross
+           END AS factor
+      FROM inv_all a
+  ),
+  inv_f AS (SELECT * FROM inv WHERE factor <> 0),
+  pay_all AS (
+    SELECT p.amount,
+           ((COALESCE(p.paid_at, p.created_at) AT TIME ZONE v_tz))::date AS cash_date,
+           p.invoice_id
+      FROM payments p
+      JOIN inv_all a ON a.id = p.invoice_id
+     WHERE p.status = 'completed'
+       AND p.deleted_at IS NULL
+  ),
+  pay_scoped AS (
+    SELECT * FROM pay_all
+     WHERE (p_from IS NULL OR cash_date >= p_from)
+       AND (p_to   IS NULL OR cash_date <= p_to)
+  ),
+  -- Money that ARRIVED, divided the same way the work was. A payment settles an invoice,
+  -- so it is split in the same proportion as that invoice's shares rather than being
+  -- credited whole to whoever the invoice names.
+  cash_w AS (
+    SELECT w.wid, SUM(ps.amount * CASE WHEN t.total <> 0 THEN w.amt / t.total
+                                       WHEN w.solo THEN 1 ELSE 0 END) AS cash
+      FROM pay_scoped ps
+      JOIN w_all w ON w.invoice_id = ps.invoice_id
+      JOIN w_tot t ON t.invoice_id = ps.invoice_id
+     GROUP BY w.wid
+  )
+  SELECT jsonb_build_object(
+    'totals', jsonb_build_object(
+      'work_done_gross', COALESCE((SELECT SUM(gross * factor) FROM inv_f), 0),
+      'work_done_net',   COALESCE((SELECT SUM((gross - COALESCE(amount_expenses,0)) * factor) FROM inv_f), 0),
+      'cash',            COALESCE((SELECT SUM(ps.amount * f.factor)
+                                     FROM pay_scoped ps JOIN inv f ON f.id = ps.invoice_id), 0),
+      -- Floored PER INVOICE: one client's overpayment must never cancel out another's debt.
+      'outstanding',     COALESCE((SELECT SUM(GREATEST(0, gross - paid) * factor) FROM inv_f), 0),
+      'invoices',        (SELECT count(*) FROM inv_f)
+    ),
+    'work_done_by_month', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object('month', m, 'amount', amt) ORDER BY m)
+        FROM (SELECT to_char(date_trunc('month', service_date), 'YYYY-MM') AS m,
+                     SUM(gross * factor) AS amt
+                FROM inv_f WHERE service_date IS NOT NULL GROUP BY 1) t), '[]'::jsonb),
+    'cash_by_month', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object('month', m, 'amount', amt) ORDER BY m)
+        FROM (SELECT to_char(date_trunc('month', ps.cash_date), 'YYYY-MM') AS m,
+                     SUM(ps.amount * f.factor) AS amt
+                FROM pay_scoped ps JOIN inv f ON f.id = ps.invoice_id GROUP BY 1) t), '[]'::jsonb),
+    -- Grouped by LINE, never by invoice. Lines with no service land in a single
+    -- "unattributed" bucket (service_id null) rather than being hidden.
+    'by_service', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+               'service_id', sid, 'service_name', sname, 'amount', amt) ORDER BY amt DESC)
+        FROM (SELECT l.service_id AS sid, s.name AS sname, SUM(l.amount * f.factor) AS amt
+                FROM invoice_lines l
+                JOIN inv_f f ON f.id = l.invoice_id
+                LEFT JOIN services s ON s.id = l.service_id
+               WHERE l.deleted_at IS NULL
+               GROUP BY l.service_id, s.name) t), '[]'::jsonb),
+    -- `gross` here is what that person EARNED from the job: their take on a shared one,
+    -- the whole invoice on every other. The column keeps its name so the dashboard that
+    -- reads it does not have to care which kind it is looking at.
+    --
+    -- ⚠ These rows sum to the org total MINUS every deduction, because a deduction is
+    -- money neither person keeps. `deducted` is returned so the gap can be shown rather
+    -- than looking like a rounding fault. This is exactly how `amount_expenses` already
+    -- behaves between work_done_gross and work_done_net.
+    'by_worker', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+               'staff_id', wid, 'staff_name', wname, 'gross', wgross,
+               'cash', wcash, 'deducted', wded) ORDER BY wgross DESC)
+        FROM (SELECT w.wid, st.name AS wname, SUM(w.amt) AS wgross, SUM(w.ded) AS wded,
+                     COALESCE((SELECT c.cash FROM cash_w c WHERE c.wid IS NOT DISTINCT FROM w.wid), 0) AS wcash
+                FROM w_all w
+                LEFT JOIN staff st ON st.id = w.wid
+               WHERE p_staff IS NULL OR w.wid = p_staff
+               GROUP BY w.wid, st.name) t), '[]'::jsonb)
+  ) INTO v_result;
+
+  RETURN v_result;
+END $$;
+REVOKE ALL ON FUNCTION public.get_earnings(uuid, date, date, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_earnings(uuid, date, date, uuid) TO authenticated;
+
+-- ── 45g. The P&L divides one too ───────────────────────────────────────────
+-- Same `factor` idea, one level up: get_profit works on BOOKINGS (its costs come from
+-- the expenses ledger, which has no invoice), so the weight is read from the booking.
+-- A worker-scoped P&L therefore shows their share of a shared job's income AND their
+-- share of what it cost, instead of all of it or none of it.
+CREATE OR REPLACE FUNCTION public.get_profit(
+  p_org   uuid,
+  p_from  date DEFAULT NULL,
+  p_to    date DEFAULT NULL,
+  p_staff uuid DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public
+AS $$
+DECLARE v_result jsonb;
+BEGIN
+  IF NOT (public.is_org_admin(p_org) OR public.is_platform_admin()) THEN
+    RAISE EXCEPTION 'forbidden' USING errcode = '42501';
+  END IF;
+
+  WITH inc0 AS (
+    SELECT i.id, i.service_date AS d, b.client_id,
+           COALESCE((SELECT SUM(l.amount) FROM invoice_lines l
+                      WHERE l.invoice_id = i.id AND l.deleted_at IS NULL), 0) AS amount,
+           CASE WHEN p_staff IS NULL THEN 1::numeric
+                ELSE COALESCE(public.booking_worker_weight(i.booking_id, p_staff),
+                              CASE WHEN i.staff_id = p_staff THEN 1 ELSE 0 END)
+           END AS factor
+      FROM invoices i
+      LEFT JOIN bookings b ON b.id = i.booking_id
+     WHERE i.org_id = p_org AND i.deleted_at IS NULL AND i.status = 'issued'
+       AND (p_from IS NULL OR i.service_date >= p_from)
+       AND (p_to   IS NULL OR i.service_date <= p_to)
+  ),
+  inc AS (SELECT id, d, client_id, amount * factor AS amount FROM inc0 WHERE factor <> 0),
+  exp0 AS (
+    -- A standalone expense has no booking and therefore no client: it lands in the
+    -- Unattributed bucket rather than being dropped, because an overhead is still money
+    -- that left the business.
+    SELECT e.id, e.spent_on AS d, e.category, e.amount, e.billable, e.invoice_id, b.client_id,
+           -- Worker scope: their share of the costs on their jobs. Overheads (no booking)
+           -- fall out here, which is the whole point.
+           CASE WHEN p_staff IS NULL THEN 1::numeric
+                ELSE COALESCE(public.booking_worker_weight(e.booking_id, p_staff),
+                              CASE WHEN b.staff_id = p_staff THEN 1 ELSE 0 END)
+           END AS factor
+      FROM expenses e
+      LEFT JOIN bookings b ON b.id = e.booking_id
+     WHERE e.org_id = p_org AND e.deleted_at IS NULL
+       AND (p_from IS NULL OR e.spent_on >= p_from)
+       AND (p_to   IS NULL OR e.spent_on <= p_to)
+  ),
+  exp AS (SELECT id, d, category, amount * factor AS amount, billable, invoice_id, client_id
+            FROM exp0 WHERE factor <> 0),
+  months AS (
+    SELECT m, SUM(i_amt) AS income, SUM(e_amt) AS expenses
+      FROM (
+        SELECT to_char(date_trunc('month', d),'YYYY-MM') AS m, amount AS i_amt, 0::numeric AS e_amt
+          FROM inc WHERE d IS NOT NULL
+        UNION ALL
+        SELECT to_char(date_trunc('month', d),'YYYY-MM'), 0::numeric, amount FROM exp
+      ) u
+     GROUP BY m
+  )
+  SELECT jsonb_build_object(
+    -- 'org' → the total is Profit. 'worker' → it is Contribution, overheads excluded.
+    'scope', CASE WHEN p_staff IS NULL THEN 'org' ELSE 'worker' END,
+    'totals', jsonb_build_object(
+      'income',   COALESCE((SELECT SUM(amount) FROM inc), 0),
+      'expenses', COALESCE((SELECT SUM(amount) FROM exp), 0),
+      'profit',   COALESCE((SELECT SUM(amount) FROM inc), 0) - COALESCE((SELECT SUM(amount) FROM exp), 0),
+      -- Costs ACTUALLY charged to a client, keyed on invoice_id rather than the billable
+      -- flag: a cost can be marked billable and still not be charged, because its invoice
+      -- was already issued and could not be changed. Those are genuinely absorbed, and
+      -- counting them here would claim income that was never billed.
+      -- A charged cost is already inside `income` as an invoice line, so it is REPORTED
+      -- separately and never subtracted twice.
+      'billable_expenses', COALESCE((SELECT SUM(amount) FROM exp WHERE invoice_id IS NOT NULL), 0)
+    ),
+    'by_month', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+               'month', m, 'income', income, 'expenses', expenses, 'profit', income - expenses
+             ) ORDER BY m) FROM months), '[]'::jsonb),
+    'by_category', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object('category', category, 'amount', amt) ORDER BY amt DESC)
+        FROM (SELECT category, SUM(amount) AS amt FROM exp GROUP BY category) t), '[]'::jsonb),
+    'by_client', COALESCE((
+      SELECT jsonb_agg(jsonb_build_object(
+               'client_id', cid, 'client_name', cname,
+               'income', cinc, 'expenses', cexp, 'profit', cinc - cexp
+             ) ORDER BY (cinc - cexp) DESC)
+        FROM (
+          SELECT k.cid, COALESCE(c.name, 'Unattributed') AS cname,
+                 COALESCE((SELECT SUM(amount) FROM inc WHERE inc.client_id IS NOT DISTINCT FROM k.cid), 0) AS cinc,
+                 COALESCE((SELECT SUM(amount) FROM exp WHERE exp.client_id IS NOT DISTINCT FROM k.cid), 0) AS cexp
+            FROM (SELECT client_id AS cid FROM inc UNION SELECT client_id FROM exp) k
+            LEFT JOIN clients c ON c.id = k.cid
+        ) t), '[]'::jsonb)
+  ) INTO v_result;
+
+  RETURN v_result;
+END $$;
+REVOKE ALL ON FUNCTION public.get_profit(uuid, date, date, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.get_profit(uuid, date, date, uuid) TO authenticated;

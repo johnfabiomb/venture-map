@@ -78,6 +78,8 @@ export interface BookingSummary {
    *  'client') that drives slot blocking — this is `created_by_user`. */
   created_by_user: string | null;
   created_by_name: string | null;
+  /** §45. Divided with somebody else on the team. */
+  is_shared: boolean;
 }
 
 /** Raw editable columns of a booking — used by the admin edit form. */
@@ -111,6 +113,8 @@ export interface EditableBooking {
    * it safe to invite a second shooter or the client to the event itself.
    */
   calendar_detail: 'full' | 'minimal';
+  /** §45. How much of a SHARED job's money the other people on it may read. */
+  share_detail: 'full' | 'own' | 'none';
   /** Google event colour id (1–11). Null = the organisation's default (§32). */
   calendar_color_id: string | null;
 }
@@ -125,6 +129,10 @@ export interface BookingSlot {
   /** Who owns the block (§30): the booking, or the job's post-production ticket. Absent
    *  means 'shoot' — most callers only ever deal with the booking's own blocks. */
   kind?: 'shoot' | 'work';
+  /** §45. WHOSE block this is, when a job is shared. Absent = the booking's own worker,
+   *  which is every block that existed before shared jobs did. The no-overlap guard is
+   *  partitioned by worker, so two people on the same hours are two reservations. */
+  staff_id?: string | null;
 }
 
 /** A worker's occupied time range — feeds the admin availability picker's busy slots. */

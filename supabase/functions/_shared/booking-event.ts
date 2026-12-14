@@ -45,6 +45,8 @@ interface SlotRow {
   end_at: string;
   /** "Pre-shoot planning", "Filming day" … — surfaced in the event title. */
   label: string | null;
+  /** §45. WHOSE block this is. Null only for the synthetic envelope below. */
+  staff_id: string | null;
   google_event_id: string | null;
   /** The copy on the organisation's shared overview calendar (§28), if any. */
   org_event_id: string | null;
@@ -150,7 +152,7 @@ function composeDescription(b: BookingRow, pending: boolean): string {
  */
 export async function ensureBookingEvent(service: SupabaseClient, bookingId: string): Promise<string | null> {
   const { data } = await service.from('bookings')
-    .select('id, org_id, staff_id, booking_ref, title, description, location, start_at, end_at, price_total, status, production_status, google_event_id, notes, calendar_detail, calendar_color_id, created_by, outsourced, client:client_id(name), service:service_id(name), staffRow:staff_id(calendar_color_id), payments(amount, status, method, deleted_at), slots:booking_slots(id, start_at, end_at, label, google_event_id, org_event_id)')
+    .select('id, org_id, staff_id, booking_ref, title, description, location, start_at, end_at, price_total, status, production_status, google_event_id, notes, calendar_detail, calendar_color_id, created_by, outsourced, client:client_id(name), service:service_id(name), staffRow:staff_id(calendar_color_id), payments(amount, status, method, deleted_at), slots:booking_slots(id, start_at, end_at, label, staff_id, google_event_id, org_event_id)')
     .eq('id', bookingId)
     .single();
   if (!data) return null;
@@ -164,7 +166,23 @@ export async function ensureBookingEvent(service: SupabaseClient, bookingId: str
   // which owns it, so another tenant's jobs can never appear on the platform owner's
   // diary. `mirror` is the organisation-wide overview, used only alongside a worker's own
   // calendar (see bookingCalendars for why).
-  const cals = await bookingCalendars(service, b.org_id, b.staff_id);
+  // §45: resolved PER BLOCK, because a job two people share has one block each and they
+  // belong on two different diaries. Cached by worker so a four-block job still asks once
+  // per person. The booking's own worker remains the answer for every block that does not
+  // name one, which is every block that existed before §45.
+  const calCache = new Map<string, Awaited<ReturnType<typeof bookingCalendars>>>();
+  const calsFor = async (staffId: string | null) => {
+    const key = staffId ?? '-';
+    const hit = calCache.get(key);
+    if (hit) return hit;
+    const resolved = await bookingCalendars(service, b.org_id, staffId);
+    calCache.set(key, resolved);
+    return resolved;
+  };
+  const cals = await calsFor(b.staff_id);
+  // Only the LEAD's missing calendar means "this org writes no events at all". A second
+  // person who has not connected Google is handled per block below: their half of the job
+  // simply reaches no diary, and the rest of it still does.
   if (!cals.primary) return null;   // no calendar configured for this org — DB only
   // The worker's own colour on the shared calendar, so an overview of five people is
   // readable at a glance. Not applied to their personal calendar: that is their diary and
@@ -175,6 +193,16 @@ export async function ensureBookingEvent(service: SupabaseClient, bookingId: str
   const pending = heldUnconfirmed(b.status, b.created_by);
   const sr = Array.isArray(b.staffRow) ? b.staffRow[0] : b.staffRow;
   const mirrorColor = pending ? PENDING_COLOR_ID : (sr?.calendar_color_id ?? null);
+  // §45. The same lookup for anybody else who holds a block on this job.
+  const colorCache = new Map<string, string | null>();
+  const colorFor = async (staffId: string): Promise<string | null> => {
+    if (colorCache.has(staffId)) return colorCache.get(staffId) ?? null;
+    const { data: row } = await service.from('staff')
+      .select('calendar_color_id').eq('id', staffId).maybeSingle();
+    const c = (row as { calendar_color_id: string | null } | null)?.calendar_color_id ?? null;
+    colorCache.set(staffId, c);
+    return c;
+  };
 
   // A shoot's colour (§32). Was never set at all, so Google used the calendar's own
   // default and every booking came out the same blue as everything else — which, now that
@@ -201,7 +229,8 @@ export async function ensureBookingEvent(service: SupabaseClient, bookingId: str
   // Legacy bookings without slot rows fall back to the booking's own start/end envelope.
   const slots: SlotRow[] = (b.slots ?? []).slice().sort((x, y) => x.start_at.localeCompare(y.start_at));
   if (slots.length === 0) {
-    slots.push({ id: 'envelope', start_at: b.start_at, end_at: b.end_at, label: null, google_event_id: b.google_event_id, org_event_id: null });
+    slots.push({ id: 'envelope', start_at: b.start_at, end_at: b.end_at, label: null,
+                 staff_id: b.staff_id, google_event_id: b.google_event_id, org_event_id: null });
   }
 
   const eventIds: string[] = [];
@@ -221,6 +250,20 @@ export async function ensureBookingEvent(service: SupabaseClient, bookingId: str
     const mark = marks.length ? ` (${marks.join(', ')})` : '';
     const summary = `${b.title}${part}${mark} [${b.booking_ref}]`;
 
+    // §45. This block's diary. On a job nobody shares every block resolves to the same
+    // pair the booking did before, so this is a no-op for every existing booking.
+    const slotCals = await calsFor(slot.staff_id ?? b.staff_id);
+    // On the shared overview a block is coloured by WHOSE it is, so a second person's
+    // half of a job must carry THEIR colour and not the lead's. Cached per worker.
+    const slotMirrorColor = pending ? PENDING_COLOR_ID
+      : (slot.staff_id && slot.staff_id !== b.staff_id
+          ? await colorFor(slot.staff_id)
+          : mirrorColor);
+    // A second person who has not connected Google has no diary to write to. Their block
+    // is skipped rather than being written to the LEAD's calendar, which would put the
+    // other person's hours on the wrong person's day.
+    if (!slotCals.primary) continue;
+
     // The worker's own (or legacy) calendar — the one that matters, so a failure here is
     // thrown to the caller.
     // Derived from the row, so two syncs racing each other land on the SAME event
@@ -232,7 +275,7 @@ export async function ensureBookingEvent(service: SupabaseClient, bookingId: str
         live = await updateCalendarEvent(slot.google_event_id, {
           summary, description, location: b.location, startAt: slot.start_at, endAt: slot.end_at,
           colorId: bookingColor,
-        }, cals.primary);
+        }, slotCals.primary);
         if (live) eventIds.push(slot.google_event_id);
       }
       if (!live) {
@@ -242,7 +285,7 @@ export async function ensureBookingEvent(service: SupabaseClient, bookingId: str
           // keeps it last in the title on the create path too.
           title: `${b.title}${part}${mark}`,
           description, location: b.location, startAt: slot.start_at, endAt: slot.end_at,
-          bookingRef: b.booking_ref, colorId: bookingColor, target: cals.primary,
+          bookingRef: b.booking_ref, colorId: bookingColor, target: slotCals.primary,
           eventId: wantId,
         });
         eventIds.push(eventId);
@@ -253,27 +296,27 @@ export async function ensureBookingEvent(service: SupabaseClient, bookingId: str
     } catch (err) {
       // Record WHOSE calendar failed before rethrowing, so Settings can show a dead
       // connection instead of the owner wondering why events stopped appearing.
-      if (cals.primaryIsWorker) await noteWorkerCalendarError(service, b.staff_id, err);
+      if (slotCals.primaryIsWorker) await noteWorkerCalendarError(service, slot.staff_id ?? b.staff_id, err);
       throw err;
     }
 
     // The shared overview. Best-effort on purpose: it is a convenience copy, and failing
     // the whole booking sync because a secondary calendar rejected a write would make the
     // overview MORE important than the worker's own diary, which is backwards.
-    if (cals.mirror && slot.id !== 'envelope') {
+    if (slotCals.mirror && slot.id !== 'envelope') {
       try {
         let mirrorLive = false;
         if (slot.org_event_id) {
           mirrorLive = await updateCalendarEvent(slot.org_event_id, {
             summary, description, location: b.location,
-            startAt: slot.start_at, endAt: slot.end_at, colorId: mirrorColor,
-          }, cals.mirror);
+            startAt: slot.start_at, endAt: slot.end_at, colorId: slotMirrorColor,
+          }, slotCals.mirror);
         }
         if (!mirrorLive) {
           const orgEventId = await createCalendarEvent({
             title: `${b.title}${part}${mark}`, description, location: b.location,
             startAt: slot.start_at, endAt: slot.end_at, bookingRef: b.booking_ref,
-            colorId: mirrorColor, target: cals.mirror,
+            colorId: slotMirrorColor, target: slotCals.mirror,
             // A different prefix: the overview may be the same calendar as the worker's,
             // and one id can exist only once per calendar.
             eventId: stableEventId('mm', slot.id),

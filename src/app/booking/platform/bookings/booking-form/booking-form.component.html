@@ -313,6 +313,129 @@
           </div>
         }
 
+        <!-- §45. A job two people share. Outside the @if (!isEditing) above on purpose:
+             the owner asked to be able to add a person to a job that already exists, which
+             is how most of them actually come about ("can you bring a second camera?").
+             Hidden only for a post-production-only entry, which has no client money to
+             divide. -->
+        @if (!isWorkOnly) {
+          <div class="opt-row">
+            <label class="check">
+              <input type="checkbox" [ngModel]="splitOn" (ngModelChange)="toggleSplit($event)"
+                     name="splitOn" />
+              <span>Somebody on the team shares this job</span>
+            </label>
+            <app-info-hint label="Somebody on the team shares this job">
+              For a job two of you take together and divide. It stays <strong>one</strong>
+              booking with <strong>one</strong> invoice: the client sees nothing about any of
+              this.
+              <br /><br />
+              What changes is <strong>whose</strong> it is. Everyone you tick
+              <em>books their time too</em> has the job put in their own diary and their own
+              Google calendar, and their evening is reserved — so it will refuse a second job
+              at that hour for them, not just for you.
+              <br /><br />
+              The percentages divide what is left after anything you list below. A deduction
+              can come <strong>off the top</strong>, which both of you carry, or belong to
+              <strong>one person</strong> and come only off their share. That is the
+              difference between a &euro;1,000 job splitting 425/425 after &euro;150 of tax,
+              and splitting 500/500 and you paying the &euro;150 out of your half.
+              <br /><br />
+              Your dashboard then counts each person's real share rather than giving the
+              whole job to whoever invoiced it.
+            </app-info-hint>
+          </div>
+
+          @if (splitOn) {
+            <div class="split">
+              <div class="split__head">
+                <span class="split__h">Who is on it</span>
+                <span class="split__total" [class.split__total--off]="splitTotalPct !== 100">
+                  {{ splitTotalPct }}% of 100%
+                </span>
+              </div>
+
+              @for (m of splitMembers; track m.staffId; let i = $index) {
+                <div class="split__row">
+                  <span class="split__who">{{ staffName(m.staffId) }}</span>
+                  <label class="split__pct">
+                    <input type="number" min="0" max="100" step="0.5" [(ngModel)]="m.pct"
+                           (ngModelChange)="refreshSplitPreview()"
+                           [ngModelOptions]="{ standalone: true }" />
+                    <span>%</span>
+                  </label>
+                  <label class="check check--sm">
+                    <input type="checkbox" [(ngModel)]="m.blocks"
+                           [ngModelOptions]="{ standalone: true }" />
+                    <span>books their time too</span>
+                  </label>
+                  @if (takeFor(m.staffId) !== null) {
+                    <span class="split__take">
+                      keeps {{ takeFor(m.staffId) | currency:currency():'symbol':'1.2-2' }}
+                      @if (personalFor(m.staffId) > 0) {
+                        <em>after {{ personalFor(m.staffId) | currency:currency():'symbol':'1.2-2' }} of their own</em>
+                      }
+                    </span>
+                  }
+                  @if (splitMembers.length > 1) {
+                    <button type="button" class="split__x" (click)="removeSplitPerson(i)">Remove</button>
+                  }
+                </div>
+              }
+
+              <div class="split__add">
+                @if (splitCandidates.length) {
+                  <app-select size="sm" [value]="''" (changed)="addSplitPerson($event)"
+                              [options]="splitCandidates" placeholder="Add somebody…"
+                              [searchable]="false" />
+                }
+                @if (splitMembers.length > 1) {
+                  <button type="button" class="link-btn" (click)="evenSplit()">Split evenly</button>
+                }
+              </div>
+
+              <div class="split__head split__head--sub">
+                <span class="split__h">What comes off first</span>
+                <button type="button" class="link-btn" (click)="addDeduction()">Add one</button>
+              </div>
+              @if (!splitDeductions.length) {
+                <p class="split__none">
+                  Nothing yet: the percentages divide the whole {{ priceTotal | currency:currency():'symbol':'1.0-0' }}.
+                </p>
+              }
+              @for (d of splitDeductions; track $index; let i = $index) {
+                <div class="split__ded">
+                  <input class="split__ded-label" type="text" [(ngModel)]="d.label"
+                         [ngModelOptions]="{ standalone: true }" placeholder="What it is (Tax, fuel…)" />
+                  <input class="split__ded-val" type="number" min="0" step="0.01" [(ngModel)]="d.value"
+                         (ngModelChange)="refreshSplitPreview()" [ngModelOptions]="{ standalone: true }" />
+                  <app-select size="sm" [value]="d.mode" (changed)="setDeductionMode(d, $event)"
+                              [options]="deductionModeOptions" [searchable]="false" />
+                  <app-select size="sm" [value]="d.staffId ?? ''" (changed)="setDeductionOwner(d, $event)"
+                              [options]="deductionOwnerOptions()" [searchable]="false" />
+                  <button type="button" class="split__x" (click)="removeDeduction(i)">Remove</button>
+                </div>
+              }
+              @if (sharedDeducted > 0) {
+                <p class="split__note">
+                  {{ sharedDeducted | currency:currency():'symbol':'1.2-2' }} comes off the top
+                  before anybody's percentage.
+                </p>
+              }
+
+              <label class="field split__detail">
+                <span>What the others can see</span>
+                <app-select [value]="shareDetail" (changed)="setShareDetail($event)"
+                            [options]="shareDetailOptions" [searchable]="false" />
+              </label>
+              <p class="split__note">
+                You always see everything. This is what <strong>they</strong> see on a job
+                they are on.
+              </p>
+            </div>
+          }
+        }
+
         <!-- "Needs post-production" used to live here as a checkbox. It created an EMPTY
              card — no type, no brief, no deadline, no time — which then had to be filled
              in somewhere else. Mark a time block as post-production instead and the ticket

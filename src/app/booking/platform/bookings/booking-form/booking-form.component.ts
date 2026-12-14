@@ -8,6 +8,7 @@ import { BookingsAuthService } from '@booking/core/services/bookings-auth.servic
 import { ToastService } from '@booking/ui/toast/toast.service';
 import { LineItem } from '@booking/core/interfaces/invoice.interface';
 import { Client, BookingSlot, EditableBooking } from '@booking/core/interfaces/booking.interface';
+import { ShareDetail, SplitInput, SplitPreview } from '@booking/core/interfaces/split.interface';
 import { AvailabilityPickerComponent, PickedSlot } from './availability-picker.component';
 import { suggestBookingTitle } from '@booking/core/utils/booking-title.util';
 import { LineItemsEditorComponent } from '@booking/ui/line-items-editor/line-items-editor.component';
@@ -15,6 +16,14 @@ import { ClientEditorComponent } from '@booking/ui/client-editor/client-editor.c
 import { InfoHintComponent } from '@booking/ui/info-hint/info-hint.component';
 import { SelectComponent, SelectOption } from '@booking/ui/select/select.component';
 import { AutosizeDirective } from '@booking/ui/textarea/autosize.directive';
+
+/** One person on a shared job, as the FORM holds it (§45). `blocks` is the difference
+ *  between somebody who turns up and somebody who only takes a cut: it decides whether
+ *  the job reserves their evening and reaches their calendar at all. */
+interface SplitMemberRow { staffId: string; pct: number; blocks: boolean; }
+
+/** A deduction while it is being typed. `staffId` null = off the top, before the split. */
+interface SplitDeductionRow { label: string; mode: 'amount' | 'pct'; value: number; staffId: string | null; }
 
 @Component({
   selector: 'app-booking-form',
@@ -148,6 +157,17 @@ export class BookingFormComponent implements OnInit {
    *  give the evening back. */
   outsourced = false;
 
+  // ── §45. A job two people share ────────────────────────────────────
+  // The booking keeps ONE worker (the lead, who invoices it). These rows say who else is
+  // on it, what each person takes, and what comes off first. Empty = an ordinary job, and
+  // every line below then behaves exactly as it did before shared jobs existed.
+  splitOn = false;
+  splitMembers: SplitMemberRow[] = [];
+  splitDeductions: SplitDeductionRow[] = [];
+  shareDetail: ShareDetail = 'own';
+  /** Computed by the SERVER from the unsaved numbers — never on screen (§45). */
+  readonly splitPreview = signal<SplitPreview | null>(null);
+
   private orgDefaults = { depositPercent: 30, depositAllowed: true };
 
   /** The worker the sidebar scope already chose, if any — the field is hidden then. */
@@ -194,6 +214,14 @@ export class BookingFormComponent implements OnInit {
   readonly depositModeOptions: SelectOption[] = [
     { value: 'deposit', label: 'Allow a deposit' },
     { value: 'full',    label: 'Require full payment' },
+  ];
+
+  /** What the OTHER people on a shared job may read. Mirrors `calendar_detail`: how much
+   *  a second person may see is a property of the job, not a global preference. */
+  readonly shareDetailOptions: SelectOption[] = [
+    { value: 'own',  label: 'Only their own share' },
+    { value: 'full', label: 'The whole breakdown' },
+    { value: 'none', label: 'Nothing about the money' },
   ];
 
   async ngOnInit(): Promise<void> {
@@ -264,6 +292,35 @@ export class BookingFormComponent implements OnInit {
     // fact about the job, not about whether this instance of it has been agreed, and a
     // repeat of a job that was handed on is handed on again.
     this.outsourced = b.outsourced ?? false;
+    this.shareDetail = b.share_detail ?? 'own';
+  }
+
+  /** The job's division, for an edit or a copy (§45).
+   *
+   * Carried by a COPY as well, like `outsourced`: a repeat of a job two people shared is
+   * shared again, and re-entering the percentages by hand is how they quietly drift.
+   * `blocks` is read back from the slots rather than stored — somebody with a time block
+   * on the job is somebody whose evening it takes, and that IS the fact.
+   */
+  private async loadSplit(bookingId: string): Promise<void> {
+    const split = await this.data.getBookingSplit(bookingId);
+    if (!split?.shared) return;
+    const withBlocks = new Set(await this.data.slotWorkers(bookingId));
+    this.splitOn = true;
+    this.splitMembers = split.workers.map(w => ({
+      staffId: w.staff_id, pct: w.share_pct,
+      // A job saved before anyone had blocks (or one whose blocks are all the lead's)
+      // still reserves the lead: an empty set must not silently free everybody's time.
+      blocks: withBlocks.size ? withBlocks.has(w.staff_id) : w.is_lead,
+    }));
+    this.splitDeductions = split.deductions.map(d => ({
+      label: d.label,
+      mode: d.pct === null ? 'amount' as const : 'pct' as const,
+      value: d.pct === null ? Number(d.amount ?? 0) : Number(d.pct),
+      staffId: d.staff_id,
+    }));
+    this.shareDetail = split.detail;
+    await this.refreshSplitPreview();
   }
 
   /** The saved invoice breakdown, or a single line derived from the booking itself. */
@@ -300,6 +357,7 @@ export class BookingFormComponent implements OnInit {
     }
     this.prefillSlots = [...shoot, ...work];
     this.lineItems = await this.loadItems(id, b);
+    await this.loadSplit(id);
   }
 
   /**
@@ -341,6 +399,9 @@ export class BookingFormComponent implements OnInit {
     }
 
     this.copiedFrom.set(b.booking_ref);
+    // §45: the division carries, the ids do not. A repeat of a job two people shared is
+    // shared again on the same terms; re-typing the percentages is how they drift.
+    await this.loadSplit(id);
   }
 
   // ── Derived ─────────────────────────────────────────────────────────
@@ -373,19 +434,178 @@ export class BookingFormComponent implements OnInit {
    */
   get isWorkOnly(): boolean { return !this.shootBlocks.length && this.hasWork; }
 
-  /** The DB slots to persist (one row per chosen SHOOT block). */
+  /**
+   * The DB slots to persist — one row per chosen SHOOT block, PER PERSON whose time the
+   * job takes (§45).
+   *
+   * A job two people turn up to is two reservations for the same hours, not one. That is
+   * safe because `booking_slots_no_overlap` is partitioned by worker: the two rows sit in
+   * different partitions, each person's own diary is correctly blocked, and each block
+   * goes to its own Google calendar. Somebody who only takes a cut (`blocks` off) gets no
+   * row at all, so their evening stays free.
+   *
+   * With no split this returns exactly what it always did: one row per block, no worker
+   * named, which `create_booking` fills in with the booking's own.
+   */
   get slotsValue(): BookingSlot[] {
-    return this.shootBlocks.map(s => ({
-      start: s.iso, end: s.endIso,
-      // `label` is the block's NAME; `timeLabel` is the derived "Mon 5 Oct · 08:00–09:00"
-      // display string and must never be persisted.
-      label: s.label?.trim() || null,
-    }));
+    const owners = this.splitOn
+      ? this.splitMembers.filter(m => m.blocks).map(m => m.staffId)
+      : [];
+    return this.shootBlocks.flatMap(s => {
+      const base = {
+        start: s.iso, end: s.endIso,
+        // `label` is the block's NAME; `timeLabel` is the derived "Mon 5 Oct · 08:00–09:00"
+        // display string and must never be persisted.
+        label: s.label?.trim() || null,
+      };
+      return owners.length ? owners.map(staff_id => ({ ...base, staff_id })) : [base];
+    });
+  }
+
+  // ── §45. Sharing the job ────────────────────────────────────────────
+  /** Everyone who could be added: the bookable roster minus whoever is already on it. */
+  get splitCandidates(): SelectOption[] {
+    const taken = new Set(this.splitMembers.map(m => m.staffId));
+    return this.workers.filter(w => !taken.has(w.id)).map(w => ({ value: w.id, label: w.name }));
+  }
+
+  get splitTotalPct(): number {
+    return Math.round(this.splitMembers.reduce((t, m) => t + (Number(m.pct) || 0), 0) * 100) / 100;
+  }
+
+  /** The server refuses anything but exactly 100, so the form says so before it is sent. */
+  get splitReady(): boolean {
+    return !this.splitOn || (this.splitMembers.length >= 2 && this.splitTotalPct === 100);
+  }
+
+  staffName(id: string | null): string {
+    return this.workers.find(w => w.id === id)?.name ?? 'Someone';
+  }
+
+  /** Turning it on seeds the lead at 100%: the job is still entirely theirs until
+   *  somebody is actually added, which is the only honest starting point. */
+  toggleSplit(on: boolean): void {
+    this.splitOn = on;
+    if (on && !this.splitMembers.length && this.staffId) {
+      this.splitMembers = [{ staffId: this.staffId, pct: 100, blocks: true }];
+    }
+    void this.refreshSplitPreview();
+  }
+
+  addSplitPerson(staffId: string): void {
+    if (!staffId || this.splitMembers.some(m => m.staffId === staffId)) return;
+    this.splitMembers = [...this.splitMembers, { staffId, pct: 0, blocks: true }];
+    this.evenSplit();
+  }
+
+  removeSplitPerson(i: number): void {
+    const gone = this.splitMembers[i];
+    this.splitMembers = this.splitMembers.filter((_, n) => n !== i);
+    // A deduction belonging to somebody no longer in the split has nothing to come off,
+    // and the server refuses it — so it goes back to being shared rather than blocking
+    // the save with an error about a person who is no longer on screen.
+    this.splitDeductions = this.splitDeductions.map(d =>
+      d.staffId === gone?.staffId ? { ...d, staffId: null } : d);
+    if (this.splitMembers.length < 2) this.splitOn = false;
+    this.evenSplit();
+  }
+
+  /** Equal shares, with the remainder on the first person so it totals exactly 100. */
+  evenSplit(): void {
+    const n = this.splitMembers.length;
+    if (n) {
+      const each = Math.floor((100 / n) * 100) / 100;
+      this.splitMembers = this.splitMembers.map((m, i) => ({
+        ...m, pct: i === 0 ? Math.round((100 - each * (n - 1)) * 100) / 100 : each,
+      }));
+    }
+    void this.refreshSplitPreview();
+  }
+
+  addDeduction(): void {
+    this.splitDeductions = [...this.splitDeductions,
+      { label: '', mode: 'pct', value: 0, staffId: null }];
+  }
+
+  removeDeduction(i: number): void {
+    this.splitDeductions = this.splitDeductions.filter((_, n) => n !== i);
+    void this.refreshSplitPreview();
+  }
+
+  /** Whose a deduction is. '' is the shared one, which is why it cannot be a plain null
+   *  in the select: a native select has no null. */
+  deductionOwnerOptions(): SelectOption[] {
+    return [{ value: '', label: 'Off the top (both of you)' },
+            ...this.splitMembers.map(m => ({ value: m.staffId, label: `Only ${this.staffName(m.staffId)}` }))];
+  }
+
+  splitInput(): SplitInput {
+    return {
+      shares: this.splitOn && this.splitMembers.length >= 2
+        ? this.splitMembers.map(m => ({ staff_id: m.staffId, share_pct: Number(m.pct) || 0 }))
+        : [],
+      deductions: this.splitOn
+        ? this.splitDeductions
+            .filter(d => d.label.trim() && Number(d.value) > 0)
+            .map(d => ({
+              label: d.label.trim(),
+              amount: d.mode === 'amount' ? Number(d.value) : null,
+              pct:    d.mode === 'pct'    ? Number(d.value) : null,
+              staff_id: d.staffId,
+            }))
+        : [],
+      detail: this.shareDetail,
+    };
+  }
+
+  /** What each person would keep. Computed by the server so the form and the dashboard
+   *  can never promise different numbers for the same job. */
+  async refreshSplitPreview(): Promise<void> {
+    const input = this.splitInput();
+    if (!input.shares.length) { this.splitPreview.set(null); return; }
+    this.splitPreview.set(await this.data.previewSplit(this.priceTotal, input));
+  }
+
+  takeFor(staffId: string): number | null {
+    return this.splitPreview()?.workers.find(w => w.staff_id === staffId)?.take ?? null;
+  }
+
+  /** What one person's own deductions come to — the difference between their percentage
+   *  and what they actually keep, which is the bit worth saying out loud. */
+  personalFor(staffId: string): number {
+    return this.splitPreview()?.workers.find(w => w.staff_id === staffId)?.personal ?? 0;
+  }
+
+  get sharedDeducted(): number { return this.splitPreview()?.shared_deducted ?? 0; }
+
+  readonly deductionModeOptions: SelectOption[] = [
+    { value: 'pct',    label: '% of the job' },
+    { value: 'amount', label: 'a fixed amount' },
+  ];
+
+  setDeductionMode(d: SplitDeductionRow, mode: string): void {
+    d.mode = mode === 'amount' ? 'amount' : 'pct';
+    void this.refreshSplitPreview();
+  }
+
+  /** '' is the shared one: a native select has no null, so the empty value carries it. */
+  setDeductionOwner(d: SplitDeductionRow, staffId: string): void {
+    d.staffId = staffId || null;
+    void this.refreshSplitPreview();
+  }
+
+  setShareDetail(v: string): void {
+    this.shareDetail = (v === 'full' || v === 'none') ? v : 'own';
   }
 
   // ── Change handlers ─────────────────────────────────────────────────
   // Charges (pricing) are decoupled from the calendar — editing items never touches the time blocks.
-  onItemsChange(items: LineItem[]): void { this.lineItems = items; this.syncTitle(); }
+  onItemsChange(items: LineItem[]): void {
+    this.lineItems = items; this.syncTitle();
+    // The split divides the JOB TOTAL, so changing a charge changes what each person
+    // keeps. Without this the preview would quietly go stale mid-edit.
+    void this.refreshSplitPreview();
+  }
   // The picker clears its blocks (and emits []) when the worker changes, so no manual reset needed.
   onSlotsChanged(slots: PickedSlot[]): void { this.selectedSlots = slots; }
 
@@ -486,6 +706,10 @@ export class BookingFormComponent implements OnInit {
         const res = await this.data.updateBooking(this.editingId()!, shared);
         if (res.error) { this.errorMsg.set(this.errorText(res.error)); return; }
         await this.data.saveInvoice(org, this.editingId()!, { lineItems: items });
+        // §45. After the booking, because the split belongs to a booking that exists. A
+        // failure here is reported and does not discard the edit, which is already saved.
+        const splitRes = await this.data.saveBookingSplit(this.editingId()!, this.splitInput());
+        if (!splitRes.ok) this.toast.error(this.splitError(splitRes.error), 9000);
         // `update_booking` deletes slots WHERE booking_id, so the ticket's blocks survive
         // it untouched — but it cannot create or change a ticket, so that goes through the
         // work APIs here. Not atomic like the create path; the booking is already saved by
@@ -521,6 +745,10 @@ export class BookingFormComponent implements OnInit {
       if (res.error || !res.id) { this.errorMsg.set(this.errorText(res.error)); return; }
       // Persist the line-item breakdown as the invoice (source of truth).
       await this.data.saveInvoice(org, res.id, { lineItems: items });
+      // §45. Before the calendar push: the push reads the time blocks, which already carry
+      // both people, but a job that divides should be whole in the database first.
+      const splitRes = await this.data.saveBookingSplit(res.id, this.splitInput());
+      if (!splitRes.ok) this.toast.error(this.splitError(splitRes.error), 9000);
       // Onto the calendar either way. A tentative booking already HOLDS the slot, so
       // keeping it out of the diary hid time that was genuinely gone — the day looked free
       // and was not. It goes on in the reserved grey, marked "to confirm", and becomes a
@@ -545,6 +773,23 @@ export class BookingFormComponent implements OnInit {
     }
   }
 
+  /** The server's refusals, said in the owner's terms rather than as an error code. */
+  private splitError(code: string): string {
+    if (code.startsWith('shares_must_total_100')) {
+      return `The shares have to add up to 100%. They currently total ${this.splitTotalPct}%.`;
+    }
+    if (code === 'deduction_worker_not_in_split') {
+      return 'One of the deductions belongs to somebody who is no longer sharing this job. '
+           + 'Set it to come off the top, or give it to one of the people on it.';
+    }
+    if (code === 'deduction_needs_amount_or_pct') {
+      return 'Every deduction needs either an amount or a percentage.';
+    }
+    if (code === 'unknown_worker') return 'One of the people on this job is not on your team any more.';
+    if (code === 'forbidden') return 'Only an owner or admin can divide a job.';
+    return `The job was saved, but its split was not: ${code}`;
+  }
+
   private errorText(error?: string): string {
     // The message names the third way out on purpose. A clash is exactly the moment the
     // owner finds out they cannot enter a job they have genuinely sold, and "pick another
@@ -554,9 +799,14 @@ export class BookingFormComponent implements OnInit {
       return this.outsourced
         ? 'That time is already taken on this worker. An outsourced job reserves nobody, '
           + 'so this clash is with another outsourced or cancelled booking — check the calendar.'
-        : 'That worker is already booked for that time. Pick another slot or worker — or, if '
-          + 'somebody outside the team is doing this one, tick \u201cSomebody else is doing this '
-          + 'job\u201d under Options and it will stop needing the time.';
+        : (this.splitOn
+          ? 'One of the people on this job is already booked for that time. It reserves the '
+            + 'evening of everybody you ticked “books their time too”, so the clash may be '
+            + 'theirs rather than yours — check the calendar, or untick it for whoever is '
+            + 'only taking a share.'
+          : 'That worker is already booked for that time. Pick another slot or worker — or, if '
+            + 'somebody outside the team is doing this one, tick \u201cSomebody else is doing this '
+            + 'job\u201d under Options and it will stop needing the time.');
     }
     return error ?? 'Something went wrong. Please try again.';
   }
@@ -601,6 +851,10 @@ export class BookingFormComponent implements OnInit {
     this.calendarDetail = 'full';
     this.confirmed = false;
     this.outsourced = false;
+    // §45. "Create another" is a blank job, not a repeat: leaving a division behind would
+    // quietly divide the NEXT client's money by the last one's terms.
+    this.splitOn = false; this.splitMembers = []; this.splitDeductions = [];
+    this.shareDetail = 'own'; this.splitPreview.set(null);
     this.created.set(null); this.errorMsg.set('');
     // "Create another" starts from blank, so the clone banner must not linger.
     this.copiedFrom.set('');

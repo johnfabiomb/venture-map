@@ -6,6 +6,7 @@ import { BookingSummary, BookingSlot, BookingTab, Client, ClientSummary, Editabl
 import { LineItem, InvoiceListRow, EditableInvoice, InvoiceInput, InvoiceSend, GoogleConnection, DeletedBooking, DeletedInvoice, RestoreResult } from '@booking/core/interfaces/invoice.interface';
 import { CalendarBusy } from '@booking/core/interfaces/availability.interface';
 import { CalendarEntry } from '@booking/core/interfaces/calendar.interface';
+import { BookingSplit, SplitInput, SplitPreview } from '@booking/core/interfaces/split.interface';
 import { Expense, ExpenseInput, ExpenseRow, BillOutcome } from '@booking/core/interfaces/expense.interface';
 import { Profit } from '@booking/core/interfaces/profit.interface';
 import { Delivery, DeliveryLink } from '@booking/core/interfaces/delivery.interface';
@@ -179,7 +180,7 @@ export class BookingDataService implements OnDestroy {
   async getBooking(id: string): Promise<EditableBooking | null> {
     const { data } = await bookingsDb
       .from('bookings')
-      .select('id, org_id, booking_ref, staff_id, service_id, client_id, contact_name, title, description, start_at, end_at, price_total, location, notes, status, allow_card, allow_inperson, deposit_percent, deposit_allowed, needs_production, outsourced, calendar_detail, calendar_color_id')
+      .select('id, org_id, booking_ref, staff_id, service_id, client_id, contact_name, title, description, start_at, end_at, price_total, location, notes, status, allow_card, allow_inperson, deposit_percent, deposit_allowed, needs_production, outsourced, calendar_detail, share_detail, calendar_color_id')
       .eq('id', id)
       .maybeSingle();
     return (data as EditableBooking) ?? null;
@@ -189,10 +190,28 @@ export class BookingDataService implements OnDestroy {
   async getBookingSlots(bookingId: string): Promise<BookingSlot[]> {
     const { data } = await bookingsDb
       .from('booking_slots').select('start_at, end_at, label').eq('booking_id', bookingId).order('start_at');
-    return (data ?? []).map(s => {
+    // DE-DUPLICATED by time (§45). A job two people share holds one row PER PERSON per
+    // block, and the picker is about WHEN the job happens, not who is on it — without
+    // this, opening a shared booking would show every block twice and saving it would
+    // double them again. Who is on it comes back through `slotWorkers`.
+    const seen = new Set<string>();
+    return (data ?? []).flatMap(s => {
       const r = s as { start_at: string; end_at: string; label: string | null };
-      return { start: r.start_at, end: r.end_at, label: r.label };
+      const key = `${r.start_at}|${r.end_at}|${r.label ?? ''}`;
+      if (seen.has(key)) return [];
+      seen.add(key);
+      return [{ start: r.start_at, end: r.end_at, label: r.label }];
     });
+  }
+
+  /** Who actually has time reserved on this booking (§45) — distinct, in no order.
+   *  The booking's own worker for an ordinary job; everyone turning up to a shared one. */
+  async slotWorkers(bookingId: string): Promise<string[]> {
+    const { data } = await bookingsDb
+      .from('booking_slots').select('staff_id').eq('booking_id', bookingId);
+    const ids = (data ?? []).map(r => (r as { staff_id: string | null }).staff_id)
+      .filter((id): id is string => !!id);
+    return [...new Set(ids)];
   }
 
   /** Update a booking + replace its slots (atomic). Overlap fails with 23P01 → `slot_taken`. */
@@ -405,6 +424,57 @@ export class BookingDataService implements OnDestroy {
   }
 
   /** Mint a booking-link token (anon-accessible) for this booking. */
+  // ── §45. A job two people share ──────────────────────────────────────
+  /**
+   * How one job divides, and who may read it.
+   *
+   * Every figure is computed by `get_booking_split`, which is the same SQL the dashboard
+   * divides a shared job with. Nothing is recalculated on screen: two definitions of what
+   * somebody is owed is precisely the kind of drift this file already carries scars from.
+   * A worker who may not read the job gets a refusal from the RPC, reported here as null.
+   */
+  async getBookingSplit(bookingId: string): Promise<BookingSplit | null> {
+    const { data, error } = await bookingsDb.rpc('get_booking_split', { p_booking: bookingId });
+    if (error) { console.error('[BookingData] getBookingSplit:', error); return null; }
+    return (data as BookingSplit) ?? null;
+  }
+
+  /**
+   * Replace a job's division. Admin only, atomic, and refused unless the percentages
+   * total exactly 100 — a split that does not add up is money going nowhere, and it would
+   * only be noticed months later in the dashboard.
+   *
+   * An empty `shares` array is how a job stops being shared.
+   */
+  async saveBookingSplit(bookingId: string, input: SplitInput): Promise<{ ok: true } | { ok: false; error: string }> {
+    const { data, error } = await bookingsDb.rpc('save_booking_split', {
+      p_booking: bookingId,
+      p_shares: input.shares,
+      p_deductions: input.deductions,
+      p_detail: input.detail,
+    });
+    if (error) return { ok: false, error: error.message };
+    const res = (data ?? {}) as { ok?: boolean; error?: string; total?: number };
+    if (!res.ok) return { ok: false, error: res.error ?? 'save_failed' };
+    await this.fetchBookings();
+    return { ok: true };
+  }
+
+  /**
+   * What a division WOULD come to, on numbers that are not saved yet.
+   *
+   * Goes to the server on purpose. The arithmetic is not hard, and that is exactly the
+   * trap: a copy of it here would be a second definition of what somebody is owed, and
+   * the form would eventually promise a number the dashboard disagreed with.
+   */
+  async previewSplit(base: number, input: SplitInput): Promise<SplitPreview | null> {
+    const { data, error } = await bookingsDb.rpc('preview_booking_split', {
+      p_base: base, p_shares: input.shares, p_deductions: input.deductions,
+    });
+    if (error) { console.error('[BookingData] previewSplit:', error); return null; }
+    return (data as SplitPreview) ?? null;
+  }
+
   private async createBookingToken(bookingId: string): Promise<string | null> {
     const { data: bk } = await bookingsDb.from('bookings').select('org_id').eq('id', bookingId).single();
     if (!bk) return null;

@@ -349,6 +349,7 @@
 // §44. Sold and handed on. Slate rather than a warning colour: nothing is wrong with
 // the job, it simply is not costing the team any hours.
 .badge--outsourced { background: #e2e8f0; color: $text-2; margin-left: 4px; }
+.badge--shared     { background: #e0e7ff; color: #3730a3; margin-left: 4px; }
 
 // Priced later: not unpaid, just not decided yet.
 .badge--tbc { background: #eef2f6; color: $text-2; font-style: italic; }

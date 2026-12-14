@@ -207,6 +207,62 @@
       </app-panel>
     }
 
+    <!-- §45. How this job divides between the people on it. INTERNAL: the client's
+         invoice knows nothing about any of it. Every figure comes from
+         `get_booking_split`, which also decides what a non-admin reading this page is
+         allowed to see — so there is nothing to hide in the template. -->
+    @if (split(); as sp) {
+      @if (sp.shared) {
+        <app-panel title="How this job divides"
+                   [meta]="sp.base_source === 'invoice' ? 'of the invoice' : 'of the agreed price'">
+          @if (sp.can_edit) {
+            <a panel-actions class="link-btn" [routerLink]="['/bookings', id, 'edit']">Change the split</a>
+          }
+
+          @if (sp.base !== null) {
+            <div class="items__row">
+              <span class="items__desc">The job</span>
+              <span class="items__amt">{{ sp.base | currency:'EUR':'symbol':'1.2-2' }}</span>
+            </div>
+          }
+
+          @for (d of sp.deductions; track d.id) {
+            <div class="items__row">
+              <span class="items__desc">
+                {{ d.label }}
+                <em class="split-scope">
+                  @if (d.scope === 'shared') { off the top }
+                  @else { {{ d.staff_name }} only }
+                  @if (d.pct !== null) { · {{ d.pct }}% }
+                </em>
+              </span>
+              <span class="items__amt">− {{ d.resolved | currency:'EUR':'symbol':'1.2-2' }}</span>
+            </div>
+          }
+
+          @if (sp.pot !== null && sp.shared_deducted) {
+            <div class="items__total"><span>Divided between you</span>
+              <span>{{ sp.pot | currency:'EUR':'symbol':'1.2-2' }}</span></div>
+          }
+
+          <ul class="items">
+            @for (w of sp.workers; track w.staff_id) {
+              <li class="items__row">
+                <span class="items__desc">
+                  {{ w.staff_name }} <em class="split-scope">{{ w.share_pct }}%@if (w.personal) { · less {{ w.personal | currency:'EUR':'symbol':'1.2-2' }} of their own }</em>
+                </span>
+                <span class="items__amt">{{ w.take | currency:'EUR':'symbol':'1.2-2' }}</span>
+              </li>
+            }
+          </ul>
+
+          @if (!sp.workers.length) {
+            <p class="split-note">This job is shared, but you are not shown the money on it.</p>
+          }
+        </app-panel>
+      }
+    }
+
     <!-- Invoices raised against this job. Usually one; a second appears when a deposit
          and a final are issued separately, or when scope grew after the first was sent. -->
     <app-panel data-tour="bd-invoices" title="Invoices" [meta]="invoices().length + (invoices().length === 1 ? ' invoice' : ' invoices')">
