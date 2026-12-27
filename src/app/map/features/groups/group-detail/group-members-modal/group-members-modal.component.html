@@ -45,7 +45,7 @@
         </span>
         <span class="gd-member__active">{{ formatLastActive(m.lastActive) }}</span>
         <span *ngIf="canManageMembers && m.contactPhone" class="gd-member__phone">
-          📞 {{ m.contactPhone }}
+          <app-icon name="message" [size]="12" /> {{ m.contactPhone }}
         </span>
       </div>
 

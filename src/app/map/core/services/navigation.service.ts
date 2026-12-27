@@ -13,6 +13,12 @@ export class NavigationService {
       this.router.navigate(['/malta/list']);
     } else if (backTo === 'groups') {
       this.router.navigate(['/malta/groups']);
+    } else if (backTo === 'saved') {
+      this.router.navigate(['/malta/saved']);
+    } else if (backTo === 'me') {
+      this.router.navigate(['/malta/me']);
+    } else if (backTo === 'explorers') {
+      this.router.navigate(['/malta/explorers']);
     } else if (backTo === 'location') {
       const fromLocation = params.get('fromLocation');
       const locationBackTo = params.get('locationBackTo');

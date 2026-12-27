@@ -8,11 +8,12 @@ import { NotificationService, AppNotification, NOTIF_ICONS } from '@map/core/ser
 import { EditProfileModalService } from '@map/core/services/edit-profile-modal.service';
 import { SeoService } from '@map/core/services/seo.service';
 import { Location } from '@map/core/models';
+import { IconComponent } from '@map/ui/icon/icon.component';
 
 @Component({
   selector: 'app-notifications',
   standalone: true,
-  imports: [CommonModule, PanelShellComponent],
+  imports: [CommonModule, PanelShellComponent, IconComponent],
   templateUrl: './notifications.component.html',
   styleUrl: './notifications.component.scss',
 })

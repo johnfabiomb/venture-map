@@ -21,7 +21,7 @@ import { UserAvatarComponent } from '@map/ui/user-avatar/user-avatar.component';
           shape="circle"
           [level]="group.leaderLevel"
           [isAdmin]="group.leaderIsAdmin"
-          roleLabel="👑 Group leader">
+          roleLabel="Group leader">
         </app-user-avatar>
 
         <div class="group-card__main">
@@ -228,7 +228,7 @@ export class GroupCardComponent {
   @Input({ required: true }) group!: Group;
 
   get whenLabel(): string | null {
-    if (this.group.status === GroupStatus.Exploring) return '🧭 Exploring now';
+    if (this.group.status === GroupStatus.Exploring) return 'Exploring now';
     if (this.group.status === GroupStatus.Completed) return 'Completed';
     if (this.group.status === GroupStatus.Cancelled) return 'Cancelled';
 

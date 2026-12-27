@@ -44,7 +44,7 @@ export class SeoService {
     const url = `${BASE_URL}/malta/locations/${location.slug}/`;
 
     const config: SeoConfig = {
-      title: `${location.title} - Malta Hidden Gem | Explore Malta`,
+      title: `${location.title} - Malta Hidden Gem | Malta Map`,
       desc: this.truncate(rawDesc, 155),
       url,
       image,
@@ -63,12 +63,12 @@ export class SeoService {
       : DEFAULT_IMAGE;
 
     this.apply({
-      title: `${provider.name} · Malta ${this.categoryLabel(provider.category)} | Explore Malta`,
+      title: `${provider.name} · Malta ${this.categoryLabel(provider.category)} | Malta Map`,
       desc: this.truncate(rawDesc || `Book exclusive deals with ${provider.name} in Malta.`, 155),
       url: `${BASE_URL}/malta/providers/${provider.id}/`,
       image,
       imageAlt: `${provider.name} - Malta`,
-      keywords: `${provider.name}, Malta ${provider.category}, Malta deals, Explore Malta`,
+      keywords: `${provider.name}, Malta ${provider.category}, Malta deals, Malta Map`,
     });
   }
 
@@ -80,12 +80,12 @@ export class SeoService {
       : DEFAULT_IMAGE;
 
     this.apply({
-      title: `${experience.title} in Malta · with ${provider.name} | Explore Malta`,
+      title: `${experience.title} in Malta · with ${provider.name} | Malta Map`,
       desc: this.truncate(rawDesc || `${experience.title} in Malta with ${provider.name}.`, 155),
       url: `${BASE_URL}/malta/experiences/${experience.id}/`,
       image,
       imageAlt: `${experience.title} - Malta`,
-      keywords: `${experience.title}, Malta, ${provider.name}, things to do in Malta, Explore Malta`,
+      keywords: `${experience.title}, Malta, ${provider.name}, things to do in Malta, Malta Map`,
     });
   }
 
@@ -212,8 +212,8 @@ export class SeoService {
         {
           '@type': 'TouristInformationCenter',
           '@id': `${BASE_URL}/#map`,
-          name: 'Explore Malta - Interactive Map',
-          description: 'Free interactive map featuring 70+ hidden gems, caves, beaches and historical sites across Malta and Gozo.',
+          name: 'Malta Map - Free Interactive Map',
+          description: 'Free interactive map featuring 69 hidden gems, caves, beaches and historical sites across Malta and Gozo, with photos and reviews from explorers.',
           url: `${BASE_URL}/`,
           image: DEFAULT_IMAGE,
           address: {
@@ -237,7 +237,7 @@ export class SeoService {
       '@type': 'WebSite',
       '@id': `${BASE_URL}/#website`,
       url: `${BASE_URL}/`,
-      name: 'Explore Malta',
+      name: 'Malta Map',
       author: { '@id': `${BASE_URL}/#person` },
     };
   }

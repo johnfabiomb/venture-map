@@ -830,21 +830,21 @@ export class GroupsService {
     if (!user) throw new Error('Not authenticated');
     await supabase.from('groups').update({ status: 'exploring', updated_at: new Date().toISOString() })
       .eq('id', groupId);
-    this.addSystemMessage(groupId, '🧭 The group has started exploring!').catch(() => {});
+    this.addSystemMessage(groupId, 'The group has started exploring!').catch(() => {});
     this.analytics.event('group_exploring_started', { groupId });
   }
 
   async cancelGroup(groupId: string): Promise<void> {
     await supabase.from('groups').update({ status: 'cancelled', updated_at: new Date().toISOString() })
       .eq('id', groupId);
-    this.addSystemMessage(groupId, '❌ This group has been cancelled.').catch(() => {});
+    this.addSystemMessage(groupId, 'This group has been cancelled.').catch(() => {});
   }
 
   async completeGroup(groupId: string): Promise<void> {
     const now = new Date().toISOString();
     await supabase.from('groups').update({ status: 'completed', completed_at: now, updated_at: now })
       .eq('id', groupId);
-    this.addSystemMessage(groupId, '🏁 This group has been completed! The chat will remain open for 12 hours.').catch(() => {});
+    this.addSystemMessage(groupId, 'This group has been completed! The chat stays open for 12 hours.').catch(() => {});
   }
 
   async correctMemberCount(groupId: string, members: GroupMember[]): Promise<void> {

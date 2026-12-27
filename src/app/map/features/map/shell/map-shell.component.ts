@@ -4,25 +4,22 @@ import { CommonModule } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs/operators';
 import { FilterBarComponent } from '@map/features/map/filter-bar/filter-bar.component';
-import { FooterComponent } from '@map/layout/footer/footer.component';
+import { TabBarComponent } from '@map/layout/tab-bar/tab-bar.component';
 import { MapComponent } from '@map/features/map/map/map.component';
 import { NavInterstitialComponent } from '@map/layout/nav-interstitial/nav-interstitial.component';
 import { CouponReminderComponent } from '@map/layout/coupon-reminder/coupon-reminder.component';
-import { ExperienceCardComponent } from '@map/features/experiences/experience-card/experience-card.component';
-import { EventCardComponent } from '@map/features/events/event-card/event-card.component';
-import { AuthService } from '@map/core/services/auth.service';
 import { MapBridgeService } from '@map/core/services/map-bridge.service';
-import { Experience, MaltaEvent, Route } from '@map/core/models';
-import { eventBookUrl } from '@map/core/utils/event.utils';
+import { Route } from '@map/core/models';
 import { PanelResize } from '@map/core/utils/panel-resize.util';
 import { ROUTE_COLORS } from '@map/core/utils/route-drawing';
+import { activeDiscount } from '@map/core/utils/provider.utils';
 import { version } from '../../../../../../package.json';
 
 @Component({
   selector: 'app-map-shell',
   standalone: true,
   providers: [MapBridgeService],
-  imports: [CommonModule, RouterOutlet, RouterLink, MapComponent, FilterBarComponent, NavInterstitialComponent, CouponReminderComponent, ExperienceCardComponent, EventCardComponent, FooterComponent],
+  imports: [CommonModule, RouterOutlet, RouterLink, MapComponent, FilterBarComponent, NavInterstitialComponent, CouponReminderComponent, TabBarComponent],
   templateUrl: './map-shell.component.html',
   styleUrl: './map-shell.component.scss',
 })
@@ -31,12 +28,10 @@ export class MapShellComponent implements AfterViewInit, OnDestroy {
   @ViewChild(MapComponent) private mapComp?: MapComponent;
 
   readonly bridge     = inject(MapBridgeService);
-  readonly auth       = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly router     = inject(Router);
 
   readonly version = version;
-  readonly now = new Date();
   isOnline = true;
   showDevAbout = false;
   spotPickWrongTap = false;
@@ -138,17 +133,13 @@ export class MapShellComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  /** The coupon reminder only appears for a discount that is still valid. */
+  hasLiveDiscount(): boolean {
+    return !!activeDiscount(this.bridge.interstitialProvider()?.discount);
+  }
+
   onInterstitialClosed(): void {
     this.bridge.clearInterstitial();
   }
 
-  onInterstitialExperienceSelected(experience: Experience): void {
-    this.router.navigate(['/malta/experiences', experience.id]);
-    this.bridge.clearInterstitial();
-  }
-
-  onInterstitialEventSelected(event: MaltaEvent): void {
-    window.open(eventBookUrl(event), '_blank', 'noopener');
-    this.bridge.clearInterstitial();
-  }
 }

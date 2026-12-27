@@ -1,39 +1,14 @@
+<!-- Book Now: the provider's coupon before leaving for their site (Google Maps never comes here) -->
 <app-nav-interstitial
   *ngIf="bridge.pendingNavUrl()"
   [url]="bridge.pendingNavUrl()!"
-  [duration]="bridge.interstitialProvider() ? 0 : bridge.navDuration()"
-  [buttonLabel]="bridge.interstitialProvider() ? 'Book Now' : 'Open Google Maps'"
+  buttonLabel="Book Now"
   [openNewTab]="true"
-  [showGuestNudge]="!bridge.interstitialProvider() && !auth.isLoggedIn()"
-  (signInRequested)="auth.openLoginModal()"
   (closed)="onInterstitialClosed()">
-
-  <!-- Book Now mode: coupon reminder only when the provider actually has a code -->
-  <div slot-top *ngIf="bridge.interstitialProvider()?.discount">
-    <app-coupon-reminder [provider]="bridge.interstitialProvider()!"></app-coupon-reminder>
-  </div>
-
-  <!-- Ads mode: nearby experience deal (slot-top) -->
-  <div slot-top *ngIf="!bridge.interstitialProvider() && bridge.interstitialExperience() as ex">
-    <p *ngIf="bridge.interstitialLabel()" class="interstitial-near-label">
-      {{ bridge.interstitialLabel() }}
-    </p>
-    <app-experience-card
-      [experience]="ex.experience"
-      [provider]="ex.provider"
-      (selected)="onInterstitialExperienceSelected($event)">
-    </app-experience-card>
-  </div>
-
-  <!-- slot-bottom: a nearby event (party) -->
-  <app-event-card
-    *ngIf="!bridge.interstitialProvider() && bridge.interstitialEvent() as ev"
-    slot-bottom
-    [event]="ev"
-    [now]="now"
-    (selected)="onInterstitialEventSelected($event)">
-  </app-event-card>
-
+  <app-coupon-reminder
+    *ngIf="hasLiveDiscount()"
+    [provider]="bridge.interstitialProvider()!">
+  </app-coupon-reminder>
 </app-nav-interstitial>
 
 <div class="map-layout">
@@ -60,7 +35,7 @@
         (eventVenueSelected)="bridge.eventVenueSelected$.next($event)"
         (mapTapped)="onMapTapped()"
         (controlTapped)="onControlTapped()"
-        (gpsCoord)="bridge.gpsCoord$.next($event)"
+        (gpsCoord)="bridge.reportGps($event)"
         (coordPicked)="bridge.coordPicked$.next($event)"
         (meetingPointTapped)="bridge.meetingPointClicked$.next($event)">
       </app-map>
@@ -114,7 +89,7 @@
       </div>
 
       <div class="offline-pill" *ngIf="!isOnline">
-        <span class="offline-dot"></span> Offline — cached map active
+        <span class="offline-dot"></span> Offline: showing the saved map
       </div>
 
       <!-- Developer info button — floats below zoom controls -->
@@ -178,5 +153,5 @@
     </div>
 
   </div>
-  <app-footer />
+  <app-tab-bar />
 </div>

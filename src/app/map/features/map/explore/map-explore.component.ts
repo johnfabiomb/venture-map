@@ -11,6 +11,7 @@ import { getEventVenuePins, upcomingEvents } from '@map/core/utils/event.utils';
 import { providers } from '@assets/providers.json';
 import { locations } from '@assets/locations.json';
 import { events } from '@assets/events.json';
+import { FEATURES } from '../../../feature-flags';
 
 @Component({
   selector: 'app-map-explore',
@@ -38,7 +39,7 @@ export class MapExploreComponent implements OnInit {
       const layers = this.bridge.mapLayers();
       this.bridge.showGems.set(layers.gems);
       this.bridge.experiencePins.set(layers.experiences ? getExperiencePins(allProviders) : []);
-      this.bridge.eventVenuePins.set(layers.events ? getEventVenuePins(allEvents) : []);
+      this.bridge.eventVenuePins.set(layers.events && FEATURES.EVENTS ? getEventVenuePins(allEvents) : []);
     });
   }
 

@@ -2,44 +2,14 @@
   <div class="card" (click)="$event.stopPropagation()">
 
     <div class="card-header">
-      <button class="dismiss-btn" (click)="dismiss()" aria-label="Close">✕</button>
+      <button class="dismiss-btn" (click)="dismiss()" aria-label="Close"><app-icon name="close" [size]="18" /></button>
     </div>
 
-    <!-- Top slot: projected by the caller (coupon reminder or provider card ad) -->
     <div class="slot-wrap">
-      <ng-content select="[slot-top]"></ng-content>
+      <ng-content></ng-content>
     </div>
 
-    <div class="countdown-wrap" *ngIf="duration > 0">
-      <svg class="ring" viewBox="0 0 60 60" width="60" height="60">
-        <circle class="ring-bg" cx="30" cy="30" [attr.r]="26"/>
-        <circle
-          class="ring-fill"
-          cx="30" cy="30"
-          [attr.r]="26"
-          [style.stroke-dasharray]="circumference"
-          [style.stroke-dashoffset]="dashOffset"/>
-      </svg>
-      <span class="countdown-num">{{ seconds }}</span>
-    </div>
-
-    <div class="countdown-labels" *ngIf="duration > 0">
-      <p class="countdown-label">{{ seconds > 0 ? 'Opening in ' + seconds + 's…' : 'Ready!' }}</p>
-      <button *ngIf="showGuestNudge" class="guest-nudge-link" (click)="signInRequested.emit()">
-        Sign in to always open straight away →
-      </button>
-    </div>
-
-    <!-- Bottom slot: optional second provider card ad -->
-    <div class="slot-wrap">
-      <ng-content select="[slot-bottom]"></ng-content>
-    </div>
-
-    <button
-      class="open-btn"
-      [class.ready]="seconds === 0"
-      [disabled]="seconds > 0"
-      (click)="open()">
+    <button class="open-btn" (click)="open()">
       {{ buttonLabel }}
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">

@@ -8,7 +8,6 @@ import { ProviderAvatarComponent } from '@map/features/providers/provider-avatar
 import { DealBoxComponent } from '@map/ui/deal-box/deal-box.component';
 import { experienceColor, experienceIcon, resolveExperienceBookUrl, resolveExperienceDiscount } from '@map/core/utils/experience.utils';
 import { getProviderCategoryLabel } from '@map/core/utils/provider.utils';
-import { AuthService } from '@map/core/services/auth.service';
 
 @Component({
   selector: 'app-experience-detail',
@@ -28,7 +27,6 @@ export class ExperienceDetailComponent {
   private readonly platformId = inject(PLATFORM_ID);
   private readonly document   = inject(DOCUMENT);
   private readonly router     = inject(Router);
-  readonly authService        = inject(AuthService);
 
   get accentColor(): string { return experienceColor(this.provider); }
   get icon(): string { return experienceIcon(this.experience); }
@@ -54,7 +52,6 @@ export class ExperienceDetailComponent {
       if (url && isPlatformBrowser(this.platformId)) window.open(url, '_blank', 'noopener');
       return;
     }
-    if (!this.authService.isLoggedIn()) { this.authService.openLoginModal(); return; }
     this.bookRequested.emit(this.provider);
   }
 }

@@ -2,12 +2,12 @@ import { Component, EventEmitter, Input, OnDestroy, Output, PLATFORM_ID, inject 
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { ProviderDiscount } from '@map/core/models';
 import { isDiscountValid } from '@map/core/utils/provider.utils';
-import { AuthService } from '@map/core/services/auth.service';
 
 /**
  * Shared discount/coupon box — the amber "tap to copy" deal card used by both
  * provider-detail and experience-detail. Renders nothing for an expired/absent
- * discount, and gates the coupon behind sign-in.
+ * discount. The code is shown to everyone: hiding it behind sign-in cost the partners
+ * bookings and gave visitors a reason to leave, not to join.
  */
 @Component({
   selector: 'app-deal-box',
@@ -21,7 +21,6 @@ export class DealBoxComponent implements OnDestroy {
   @Output() couponCopied = new EventEmitter<void>();
 
   private readonly platformId = inject(PLATFORM_ID);
-  readonly authService = inject(AuthService);
 
   isCouponCopied = false;
   private copyTimer?: ReturnType<typeof setTimeout>;

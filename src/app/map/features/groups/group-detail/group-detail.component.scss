@@ -650,8 +650,13 @@
 }
 
 .gd-mp-modal__icon {
-  font-size: 36px;
-  line-height: 1;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--color-charcoal);
+  color: var(--color-primary);
   margin-bottom: 2px;
 }
 

@@ -14,6 +14,7 @@ import { providers } from '@assets/providers.json';
 import { events } from '@assets/events.json';
 import { findExperience, getExperiencePins, resolveExperienceBookUrl } from '@map/core/utils/experience.utils';
 import { getEventVenuePins, upcomingEvents } from '@map/core/utils/event.utils';
+import { FEATURES } from '../../../feature-flags';
 
 @Component({
   selector: 'app-experience-page',
@@ -82,7 +83,7 @@ export class ExperiencePageComponent implements OnInit {
       // Show experiences + events here (no gems).
       this.bridge.showGems.set(false);
       this.bridge.experiencePins.set(getExperiencePins(all));
-      this.bridge.eventVenuePins.set(getEventVenuePins(upcomingEvents(events as MaltaEvent[], new Date())));
+      this.bridge.eventVenuePins.set(FEATURES.EVENTS ? getEventVenuePins(upcomingEvents(events as MaltaEvent[], new Date())) : []);
 
       this.bridge.floatingBackBtnClicked$.pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe(() => this.goBack());

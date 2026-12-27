@@ -11,7 +11,7 @@ import { SeoService } from '@map/core/services/seo.service';
   styleUrl: './privacy.component.scss',
 })
 export class PrivacyComponent implements OnInit {
-  lastUpdated = 'June 2026';
+  lastUpdated = 'December 2026';
 
   private readonly seo = inject(SeoService);
 

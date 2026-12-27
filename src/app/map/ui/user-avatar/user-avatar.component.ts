@@ -235,7 +235,7 @@ export class UserAvatarComponent {
   @Input() isAdmin = false;
 
   // Profile modal inputs — pass context-specific labels from the parent
-  @Input() roleLabel   = '';  // e.g. '👑 Group leader', 'Member'
+  @Input() roleLabel   = '';  // e.g. 'Group leader', 'Member'
   @Input() activeLabel = '';  // e.g. 'Active today'
   // Set to false on avatars where clicking must NOT open the modal (e.g. inside the modal itself)
   @Input() clickable   = true;

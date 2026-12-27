@@ -3,6 +3,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { supabase } from '@map/core/config/supabase.config';
 import { AuthService } from '@map/core/services/auth.service';
 import { LevelDefinition } from '@map/core/utils/level.utils';
+import type { IconName } from '@map/ui/icon/icon.component';
 
 export interface AppNotification {
   id: string;
@@ -20,13 +21,13 @@ export interface AppNotification {
   read_at: string | null;
 }
 
-export const NOTIF_ICONS: Record<AppNotification['type'], string> = {
-  info:         '🔔',
-  level_up:     '🎉',
-  achievement:  '🏆',
-  new_location: '📍',
-  deal:         '🏷️',
-  announcement: '📢',
+export const NOTIF_ICONS: Record<AppNotification['type'], IconName> = {
+  info:         'bell',
+  level_up:     'award',
+  achievement:  'trophy',
+  new_location: 'pin',
+  deal:         'tag',
+  announcement: 'sparkles',
 };
 
 @Injectable({ providedIn: 'root' })
@@ -80,8 +81,8 @@ export class NotificationService {
     await supabase.rpc('create_system_notification', {
       p_user_id:    user.id,
       p_type:       'level_up',
-      p_title:      `You reached ${level.emoji} ${level.name}!`,
-      p_body:       `<p><strong>${level.description}</strong></p><p>🎁 New perk: ${level.perk}</p>`,
+      p_title:      `You reached ${level.name}!`,
+      p_body:       `<p><strong>${level.description}</strong></p><p>New perk: ${level.perk}</p>`,
       p_action_url: '/malta',
     });
   }

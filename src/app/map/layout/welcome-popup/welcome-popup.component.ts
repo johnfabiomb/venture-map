@@ -2,7 +2,7 @@ import { Component, DestroyRef, OnInit, PLATFORM_ID, effect, inject, signal } fr
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { NavigationEnd, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, filter, map, merge, of, take } from 'rxjs';
+import { filter, map } from 'rxjs';
 import { AuthService } from '@map/core/services/auth.service';
 import { SignInFormComponent, FormState } from '@map/ui/sign-in-form/sign-in-form.component';
 import { InAppBrowserService } from '@map/core/services/in-app-browser.service';
@@ -19,19 +19,18 @@ import { BenefitsListComponent } from '@map/ui/benefits-list/benefits-list.compo
         <!-- Welcome content: shown on default and IAB email-input states -->
         <ng-container *ngIf="formState() === 'default' || formState() === 'email-input'">
           <div class="wp-header">
-            <span class="wp-emoji">🗺️</span>
             <img class="wp-photo" src="/assets/images/profile.webp" alt="John Montaño" width="52" height="52" style="flex-shrink:0">
           </div>
-          <p class="wp-hey">Hey, I'm John 👋</p>
-          <h2 class="wp-title">Welcome to My Malta Map!</h2>
-          <p class="wp-sub">I've mapped out my favourite spots — sign in and I'll save yours too.</p>
+          <p class="wp-hey">Hey, I'm John</p>
+          <h2 class="wp-title">Enjoying the Malta Map?</h2>
+          <p class="wp-sub">Sign in to post your photos, rate the places you've been and climb the rankings. It's free.</p>
           <app-benefits-list></app-benefits-list>
         </ng-container>
 
         <app-sign-in-form (stateChange)="formState.set($event)"></app-sign-in-form>
 
         <button *ngIf="formState() === 'default' || formState() === 'email-input'" class="wp-ghost" (click)="dismiss()">
-          Continue as guest
+          Maybe later
         </button>
 
       </div>
@@ -73,12 +72,6 @@ import { BenefitsListComponent } from '@map/ui/benefits-list/benefits-list.compo
       margin-bottom: 18px;
     }
 
-    .wp-emoji {
-      font-size: 56px;
-      line-height: 1;
-      width: 52px;
-      text-align: center;
-    }
 
     .wp-photo {
       width: 52px;
@@ -146,21 +139,30 @@ export class WelcomePopupComponent implements OnInit {
   readonly visible   = signal(false);
   readonly formState = signal<FormState>('default');
   private readonly STORAGE_KEY = 'vm_welcome_shown';
+  private readonly SEEN_KEY    = 'vm_places_seen';
+  private readonly FIRST_KEY   = 'vm_first_visit';
+
+  /**
+   * The pop-up asks for an account only once someone has shown they like the map:
+   * a third place opened, or coming back more than 12 hours after the first visit.
+   * Shown on the first page, it was a wall in front of what people came for.
+   */
+  private static readonly PLACES_BEFORE_ASKING = 3;
+  private static readonly RETURN_AFTER_MS = 12 * 60 * 60 * 1000;
 
   // Pages people arrive at to READ (the 30 Places list is what the Instagram "30"
-  // DM links to). A sign-in wall there blocks the very thing they came for, so the
-  // popup waits for the first map page instead.
-  private static readonly QUIET_PATHS = ['/malta/30-places-2026'];
+  // DM links to), and pages about the account itself: never interrupted.
+  private static readonly QUIET_PATHS = ['/malta/30-places-2026', '/malta/me', '/privacy', '/cookies', '/about', '/contact', '/pay'];
 
   private readonly router     = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private timer?: ReturnType<typeof setTimeout>;
 
   constructor() {
     // Initialize correct IAB state before first render so header/benefits stay visible
     if (isPlatformBrowser(this.platformId) && this.iab.isInAppBrowser()) {
       this.formState.set(this.iab.isAndroid() ? 'android-redirect' : 'email-input');
     }
-
     // Auto-dismiss when sign-in completes
     effect(() => {
       if (this.auth.isLoggedIn() && this.visible()) {
@@ -171,30 +173,49 @@ export class WelcomePopupComponent implements OnInit {
 
   ngOnInit(): void {
     if (!isPlatformBrowser(this.platformId)) return;
-    if (this.auth.isLoggedIn()) return;
-    if (localStorage.getItem(this.STORAGE_KEY)) return;
+    const now = Date.now();
+    const first = Number(localStorage.getItem(this.FIRST_KEY) ?? 0);
+    if (!first) localStorage.setItem(this.FIRST_KEY, String(now));
+    const returning = !!first && now - first > WelcomePopupComponent.RETURN_AFTER_MS;
+    let pagesThisVisit = 0;
+    const onPage = (url: string) => {
+      const path = url.split(/[?#]/)[0].replace(/\/$/, '');
+      pagesThisVisit++;
+      const placesSeen = this.notePlace(path);
+      if (this.auth.isLoggedIn() || localStorage.getItem(this.STORAGE_KEY)) return;
+      if (WelcomePopupComponent.QUIET_PATHS.some(q => path.startsWith(q))) return;
+      const engaged = placesSeen >= WelcomePopupComponent.PLACES_BEFORE_ASKING;
+      // A returning visitor is asked on their second page, never the one they landed on.
+      if (engaged || (returning && pagesThisVisit >= 2)) this.showAfterDelay();
+    };
 
-    // By the time this runs the landing navigation has usually already ended, so
-    // start from the current URL; if one is still in flight, wait for it instead.
-    const current$ = this.router.getCurrentNavigation() ? EMPTY : of(this.router.url);
-    const ended$ = this.router.events.pipe(
+    // The landing navigation has usually ended before this runs: count it from the URL.
+    if (!this.router.getCurrentNavigation()) onPage(this.router.url);
+    this.router.events.pipe(
       filter((e): e is NavigationEnd => e instanceof NavigationEnd),
       map(e => e.urlAfterRedirects),
-    );
-    merge(current$, ended$).pipe(
-      map(url => url.split(/[?#]/)[0].replace(/\/$/, '')),
-      filter(path => !WelcomePopupComponent.QUIET_PATHS.includes(path)),
-      take(1),
       takeUntilDestroyed(this.destroyRef),
-    ).subscribe(() => this.showAfterDelay());
+    ).subscribe(onPage);
+  }
+
+  /** Remembers which places were opened (a few, on this device) and returns how many. */
+  private notePlace(path: string): number {
+    let seen: string[] = [];
+    try { seen = JSON.parse(localStorage.getItem(this.SEEN_KEY) ?? '[]'); } catch { /* corrupt: start again */ }
+    const slug = path.match(/^\/malta\/locations\/([^/]+)$/)?.[1];
+    if (slug && !seen.includes(slug)) {
+      seen = [...seen, slug].slice(-10);
+      localStorage.setItem(this.SEEN_KEY, JSON.stringify(seen));
+    }
+    return seen.length;
   }
 
   private showAfterDelay(): void {
-    setTimeout(() => {
-      if (!this.auth.isLoggedIn()) {
-        this.visible.set(true);
-        localStorage.setItem(this.STORAGE_KEY, '1');
-      }
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      if (this.auth.isLoggedIn() || this.auth.showLoginModal() || localStorage.getItem(this.STORAGE_KEY)) return;
+      this.visible.set(true);
+      localStorage.setItem(this.STORAGE_KEY, '1');
     }, 2500);
   }
 

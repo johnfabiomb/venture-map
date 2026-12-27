@@ -13,7 +13,6 @@ import { GroupsService } from '@map/core/services/groups.service';
 import { AuthService } from '@map/core/services/auth.service';
 import { UserDataService } from '@map/core/services/user-data.service';
 import { SeoService } from '@map/core/services/seo.service';
-import { AnalyticsService } from '@map/core/services/analytics.service';
 import { Location } from '@map/core/models';
 
 @Component({
@@ -28,7 +27,6 @@ export class ExploreTogetherComponent implements OnInit, OnDestroy {
   private readonly destroyRef = inject(DestroyRef);
   readonly router             = inject(Router);
   private readonly seo        = inject(SeoService);
-  private readonly analytics  = inject(AnalyticsService);
   readonly bridge             = inject(MapBridgeService);
   readonly groupsService      = inject(GroupsService);
   readonly authService        = inject(AuthService);
@@ -64,7 +62,6 @@ export class ExploreTogetherComponent implements OnInit, OnDestroy {
         this.router.navigate(['/malta/locations', loc.slug]);
       });
 
-    this.analytics.pageView(window.location.href, 'Explore Together');
   }
 
   ngOnDestroy(): void {

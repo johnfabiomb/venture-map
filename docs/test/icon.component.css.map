@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["src/app/map/ui/icon/icon.component.ts"],
+  "sourcesContent": [":host { display: inline-flex; flex-shrink: 0; line-height: 0; } svg { display: block; }"],
+  "mappings": ";AAAA;AAAQ,WAAA;AAAsB,eAAA;AAAgB,eAAA;;AAAkB;AAAM,WAAA;;",
+  "names": []
+}

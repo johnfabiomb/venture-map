@@ -1,10 +1,13 @@
 import { Injectable, PLATFORM_ID, computed, effect, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { toObservable } from '@angular/core/rxjs-interop';
+import { filter, firstValueFrom, of, timeout } from 'rxjs';
 import { supabase } from '@map/core/config/supabase.config';
 import { AuthService } from '@map/core/services/auth.service';
 import { NotificationService } from '@map/core/services/notification.service';
 import { UserRole } from '@map/core/models';
-import { LEVELS, NEW_LEVEL_DURATION_MS, LevelDefinition, getLevelForXp, getNewLevel } from '@map/core/utils/level.utils';
+import { LevelDefinition, getLevel, getLevelForXp, getNextLevel, levelProgress } from '@map/core/utils/level.utils';
+import { XpResult } from '@map/core/models';
 
 interface CachedUserData {
   savedLocations: string[];
@@ -20,6 +23,11 @@ interface CachedUserData {
 
 const CACHE_KEY = 'vm_ud';
 const CACHE_TTL = 24 * 60 * 60 * 1000;
+/** A guest's saved places live on their phone until they sign in, then join the account. */
+const GUEST_SAVED_KEY = 'vm_saved_guest';
+
+/** The "+30 XP" pill: why, how much, and an id so the same amount twice still re-shows. */
+export interface XpToast { gained: number; reason: string; id: number; }
 
 @Injectable({ providedIn: 'root' })
 export class UserDataService {
@@ -36,6 +44,7 @@ export class UserDataService {
   readonly referralCode   = signal<string | null>(null);
   readonly phone          = signal<string | null>(null);
   readonly levelUpToast   = signal<LevelDefinition | null>(null);
+  readonly xpToast        = signal<XpToast | null>(null);
 
   readonly needsDisplayName = computed(() =>
     this.authService.isLoggedIn() &&
@@ -48,43 +57,15 @@ export class UserDataService {
   readonly isGuide        = computed(() => this.role() === UserRole.Guide);
   readonly canSetPrice    = computed(() => this.isAdmin() || this.isGuide());
 
-  readonly daysSinceRegistration = computed(() => {
-    const createdAt = this.createdAt();
-    return createdAt !== null ? (Date.now() - createdAt) / 86_400_000 : 0;
-  });
+  /** XP is the only input: the same rule the database uses to store `level`. */
+  readonly levelInfo = computed((): LevelDefinition =>
+    this.isAdmin() ? getLevel(6) : getLevelForXp(this.xp()));
 
-  readonly levelInfo = computed(() => {
-    if (this.isAdmin()) return LEVELS.find(l => l.id === 6)!;
-    const createdAt = this.createdAt();
-    if (createdAt !== null && Date.now() - createdAt < NEW_LEVEL_DURATION_MS) {
-      return getNewLevel();
-    }
-    return getLevelForXp(this.xp(), this.daysSinceRegistration());
-  });
-
-  readonly xpProgress = computed(() => {
-    const current = this.levelInfo();
-    if (current.id === 0 || current.id === 6) return 0;
-    const next = LEVELS.find(l => l.id === current.id + 1);
-    if (!next) return 1;
-    const range = next.minXp - current.minXp;
-    if (range <= 0) return 1;
-    return Math.min(1, Math.max(0, (this.xp() - current.minXp) / range));
-  });
+  readonly xpProgress = computed(() => this.isAdmin() ? 1 : levelProgress(this.xp()));
 
   readonly nextLevelXp = computed((): number | null => {
-    const current = this.levelInfo();
-    if (current.id === 0 || current.id === 6) return null;
-    const next = LEVELS.find(l => l.id === current.id + 1);
-    if (!next) return null;
-    return Math.max(0, next.minXp - this.xp());
-  });
-
-  readonly nextLevelDaysLeft = computed((): number => {
-    const current = this.levelInfo();
-    const next = LEVELS.find(l => l.id === current.id + 1);
-    if (!next || next.minDays === 0) return 0;
-    return Math.max(0, Math.ceil(next.minDays - this.daysSinceRegistration()));
+    const next = getNextLevel(this.levelInfo().id);
+    return next && !this.isAdmin() ? Math.max(0, next.minXp - this.xp()) : null;
   });
 
   readonly referralLink = computed(() => {
@@ -93,11 +74,16 @@ export class UserDataService {
   });
 
   private saveDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private xpToastTimer?: ReturnType<typeof setTimeout>;
   private loadedUserId: string | null = null;
+  /** The user whose record (role, XP, saves) has been applied, from the cache or the server. */
+  private readonly loadedFor = signal<string | null>(null);
+  private readonly loadedFor$ = toObservable(this.loadedFor);
 
   constructor() {
     if (isPlatformBrowser(this.platformId)) {
+      // A guest's phone-saved places show from the first frame; sign-in replaces them.
+      this.savedLocations.set(this.readGuestSaved());
       effect(() => {
         const user = this.authService.user();
         const uid = user?.id ?? null;
@@ -115,8 +101,7 @@ export class UserDataService {
           this.loadUserData(user.id);
         } else {
           this.clearAllCaches();
-          this.stopHeartbeat();
-          this.savedLocations.set(new Set());
+          this.savedLocations.set(this.readGuestSaved());
           this.role.set(UserRole.Explorer);
           this.level.set(1);
           this.xp.set(0);
@@ -231,14 +216,29 @@ export class UserDataService {
     if (data.phone !== undefined) this.phone.set(data.phone || null);
   }
 
+  /**
+   * Resolves once the signed-in person's record is applied, so `isAdmin()` and friends are
+   * answers rather than defaults. Immediate for a guest; gives up after 8 s (offline), at
+   * which point the defaults stand.
+   */
+  whenLoaded(): Promise<unknown> {
+    const uid = this.authService.user()?.id;
+    if (!uid) return Promise.resolve();
+    return firstValueFrom(this.loadedFor$.pipe(
+      filter(id => id === uid),
+      timeout({ first: 8000, with: () => of(null) }),
+    ));
+  }
+
   private async loadUserData(uid: string): Promise<void> {
     const cached = this.readCache(uid);
     if (cached) {
       this.applyData(cached);
+      this.loadedFor.set(uid);
       this.fetchAndApply(uid).catch(() => {});
       return;
     }
-    await this.fetchAndApply(uid);
+    try { await this.fetchAndApply(uid); } finally { this.loadedFor.set(uid); }
   }
 
   private async fetchAndApply(uid: string): Promise<void> {
@@ -287,11 +287,11 @@ export class UserDataService {
         }
       }
 
-      // Daily active XP — unique per calendar day
-      const today = new Date().toISOString().split('T')[0];
-      void this.awardXp('daily_active', today);
+      await this.mergeGuestSaved(uid, userData);
 
-      this.startHeartbeat();
+      // Daily active XP: once per calendar day (UTC, as the server checks it)
+      const today = new Date().toISOString().split('T')[0];
+      void this.awardXp('daily_active', today, 'Welcome back');
     } else {
       // handle_new_user trigger normally creates this row — upsert as fallback
       const user = this.authService.user()!;
@@ -299,75 +299,100 @@ export class UserDataService {
       const userData: CachedUserData = {
         savedLocations: [], role: UserRole.Explorer, level: 1, xp: 0, receiveUpdates: true, createdAt: now,
       };
+      // role/level/xp are server-owned (column grants): the defaults apply. Insert-if-missing,
+      // never a merge: a merge would ask to UPDATE id and email, which the grant refuses, and
+      // Postgres checks that privilege even when the row turns out not to exist.
       await supabase.from('users').upsert({
         id:              uid,
         email:           user.email ?? '',
         display_name:    user.user_metadata?.['full_name'] ?? null,
         photo_url:       user.user_metadata?.['avatar_url'] ?? null,
-        role:            UserRole.Explorer,
-        level:           1,
         saved_locations: [],
         receive_updates: true,
-      });
+      }, { onConflict: 'id', ignoreDuplicates: true });
       this.applyData(userData);
       this.writeCache(uid, userData);
     }
   }
 
-  private startHeartbeat(): void {
-    if (!isPlatformBrowser(this.platformId) || this.heartbeatTimer !== null) return;
-    this.heartbeatTimer = setInterval(() => {
-      void this.awardXp('session_active');
-    }, 10 * 60 * 1000);
+  /**
+   * Places saved as a guest join the account on sign-in (union, nothing lost), and
+   * each newly saved one earns its XP like a save made while signed in.
+   */
+  private async mergeGuestSaved(uid: string, userData: CachedUserData): Promise<void> {
+    const guest = this.readGuestSaved();
+    if (!guest.size) return;
+    const merged = [...new Set([...userData.savedLocations, ...guest])];
+    const added = merged.filter(slug => !userData.savedLocations.includes(slug));
+    this.writeGuestSaved(new Set());
+    if (!added.length) return;
+    this.savedLocations.set(new Set(merged));
+    await supabase.from('users').update({ saved_locations: merged }).eq('id', uid);
+    this.writeCache(uid, { ...userData, savedLocations: merged });
+    for (const slug of added) await this.awardXp('location_saved', slug);
   }
 
-  private stopHeartbeat(): void {
-    if (this.heartbeatTimer !== null) {
-      clearInterval(this.heartbeatTimer);
-      this.heartbeatTimer = null;
-    }
+  private readGuestSaved(): Set<string> {
+    if (!isPlatformBrowser(this.platformId)) return new Set();
+    try { return new Set(JSON.parse(localStorage.getItem(GUEST_SAVED_KEY) ?? '[]') as string[]); }
+    catch { return new Set(); }
   }
 
-  async awardXp(action: string, refId?: string): Promise<void> {
+  private writeGuestSaved(slugs: Set<string>): void {
+    try {
+      if (slugs.size) localStorage.setItem(GUEST_SAVED_KEY, JSON.stringify([...slugs]));
+      else localStorage.removeItem(GUEST_SAVED_KEY);
+    } catch {}
+  }
+
+  /** For actions the app witnesses itself (open, save, share, a new day). */
+  async awardXp(action: string, refId?: string, reason?: string): Promise<void> {
     if (!isPlatformBrowser(this.platformId)) return;
-    const user = this.authService.user();
-    if (!user) return;
-
-    const prevLevel = this.level();
+    if (!this.authService.user()) return;
 
     const { data, error } = await supabase.rpc('award_xp', {
       p_action: action,
       p_ref_id: refId ?? null,
     });
+    const r = data as Record<string, unknown> | null;
+    if (error || !r || r['error']) return;
+    this.applyXpResult(
+      { gained: Number(r['gained'] ?? 0), xp: Number(r['xp'] ?? this.xp()), level: Number(r['level'] ?? this.level()) },
+      reason,
+    );
+  }
 
-    if (error || !data || (data as Record<string, unknown>)['error'] ||
-        (data as Record<string, unknown>)['capped'] || (data as Record<string, unknown>)['duplicate']) return;
+  /**
+   * Every XP-paying answer from the server comes through here: the signals and cache
+   * follow the server's numbers, the "+N XP" pill shows when there is a reason to say,
+   * and a new level gets its own moment and a notification.
+   */
+  applyXpResult(result: XpResult, reason?: string): void {
+    const user = this.authService.user();
+    if (!user) return;
+    const prevLevel = this.levelInfo().id;
 
-    const newXp    = (data as Record<string, unknown>)['xp']    as number;
-    const newLevel = (data as Record<string, unknown>)['level']  as number;
-
-    this.xp.set(newXp);
-    this.level.set(newLevel);
-
+    this.xp.set(result.xp);
+    this.level.set(result.level);
     const cached = this.readCache(user.id);
-    if (cached) this.writeCache(user.id, { ...cached, xp: newXp, level: newLevel });
+    if (cached) this.writeCache(user.id, { ...cached, xp: result.xp, level: result.level });
 
-    if (newLevel > prevLevel) {
-      const levelDef = LEVELS.find(l => l.id === newLevel);
-      if (levelDef) {
-        this.levelUpToast.set(levelDef);
-        setTimeout(() => {
-          if (this.levelUpToast()?.id === levelDef.id) this.levelUpToast.set(null);
-        }, 3500);
-        void this.notificationService.createLevelUpNotification(levelDef);
-      }
+    if (result.gained > 0 && reason) {
+      clearTimeout(this.xpToastTimer);
+      this.xpToast.set({ gained: result.gained, reason, id: Date.now() });
+      this.xpToastTimer = setTimeout(() => this.xpToast.set(null), 2600);
+    }
+
+    const now = this.levelInfo();
+    if (now.id > prevLevel && !this.isAdmin()) {
+      this.levelUpToast.set(now);
+      setTimeout(() => { if (this.levelUpToast()?.id === now.id) this.levelUpToast.set(null); }, 4000);
+      void this.notificationService.createLevelUpNotification(now);
     }
   }
 
   async toggleSaveLocation(slug: string): Promise<void> {
     const user = this.authService.user();
-    if (!user) { this.authService.openLoginModal(); return; }
-
     const isSaved = this.savedLocations().has(slug);
     this.savedLocations.update(s => {
       const n = new Set(s);
@@ -375,8 +400,10 @@ export class UserDataService {
       return n;
     });
 
+    if (!user) { this.writeGuestSaved(this.savedLocations()); return; }
+
     if (!isSaved) {
-      void this.awardXp('location_saved', slug);
+      void this.awardXp('location_saved', slug, 'Place saved');
     }
 
     if (this.saveDebounceTimer !== null) clearTimeout(this.saveDebounceTimer);

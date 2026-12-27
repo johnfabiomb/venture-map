@@ -104,7 +104,7 @@ Always use these vars in component SCSS. Never hardcode `#F4A922`, `#e5e7eb`, et
       <app-panel-shell ...>
     </div>
   </div>
-  <app-footer></app-footer>
+  <app-tab-bar></app-tab-bar>      <!-- the map's one navigation (replaced the footer) -->
 </div>
 ```
 
@@ -143,7 +143,7 @@ Mobile behaviour is automatic: panel stacks below map at 62vh with `margin-top: 
 ```
 The `.chip` base is global. `filter-bar.component.scss` overrides sizing for the floating filter bar — that's the only valid override.
 
-**Map filter bar is one single-select row** (`filter-bar.component.ts`): `All · Gems · Experiences · Events · Caves · Beaches · Historical · Gozo · Comino` — content types first, then gem themes. Picking a type shows only that type's pins; picking a theme shows gems filtered to it. The bar injects the bridge directly (no `@Output`) and **derives its active chip from bridge state** (`mapLayers` + `filters`) so it never drifts. `bridge.mapLayers` (`MapLayers` signal, all types on by default) controls visibility; `MapExploreComponent`'s `effect()` maps active types → `experiencePins`/`eventVenuePins`; the map's `showGems` input hides location pins when Gems isn't shown. Keep it simple — don't reintroduce a "Deals" chip (it's the Experiences type) or stacked sub-filter rows.
+**Map filter bar is one single-select row** (`filter-bar.component.ts`): `All · Gems · Experiences · Events · Caves · Beaches · Historical · Gozo · Comino`: content types first, then gem themes. Each chip carries a line icon from `ui/icon/` (never an emoji), and the Events chip is left out while `FEATURES.EVENTS` is off or nothing is upcoming, so it never leads to an empty page. Picking a type shows only that type's pins; picking a theme shows gems filtered to it. The bar injects the bridge directly (no `@Output`) and **derives its active chip from bridge state** (`mapLayers` + `filters`) so it never drifts. `bridge.mapLayers` (`MapLayers` signal, all types on by default) controls visibility; `MapExploreComponent`'s `effect()` maps active types → `experiencePins`/`eventVenuePins`; the map's `showGems` input hides location pins when Gems isn't shown. Keep it simple — don't reintroduce a "Deals" chip (it's the Experiences type) or stacked sub-filter rows.
 
 ---
 
@@ -256,8 +256,9 @@ Routes are prerendered via **`prerender-routes.txt`** (project root). Every rout
 /malta/list                       (location list)
 /malta/deals                      (deals)
 /malta/30-places-2026             (top places editorial)
+/malta/explorers                  (latest photos + reviews, rankings; /malta/leaderboard redirects here)
 /malta/providers/santa-maria-watersports
-/malta/locations/:slug            (all 74 location detail pages — see prerender-routes.txt)
+/malta/locations/:slug            (all 69 location detail pages, see prerender-routes.txt)
 /pay, /privacy, /cookies, /about, /contact
 ```
 > The booking app (`/book*`, `/bookings*`, `/pay/success`) is intentionally **NOT prerendered and `noindex`** — no SEO is wanted for it yet. Its routes are served by `docs/404.html` (which `make-404.js` marks `noindex` + a booking OG card). Don't add booking routes to `prerender-routes.txt` or the sitemap.
@@ -318,15 +319,17 @@ analyticsService.event(name: string, params: Record<string, any>)  // fires a cu
 ```
 
 **Rules:**
-- Every new **page component** must fire `analyticsService.pageView(window.location.href, 'Page Title')` in `ngOnInit` (browser-only — guard with `isPlatformBrowser`)
-- Every significant **user interaction** (opening a location, navigating to a map point, clicking a CTA) should fire a named `analyticsService.event()`
-- `analyticsService` is currently wired only into `map.component.ts` (location opens) and `location-detail.component.ts` (navigation, recommendations, explore). Static pages (`/about`, `/contact`, etc.) do **not** currently fire pageView — add it if tracking those matters
+- **Page views are sent in ONE place:** `AnalyticsService.trackPageViews()`, started once from `AppComponent`'s constructor. It sends a `page_view` after every `NavigationEnd` (one tick later, so the page has set its title), skips a repeat of the same path, and never tracks `/book`, `/bookings` or `/pay` (`UNTRACKED`). **Never call `pageView()` from a component**: that is how a page gets counted twice, and why only three pages were ever counted before.
+- Every significant **user interaction** (opening a location, navigating to a map point, clicking a CTA, posting) should fire a named `analyticsService.event()`
 
 **Existing event names to stay consistent with:**
 - `location_view` — params: `location_title`, `location_id`, `location_tags`
 - `navigate_to_point` — params: `location_title`, `point_type`
 - `recommendation_click` — params: `from_location`, `to_location`
 - `explore_malta_click` — params: `from_location`
+- `place_visited`: params `location_slug`, `onsite`
+- `photo_posted`: params `location_slug`
+- `review_posted`: params `location_slug`, `rating`, `with_text`
 
 ---
 
@@ -336,9 +339,12 @@ Feature flags live in `src/app/map/feature-flags.ts` and are swapped at build ti
 
 | Flag | dev (`ng serve`) | staging | production |
 |---|---|---|---|
-| `FEATURES.PROMOTIONS` | `true` | `true` | `false` (flip to `true` when ready) |
+| `FEATURES.PROMOTIONS` | `true` | `true` | `true` |
 | `FEATURES.ROUTE_BUILDER` | `false` | `false` | `false` |
 | `FEATURES.GROUPS` | `true` | `true` | `true` (teaser visible to all; per-user Supabase field controls real access) |
+| `FEATURES.EVENTS` | `false` | `false` | `false` (off while `events.json` is empty) |
+
+**Events is switched off** (27 Dec 2026, no events listed yet). With `FEATURES.EVENTS` false there is no Events chip, no event pins, no "nearby events" on place pages, no "What's on" tile on Top 30, and `/malta/events` redirects to the map. To switch it back on once `events.json` holds upcoming events: set `EVENTS: true` in all three flag files, add `/malta/events` back to `prerender-routes.txt`, and restore its `url(...)` line in `scripts/generate-sitemap.js` (left there as a comment).
 
 **Per-user feature access (Groups early access):**
 - `FEATURES.GROUPS = true` shows the teaser to all users (locked state)
@@ -391,7 +397,7 @@ GitHub Pages serves each file for its path (query ignored), so crawlers get a re
 | `src/app/app.routes.ts` | Root router — combines booking and map route files |
 | `src/app/map/map.routes.ts` | All map module routes |
 | `src/app/booking/booking.routes.ts` | All booking module routes |
-| `src/app/map/map-root.component.ts` | Map module root — all map overlays (auth modal, welcome popup, modals, PWA prompt). The welcome popup skips `QUIET_PATHS` (the 30 Places page) and shows on the first other page instead |
+| `src/app/map/map-root.component.ts` | Map module root: all map overlays (auth modal, welcome popup, XP toast, modals, PWA prompt). The welcome popup asks for an account only once someone has shown they like the map: a third place opened, or a return 12 h after the first visit (`welcome-popup.component.ts`), never on the first page |
 | `src/app/booking/core/db/supabase.bookings.ts` | Bookings Supabase client (jm-bookings project; swapped at build time — see `angular.json` fileReplacements) |
 | `src/environments/supabase.bookings.production.ts` | Production bookings Supabase config |
 | `src/app/booking/core/services/bookings-auth.service.ts` | Bookings auth — Google OAuth + magic link; org-scoped access via `org_members` (role `owner`/`admin`). **Never `await` a Supabase call inside `onAuthStateChange` — defer with `setTimeout(0)` or the client deadlocks.** Also owns the **worker scope** (`staffId`, `staff`, `activeStaff`, `isOrgScope`, `setActiveStaff`, `loadStaff`) — a second axis beside `orgId`, persisted in the SAME localStorage entry (⚠ `persistCache()` writes it and `readCache()` must read it back — omitting the key there silently reverted the scope on every page load) and **cleared whenever the org changes** (a staff id from another org filters every query to zero rows). `BookingDataService.scoped(q)` is the single place that applies it to a query; pages must not re-filter themselves. Money rule: a worker scope shows **Contribution** (revenue − direct costs); overheads belong to the organization and are excluded — see `documentation/WORKER_SCOPE_AND_WORK_TASKS.md` |
@@ -458,7 +464,20 @@ GitHub Pages serves each file for its path (query ignored), so crawlers get a re
 | `src/app/map/core/utils/geo.utils.ts` | `haversineKm()`, `haversineM()` distance helpers |
 | `src/app/map/core/utils/route-drawing.ts` | Builds OpenLayers features from `mapPoints[]` |
 | `src/app/map/core/utils/location-tracker.ts` | GPS dot + heading cone on the map |
-| `src/app/map/core/utils/level.utils.ts` | Level thresholds and XP computation |
+| `src/app/map/core/utils/level.utils.ts` | The six levels (name, icon, threshold, perk). **Thresholds mirror `level_for_xp()` in the map database, which is the source of truth**: the server stores the level, the app only reads it and draws the progress bar. A level is XP and nothing else; never add day gates or a "New" state back, they made the app show a level the database and the rankings did not use |
+| `src/app/map/core/services/community.service.ts` | Everything explorers post: ratings per place (`ratings` signal, read by the Places list), a place's reviews/photos/visits, the Explorers feed, rankings, `xp_rules` (`rules`), and the writes (`postReview`, `uploadPhoto`, `markVisited`, `toggleLike`, `report`, `deletePost`, admin `adminQueue`/`adminSetHidden`). **Every write is an RPC**, never a table insert. Photos are resized in the browser and uploaded to the public `place-photos` bucket as `{user_id}/{uuid}.webp` plus a thumbnail; if the RPC then fails the files are removed again, because a file nothing points at is never shown or cleaned up |
+| `src/app/map/core/guards/admin.guard.ts` | `adminMatch`: async `canMatch` for `/malta/admin`. It waits for `AuthService.ready` and `UserDataService.whenLoaded()` before reading `isAdmin()`; a synchronous check ran before the account loaded and a bookmarked admin URL fell through to "not found" |
+| `src/app/map/core/utils/location-search.util.ts` | `searchLocations()`: the one place search, used by the map search overlay, the Places list and the not-found page. Matches title, area, tags and keywords, forgives one typo from 4 letters and two from 5 (`editsApart`), and returns results ordered by how well they match |
+| `src/app/map/features/community/` | `place-community` (the "From explorers" block on a place: visited, photo, rate + review, photos grid, reviews), `photo-viewer`, `post-author` (name + level badge), `post-menu` (report / delete). Your own posts show their like count and never a Like button |
+| `src/app/map/features/explorers/` | `/malta/explorers`: Latest (photos + reviews from everyone) and Rankings (this month / all time) |
+| `src/app/map/features/me/` | `/malta/me`: your level and XP, counts, saved places, notifications and account; for a guest, what joining gives them |
+| `src/app/map/features/map/map-search/` | The search overlay on the map (the filter bar's Search button) |
+| `src/app/map/layout/tab-bar/` | The map's one navigation: Map, Places, Top 30, Explorers, Me. `[fixed]="true"` pins it on pages that scroll; inside the map layout it sits in the flow where the footer was. The Me tab shows your avatar and the unread notification count |
+| `src/app/map/layout/xp-toast/` | The XP pill after an award and the level-up card. Fed by `UserDataService.applyXpResult()` with what the server returned, never with a number the app worked out |
+| `src/app/map/pages/admin/community-moderation/` | The admin Community tab (default tab): reported and hidden posts first, Hide / Show again / Delete. Three reports hide a post on their own; only a person brings it back |
+| `src/app/map/pages/not-found/` | Unknown URLs and unknown place slugs. Keeps the address as typed and offers the closest place from `searchLocations` |
+| `src/app/map/ui/icon/` | The map's line-icon set (`IconName`). Use it for every icon; never an emoji or a typed symbol |
+| `src/app/map/ui/star-rating/` | Stars for display (`[value]`) or picking (`[editable]="true"`, `(picked)`) |
 | `src/app/map/core/utils/provider.utils.ts` | `resolveProviderColor()`, `getProviderCategoryLabel()` |
 | `src/app/map/core/config/supabase.config.ts` | Supabase client singleton (staging); swapped at build time for production config |
 | `src/app/map/core/models/timestamp.ts` | Drop-in `Timestamp` wrapper used throughout groups feature |
@@ -467,7 +486,7 @@ GitHub Pages serves each file for its path (query ignored), so crawlers get a re
 | `src/app/map/features/map/deals/` | Exclusive Deals map page |
 | `src/app/map/features/map/list/` | Browse Locations map page |
 | `src/app/map/features/locations/location-page/` | Location detail route — SEO, back navigation |
-| `src/app/map/features/locations/location-detail/` | Location detail panel content |
+| `src/app/map/features/locations/location-detail/` | Location detail panel content. **Google Maps comes first in the panel, above the photos, as plain `<a>` links to a PIN (`googleMapsPinUrl` in `core/utils/geo.utils.ts`), open to everyone.** Never a directions link: a route starts wherever the visitor is, which for someone planning from abroad is a route across Europe, and the mode belongs to them in Google Maps. Never behind sign-in, a countdown or an ad card (the old 10 s guest interstitial was removed on purpose, 2026-12-27). The spot is the big button; car park / kayak starts are smaller ones under it, one per distinct start across routes |
 | `src/app/map/features/providers/provider-page/` | Provider detail route — SEO, Book Now, back navigation |
 | `src/app/map/features/providers/provider-detail/` | Provider detail panel content |
 | `src/app/map/features/groups/groups-list/` | Explore Together list + create form at `/malta/groups` |
@@ -483,13 +502,16 @@ GitHub Pages serves each file for its path (query ignored), so crawlers get a re
 | `src/app/map/ui/sign-in-form/` | Shared sign-in form used by auth modal + welcome popup |
 | `src/app/map/ui/user-avatar/` | User avatar with level border animation |
 | `src/app/map/features/map/map/` | OpenLayers map component |
-| `src/assets/locations.json` | All 74 location records |
+| `src/assets/locations.json` | All 69 location records |
 | `src/assets/providers.json` | All provider/deal records |
-| `supabase/schema.sql` | Full PostgreSQL schema — tables, RLS, triggers, RPCs. Re-run updated RPCs in Supabase SQL Editor after changes |
+| `supabase/schema.sql` | Full PostgreSQL schema for the MAP database (gaivtfmxcngjndadaelz): tables, RLS, triggers, RPCs, the end state a fresh database is built from. **Changes to the live database go in a dated, idempotent file in `supabase/map-migrations/`** and the same end state goes into `schema.sql`. **Never re-run the whole `schema.sql` on the live database**: its seed section resets `location_aggregate_stats` to the baseline numbers |
+| `supabase/map-places.sql` | Generated by `scripts/generate-places-sql.js` (part of `prebuild`) from `locations.json`: the `places` table every review, photo and visit must point at. Apply it after adding a location, or posts on the new place are refused |
 
 ---
 
 ## Navigation & Routing
+
+**The map's navigation is the tab bar** (`layout/tab-bar/`): Map (`/malta`), Places (`/malta/list`), Top 30 (`/malta/30-places-2026`), Explorers (`/malta/explorers`), Me (`/malta/me`). The tab a URL belongs to is decided in one function (`tabFor`): everything that opens on the map (places, deals, events, providers) belongs to Map; saved places, notifications and admin belong to Me. There is no footer and no "Explore" pop-up menu any more; a new map page either belongs to one of the five tabs or does not need navigation. `/malta/leaderboard` redirects to `/malta/explorers`. `**` and unknown place slugs render `NotFoundComponent` in place (the URL stays as typed). `/malta/admin` is guarded by `adminMatch` (async, waits for the account).
 
 Routes are split by module: `src/app/map/map.routes.ts` owns all map routes; `src/app/booking/booking.routes.ts` owns all booking routes. `src/app/app.routes.ts` combines them. All map-adjacent pages use `/malta/*`.
 
@@ -577,7 +599,15 @@ Malta events (parties, pool days, concerts) from the GetYourTickets **affiliate*
 
 ---
 
+### Community & XP (map): `features/community`, `/malta/explorers`, `/malta/me`
+
+Explorers mark places visited, post photos, rate and review, like and report. **The server owns all of it:** every write is a `SECURITY DEFINER` RPC (`mark_visited`, `add_place_photo`, `post_review`, `toggle_like`, `report_post`, `delete_post`, admin `admin_set_hidden`) and every XP point goes through `_grant_xp(uid, action, ref)`, which reads the **`xp_rules`** table (amount, once per place, per-place cap, daily cap). The levels sheet lists `xp_rules`, so the app can never promise an amount the database does not pay. Clients may award only rules marked `client_awardable` (via `award_xp`), and never the community ones. On-site check-in: `mark_visited` takes the phone's coordinates and pays the `place_visited_onsite` bonus within 400 m of the spot. Three reports hide a post (`hidden`) until an admin shows it again; deleting a post takes back the XP it earned (`moderation` entries). **Write holes closed:** `users` has column-level INSERT/UPDATE grants only (`display_name, photo_url, saved_locations, receive_updates`, + `phone` on update) and `xp_events` is not client-writable; **a new column the app writes to `users` must be added to that GRANT**, or the whole statement fails with `42501` (which is why the fallback upsert in `UserDataService` uses `ignoreDuplicates`). Migration: `supabase/map-migrations/2026-12-27-community-and-levels.sql`, then `supabase/map-places.sql`.
+
+---
+
 ## OL Map Controls
+
+**Start view:** the map opens fitted to both islands in whatever box it has (`fitMalta`, `MALTA_ISLANDS`), not at one fixed zoom, so a desktop is filled as well as a phone. In the All view, promo pins (experiences, events) join the places only once the visitor zooms in `PROMO_ZOOM_STEP` past that whole-islands view (`wholeMaltaZoom()`), so the first look is calm on every screen. The base tiles render on their own canvas (`className: 'ol-layer-base'`) so the softer look in `styles.scss` filters the streets and never the pins.
 
 **Basemap tiles:** keyless **OpenStreetMap** raster (`tile.openstreetmap.org`), set in `map-functions.ts`. We used CARTO Voyager until CARTO retired free anonymous tiles and started watermarking them "API KEY REQUIRED". To go back to the cleaner Voyager look, get a free key at `carto.com/basemaps/apikey` and append `?api_key=…` to the `rastertiles/voyager` URLs.
 

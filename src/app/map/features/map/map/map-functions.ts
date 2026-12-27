@@ -20,6 +20,9 @@ export const createMap = (center: Coordinate, zoom: number, target: string) => n
     controls: defaultControls({ rotate: false, zoom: false }),
     layers: [
         new TileLayer({
+            // Own class so the base map renders to its own canvas: the warm, softer look in
+            // styles.scss (.ol-layer-base) then filters the streets and never the pins above.
+            className: 'ol-layer-base',
             // Standard OpenStreetMap raster tiles — keyless. Replaced CARTO Voyager,
             // which retired free anonymous tiles and now stamps unauthenticated
             // requests with an "API KEY REQUIRED" watermark. To restore the cleaner

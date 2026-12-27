@@ -23,11 +23,10 @@ import { BenefitsListComponent } from '@map/ui/benefits-list/benefits-list.compo
         <!-- Header + title hidden when form shows its own full-screen state -->
         <ng-container *ngIf="formState() === 'default' || formState() === 'email-input'">
           <div class="modal-header">
-            <span class="modal-emoji">🗺️</span>
             <img class="modal-photo" src="/assets/images/profile.webp" alt="John Montaño" width="52" height="52">
           </div>
-          <p class="modal-hey">Hey, I'm John 👋</p>
-          <h2 class="modal-title">It's way better signed in</h2>
+          <p class="modal-hey">Hey, I'm John</p>
+          <h2 class="modal-title">{{ auth.loginReason() ?? "It's way better signed in" }}</h2>
         </ng-container>
 
         <app-benefits-list *ngIf="formState() === 'default' || formState() === 'email-input'"></app-benefits-list>
@@ -41,7 +40,7 @@ import { BenefitsListComponent } from '@map/ui/benefits-list/benefits-list.compo
         <button class="modal-guest"
           *ngIf="formState() === 'default' || formState() === 'email-input'"
           (click)="auth.closeLoginModal()">
-          Maybe later — continue as guest
+          Maybe later, continue as guest
         </button>
 
       </div>
@@ -99,13 +98,6 @@ import { BenefitsListComponent } from '@map/ui/benefits-list/benefits-list.compo
       align-items: center;
       gap: 10px;
       margin-bottom: 18px;
-    }
-
-    .modal-emoji {
-      font-size: 56px;
-      line-height: 1;
-      width: 52px;
-      text-align: center;
     }
 
     .modal-photo {

@@ -12,7 +12,7 @@ import { UserDataService } from '@map/core/services/user-data.service';
   template: `
     <app-modal [showClose]="!isFirstLogin" maxWidth="360px" (closeRequested)="onDismiss()">
       <div class="ep">
-        <h2 class="ep__title">{{ isFirstLogin ? 'What should we call you? 👋' : 'Edit profile' }}</h2>
+        <h2 class="ep__title">{{ isFirstLogin ? 'What should we call you?' : 'Edit profile' }}</h2>
         <p class="ep__sub" *ngIf="isFirstLogin">Add your name so others can recognise you in groups and chats.</p>
 
         <!-- Avatar picker -->

@@ -10,11 +10,12 @@ import { GroupsService } from '@map/core/services/groups.service';
 import { UserDataService } from '@map/core/services/user-data.service';
 import { Group, GroupMember } from '@map/core/models/group.model';
 import { GroupRole } from '@map/core/models';
+import { IconComponent } from '@map/ui/icon/icon.component';
 
 @Component({
   selector: 'app-group-members-modal',
   standalone: true,
-  imports: [CommonModule, AppModalComponent, UserAvatarComponent, ConfirmPopupComponent],
+  imports: [CommonModule, AppModalComponent, UserAvatarComponent, ConfirmPopupComponent, IconComponent],
   templateUrl: './group-members-modal.component.html',
   styleUrl: './group-members-modal.component.scss',
 })
@@ -62,7 +63,7 @@ export class GroupMembersModalComponent implements OnInit {
   }
 
   memberRoleLabel(m: GroupMember): string {
-    return m.role === GroupRole.Leader ? '👑 Group leader' : 'Member';
+    return m.role === GroupRole.Leader ? 'Group leader' : 'Member';
   }
 
   formatLastActive(ts: unknown): string {

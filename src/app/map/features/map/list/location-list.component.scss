@@ -19,42 +19,34 @@
   padding: 10px 0 8px;
 }
 
-.search-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 16px 8px;
-}
-
 .search-wrap {
   position: relative;
   display: flex;
   align-items: center;
-  flex: 1;
-  min-width: 0;
+  margin: 0 16px 8px;
 }
 
 .search-icon {
   position: absolute;
   left: 12px;
   color: var(--color-text-light);
-  font-size: 13px;
   pointer-events: none;
 }
 
 .search-input {
   width: 100%;
-  height: 38px;
-  border-radius: var(--radius-lg);
+  height: 42px;
+  border-radius: 999px;
   border: 1px solid var(--color-border);
   background: var(--color-bg-muted);
-  padding: 0 36px 0 34px;
-  font-size: 14px;
+  padding: 0 40px 0 36px;
+  font: inherit;
+  font-size: 16px; // 16px keeps iOS from zooming into the field
   color: var(--color-text-base);
   outline: none;
   transition: border-color var(--transition), background var(--transition);
 
-  &::placeholder { color: var(--color-text-light); }
+  &::placeholder { color: var(--color-text-light); font-size: 14px; }
   &:focus {
     border-color: var(--color-primary);
     background: var(--color-bg);
@@ -65,84 +57,80 @@
 
 .search-clear {
   position: absolute;
-  right: 10px;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--radius-sm);
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
   border: none;
   background: #d1d5db;
   color: #fff;
-  font-size: 10px;
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   padding: 0;
 
   &:hover { background: var(--color-text-light); }
 }
 
-.sort-inline {
+.sort-seg {
   display: flex;
-  align-items: center;
   gap: 4px;
-  flex-shrink: 0;
-  max-width: 120px;
-  opacity: 1;
-  overflow: hidden;
-  transition: max-width 0.25s ease, opacity 0.2s ease;
+  margin: 0 16px 8px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--color-bg-muted);
 
-  .search-row--focused & {
-    max-width: 0;
-    opacity: 0;
-    pointer-events: none;
+  button {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 34px;
+    border: none;
+    border-radius: 999px;
+    background: none;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-text-muted);
+    cursor: pointer;
+    transition: background var(--transition), color var(--transition);
+
+    &.active { background: var(--color-bg); color: var(--color-text-base); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1); }
+    &:disabled { cursor: progress; }
   }
+}
+
+.locate-note {
+  margin: -2px 16px 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #b45309;
 }
 
 .filter-chips {
   display: flex;
   gap: 6px;
-  padding: 0 16px 8px;
+  padding: 0 16px 2px;
   overflow-x: auto;
   scrollbar-width: none;
   &::-webkit-scrollbar { display: none; }
-}
 
-.sort-btn {
-  width: 38px;
-  height: 38px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  font-size: 15px;
-  font-weight: 500;
-  padding: 0;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--color-border);
-  background: var(--color-bg-muted);
-  color: #4b5563;
-  cursor: pointer;
-  transition: background var(--transition), color var(--transition), box-shadow var(--transition);
-
-  &:hover { background: #dde0e5; color: var(--color-text-base); }
-
-  &.active {
-    background: var(--color-primary);
-    border-color: var(--color-primary);
-    color: #fff;
-    font-weight: 600;
-    box-shadow: 0 2px 8px var(--color-primary-shadow);
-  }
-
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 32px;
+    font-family: inherit;
   }
 }
 
 // ── Deals banner ──────────────────────────────────────────
 .deals-banner {
+  width: 100%;
+  font: inherit;
+  text-align: left;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -168,18 +156,25 @@
 }
 
 .deals-banner__icon {
-  font-size: 22px;
-  line-height: 1;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--color-charcoal);
+  color: var(--color-primary);
   flex-shrink: 0;
 }
 
 .deals-banner__title {
+  display: block;
   font-size: 13px;
   font-weight: 700;
   color: #92400e;
 }
 
 .deals-banner__sub {
+  display: block;
   font-size: 11px;
   color: #b45309;
   margin-top: 2px;
@@ -191,7 +186,7 @@
   gap: 5px;
   font-size: 12px;
   font-weight: 700;
-  color: var(--color-primary);
+  color: var(--color-primary-deep);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -213,6 +208,8 @@
   padding: 10px;
   cursor: pointer;
   border: 1px solid rgba(0, 0, 0, 0.06);
+  color: inherit;
+  text-decoration: none;
   transition: box-shadow var(--transition), transform var(--transition);
 
   &:active { transform: scale(0.99); }
@@ -257,6 +254,9 @@
 }
 
 .loc-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   font-size: 12px;
   font-weight: 600;
   color: var(--color-text-secondary);
@@ -270,15 +270,43 @@
   gap: 5px;
 }
 
-.loc-distance {
-  font-size: 11px;
+.loc-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
   color: var(--color-text-muted);
-  font-weight: 500;
 }
 
+.loc-distance {
+  font-weight: 700;
+  color: var(--color-primary-deep);
+  &::before { content: '·'; margin-right: 8px; color: var(--color-text-light); font-weight: 400; }
+}
+
+.loc-rating app-icon { color: var(--color-primary); }
+
 .empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
   text-align: center;
-  color: var(--color-text-light);
+  color: var(--color-text-muted);
   font-size: 14px;
-  padding: 48px 0;
+  padding: 40px 0;
+  p { margin: 0; }
+}
+
+.empty__btn {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-bg);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--color-text-base);
+  cursor: pointer;
 }

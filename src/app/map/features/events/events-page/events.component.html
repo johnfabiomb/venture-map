@@ -9,39 +9,57 @@
   (bodyDragEnd)="bridge.panel.onDragEnd($event)">
 
   <div class="events">
-    <!-- Compact filters: three small dropdowns -->
-    <div class="events__filters">
-      <select class="events__select" aria-label="When" (change)="setPeriod($any($event.target).value)">
-        <option *ngFor="let p of periodFilters" [value]="p.id" [selected]="activePeriod() === p.id">{{ p.label }}</option>
-      </select>
-      <select class="events__select" aria-label="Day" (change)="setDay($any($event.target).value)">
-        <option *ngFor="let d of dayFilters" [value]="d.id" [selected]="activeDay() === d.id">{{ d.label }}</option>
-      </select>
-      <select class="events__select" aria-label="Type" (change)="setCategory($any($event.target).value)">
-        <option *ngFor="let c of categoryFilters" [value]="c.id" [selected]="activeCategory() === c.id">{{ c.id === 'all' ? 'All types' : c.label }}</option>
-      </select>
-    </div>
-
-    <!-- Venue filter active -->
-    <div class="events__venue-filter" *ngIf="selectedVenue() as v">
-      <span><i class="fa-solid fa-location-dot"></i> {{ v }}</span>
-      <button (click)="clearVenue()">Clear ✕</button>
-    </div>
-
-    <div class="events__count">{{ filtered().length }} event{{ filtered().length === 1 ? '' : 's' }}</div>
-
-    <div class="events__list">
-      <app-event-card
-        *ngFor="let e of filtered()"
-        [event]="e"
-        [now]="now"
-        (selected)="openEvent($event)">
-      </app-event-card>
-
-      <div class="events__empty" *ngIf="filtered().length === 0">
-        No events match these filters — try “All dates”.
+    @if (!hasUpcoming) {
+      <!-- Nothing listed at all: say so plainly and point somewhere useful, no dead filters. -->
+      <div class="events__none">
+        <span class="events__none-icon"><app-icon name="ticket" [size]="26" /></span>
+        <p class="events__none-title">No events listed right now</p>
+        <p class="events__none-text">New parties, concerts and pool days in Malta appear here as soon as tickets go on sale.</p>
+        <div class="events__none-links">
+          <a class="events__btn events__btn--primary" routerLink="/malta/list">Browse places</a>
+          <a class="events__btn" routerLink="/malta/30-places-2026">30 Places 2026</a>
+        </div>
       </div>
-    </div>
+    } @else {
+      <!-- Compact filters: three small dropdowns -->
+      <div class="events__filters">
+        <select class="events__select" aria-label="When" (change)="setPeriod($any($event.target).value)">
+          @for (p of periodFilters; track p.id) {
+            <option [value]="p.id" [selected]="activePeriod() === p.id">{{ p.label }}</option>
+          }
+        </select>
+        <select class="events__select" aria-label="Day" (change)="setDay($any($event.target).value)">
+          @for (d of dayFilters; track d.id) {
+            <option [value]="d.id" [selected]="activeDay() === d.id">{{ d.label }}</option>
+          }
+        </select>
+        <select class="events__select" aria-label="Type" (change)="setCategory($any($event.target).value)">
+          @for (c of categoryFilters; track c.id) {
+            <option [value]="c.id" [selected]="activeCategory() === c.id">{{ c.id === 'all' ? 'All types' : c.label }}</option>
+          }
+        </select>
+      </div>
+
+      @if (selectedVenue(); as v) {
+        <div class="events__venue-filter">
+          <span><app-icon name="pin" [size]="14" /> {{ v }}</span>
+          <button type="button" (click)="clearVenue()" aria-label="Show every venue"><app-icon name="close" [size]="14" /> Clear</button>
+        </div>
+      }
+
+      <div class="events__count">{{ filtered().length }} event{{ filtered().length === 1 ? '' : 's' }}</div>
+
+      <div class="events__list">
+        @for (e of filtered(); track e.id) {
+          <app-event-card [event]="e" [now]="now" (selected)="openEvent($event)" />
+        } @empty {
+          <div class="events__empty">
+            <p>No events match these filters.</p>
+            <button type="button" class="events__btn" (click)="clearFilters()">Show all events</button>
+          </div>
+        }
+      </div>
+    }
   </div>
 
 </app-panel-shell>

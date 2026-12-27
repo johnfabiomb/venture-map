@@ -10,8 +10,13 @@ const providers = JSON.parse(fs.readFileSync(path.join(__dirname, '../src/assets
 const locArray      = Array.isArray(locs)      ? locs      : (locs.locations      ?? locs);
 const providerArray = Array.isArray(providers) ? providers : (providers.providers ?? providers);
 
+// Every page is a folder on GitHub Pages (/malta/list/index.html), so the address without
+// the trailing slash 301s to the one with it. List the final address, the same one each
+// page declares as canonical, or Search Console reports every entry as a redirect.
+const withSlash = p => (p.endsWith('/') ? p : `${p}/`);
+
 const url = (loc, priority, changefreq, extra = '') => `  <url>
-    <loc>${BASE}${loc}</loc>
+    <loc>${BASE}${withSlash(loc)}</loc>
     <lastmod>${today}</lastmod>
     <changefreq>${changefreq}</changefreq>
     <priority>${priority}</priority>${extra}
@@ -25,12 +30,14 @@ const homeExtra = `
     </image:image>`;
 
 const staticUrls = [
-  url('/malta',               '1.0', 'weekly',  homeExtra),
+  url('/',                    '1.0', 'weekly'),
+  url('/malta',               '0.9', 'weekly',  homeExtra),
   url('/malta/list',          '0.7', 'weekly'),
   url('/malta/deals',         '0.7', 'weekly'),
-  url('/malta/events',        '0.7', 'daily'),
+  // /malta/events is left out while FEATURES.EVENTS is off: url('/malta/events', '0.7', 'daily')
   url('/malta/groups',        '0.6', 'weekly'),
   url('/malta/30-places-2026','0.6', 'monthly'),
+  url('/malta/explorers',     '0.6', 'daily'),
   url('/about',               '0.4', 'monthly'),
   url('/contact',             '0.4', 'monthly'),
   url('/privacy',             '0.4', 'monthly'),
@@ -58,4 +65,4 @@ ${[...staticUrls, ...locationUrls, ...providerUrls, ...experienceUrls].join('\n'
 
 fs.writeFileSync(path.join(__dirname, '../src/sitemap.xml'), sitemap);
 const total = staticUrls.length + locationUrls.length + providerUrls.length + experienceUrls.length;
-console.log(`Sitemap generated — ${total} URLs (${today})`);
+console.log(`Sitemap generated: ${total} URLs (${today})`);

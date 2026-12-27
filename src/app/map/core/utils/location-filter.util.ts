@@ -1,3 +1,4 @@
+import type { IconName } from '@map/ui/icon/icon.component';
 import { Difficulty, Island, Location } from '@map/core/models';
 
 export function toLocationSlug(title: string): string {
@@ -27,7 +28,7 @@ export function normalizeForSearch(str: string): string {
 export interface FilterOption {
   id: FilterId;
   label: string;
-  emoji: string;
+  icon: IconName;
 }
 
 export interface FilterContext {
@@ -37,15 +38,15 @@ export interface FilterContext {
 export type FilterId = 'deals' | 'beach' | 'cave' | 'historical' | 'hidden' | 'easy' | 'hard' | 'gozo' | 'comino';
 
 export const FILTER_OPTIONS: FilterOption[] = [
-  { id: 'deals',      label: 'Deals',       emoji: '🏷️' },
-  { id: 'hidden',     label: 'Hidden Gems', emoji: '💎' },
-  { id: 'cave',       label: 'Caves',       emoji: '🪨' },
-  { id: 'beach',      label: 'Beaches',     emoji: '🏖️' },
-  { id: 'historical', label: 'Historical',  emoji: '🏛️' },
-  { id: 'easy',       label: 'Easy',        emoji: '🚶' },
-  { id: 'hard',       label: 'Hard',        emoji: '🥾' },
-  { id: 'gozo',       label: 'Gozo',        emoji: '⛵' },
-  { id: 'comino',     label: 'Comino',      emoji: '🏝️' },
+  { id: 'deals',      label: 'Deals',       icon: 'tag' },
+  { id: 'hidden',     label: 'Hidden Gems', icon: 'gem' },
+  { id: 'cave',       label: 'Caves',       icon: 'mountain' },
+  { id: 'beach',      label: 'Beaches',     icon: 'sun' },
+  { id: 'historical', label: 'Historical',  icon: 'landmark' },
+  { id: 'easy',       label: 'Easy',        icon: 'footprints' },
+  { id: 'hard',       label: 'Hard',        icon: 'flame' },
+  { id: 'gozo',       label: 'Gozo',        icon: 'sailboat' },
+  { id: 'comino',     label: 'Comino',      icon: 'anchor' },
 ];
 
 export function matchesFilter(location: Location, filter: FilterId, ctx?: FilterContext): boolean {
@@ -78,6 +79,13 @@ export function getIslandLabel(location: Location): string | null {
   return null;
 }
 
+/** "Gozo-Xagħra" → "Xagħra, Gozo"; "Mellieħa" → "Mellieħa, Malta"; "Comino" → "Comino". */
+export function formatArea(location: Location): string {
+  const island = getIslandLabel(location) ?? 'Malta';
+  const place = (location.locality ?? '').replace(/^(Gozo|Comino)-/, '').trim();
+  return !place || place === island ? island : `${place}, ${island}`;
+}
+
 export function difficultyColor(difficulty: Difficulty): string {
   switch (difficulty) {
     case Difficulty.Easy:     return '#22c55e';
@@ -86,29 +94,7 @@ export function difficultyColor(difficulty: Difficulty): string {
   }
 }
 
-export interface LocationPublicStats {
-  views: number;
-  saves: number;
-  shares: number;
-}
-
-function slugHash(slug: string, seed: number): number {
-  let h = seed;
-  for (let i = 0; i < slug.length; i++) {
-    h = ((h * 31) + slug.charCodeAt(i)) | 0;
-  }
-  return Math.abs(h);
-}
-
-/** Deterministic simulated public stats for a location slug. */
-export function locationPublicStats(slug: string): LocationPublicStats {
-  return {
-    views:  0,   // 500–2499
-    saves:  0,     // 30–299
-    shares: 0,      // 8–102
-  };
-}
-
+/** 1234 → "1.2K". */
 export function fmtStatCount(n: number): string {
   return n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K' : String(n);
 }

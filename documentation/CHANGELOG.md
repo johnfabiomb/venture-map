@@ -6,6 +6,45 @@ All notable changes to Venture Map are recorded here.
 
 ## [Unreleased]
 
+### Added (Malta Map refresh, 27 Dec 2026)
+- **Explorers rate, review and post photos of every place, and earn XP for it.** A "From explorers" block on each place: *I've been here* (+20 XP, +30 more when the phone is at the spot), *Add a photo* (+25, up to three per place), a star rating (+10) and a review (+30 from 40 characters), likes (+5 to the author, never on your own post) and reporting (three reports hide a post until an admin decides). Every write goes through a `SECURITY DEFINER` RPC and every XP point through `_grant_xp` and the `xp_rules` table, which the levels sheet reads, so the app can no longer promise amounts the database does not pay. Migration: `supabase/map-migrations/2026-12-27-community-and-levels.sql`.
+- **Explorers page** at `/malta/explorers`: the latest photos and reviews from everyone, plus the rankings for this month and all time. `/malta/leaderboard` redirects to it.
+- **Me page** at `/malta/me`: level, XP to the next one, your visits, reviews and photos, saved places and notifications; for a guest, what joining gives them.
+- **Tab bar** (Map, Places, Top 30, Explorers, Me) on every map page, replacing the footer and the "Explore" pop-up menu.
+- **Not found page** for unknown URLs and unknown place slugs: keeps the address as typed and suggests the place it most likely meant.
+- **Search that forgives typos** on the map and in the Places list (`core/utils/location-search.util.ts`): "blue grota", "dingli clifs" and "popey" all find their place.
+- **Admin Community tab**, now the default: reported and hidden posts first, with Hide, Show again and Delete (deleting takes back the XP the post earned).
+- `supabase/map-places.sql`, generated from `locations.json` by `scripts/generate-places-sql.js` (now part of `prebuild`), so the database knows every place a post can belong to.
+
+### Changed (Malta Map refresh, 27 Dec 2026)
+- **One level rule.** The level comes from XP alone (150, 500, 1,500, 4,000, 10,000 for levels 2 to 6) and a trigger keeps it on the row. The app used to add day gates and a "New" first day, so its toasts showed one level while the database and the rankings used another. Earning XP shows a toast, and a level up shows a card.
+- XP for keeping a tab open (`session_active`, 5 XP every 10 minutes) is retired; it paid for forgotten tabs.
+- **Place page rebuilt**: gallery, 30 Places number, a facts row (area, explorers' rating, difficulty), Getting there, From explorers, Around this spot, Close by, and a dock that stays on screen (Open in Google Maps, Save, Share).
+- **Places list**: Near me / Top rated / A-Z. Near me asks for the location only when tapped (the list used to ask on load), Top rated leads with the explorers' ratings, distances show once the location is known, and rows use small thumbnails instead of full photos.
+- **Guests can save places** on their device; they move to the account on sign-in.
+- **Coupons are shown to everyone**, no longer blurred behind sign-in, and an expired deal falls back to the provider's live one (`activeDiscount`).
+- **The welcome pop-up waits** until a third place is opened or the visitor comes back after 12 hours, and asks them to join the explorers instead of standing in front of the first page.
+- **The map opens fitted to the screen**: both islands fill a desktop instead of a third of it. In the All view, promo pins wait until the visitor zooms in past that whole-islands view, so the first look is calm on any screen. The base map is softened (`.ol-layer-base`) so the pins stand out.
+- Filter chips use line icons, and the Events chip hides itself while nothing is upcoming. The events page has an empty state.
+- **Events is switched off** until events are listed (`FEATURES.EVENTS: false`): no chip, pins, nearby events or Top 30 tile, `/malta/events` redirects to the map, and the page is out of `prerender-routes.txt` and the sitemap (97 URLs).
+- Emoji replaced by line icons in sign-in, the install prompt, 30 Places, groups, notifications and admin. Long dashes removed from the place and deal texts.
+- The app is called **Malta Map** in titles, `index.html` and the manifest (`start_url` `/malta/`).
+- 24 photos over 500 KB shrunk (31.3 MB to 8.8 MB in total); `convert-to-webp.js` now caps the size and longest edge of new photos.
+- **Analytics sends a page view for every public page**, from `AnalyticsService.trackPageViews` in `AppComponent` (only three pages sent one before). Booking and payment pages are never tracked.
+- **Sitemap** URLs carry the trailing slash GitHub Pages redirects to; `/` and `/malta/explorers` added, `/malta/leaderboard` replaced in `prerender-routes.txt`.
+
+### Fixed (Malta Map refresh, 27 Dec 2026)
+- **Any signed-in user could make themselves admin.** `users` had a table-level UPDATE grant under an "update own row" policy, so a PATCH could set `role`, `xp` and `level`. Now column-level grants cover only what the app writes, and `xp_events` is no longer writable by clients. Lives in the migration above, which must be applied to the live database.
+- `/malta/admin` opened from a bookmark showed "not found": the route check ran before the account had loaded. `adminMatch` (`core/guards/admin.guard.ts`) waits for it.
+- The account fallback insert in `UserDataService` would have failed under the new column grants on a returning user; it now only inserts when the row is missing.
+- The "Explore together" tile on the 30 Places page led most visitors to a locked "Coming soon" teaser; it is now "Explorers' photos" and opens the Explorers page.
+
+### Changed
+- **Google Maps is the first thing on every place, open to everyone, with nothing in between.** It used to sit behind a second "Google Maps" tab, and a guest who tapped a button waited 10 s on a card with a deal ad and an event ad ("sign in to skip") before Google Maps opened. The tabs are gone: a big "Open in Google Maps" button now sits right under the place name, above the photos, and the car park / kayak start points are smaller buttons under it. They are plain links, so a phone hands them straight to the Google Maps app.
+  - **A pin, never a route.** The buttons used to be directions links (`maps/dir`, driving for parking, walking for the rest), which start wherever the visitor is: someone planning from abroad got a route across Europe. They now open a pin on the exact coordinates (`googleMapsPinUrl`), and the visitor picks car, foot or bus in Google Maps. The group meeting-point link uses the same helper.
+  - The waiting card now only does its other job, the coupon before Book Now, and no longer counts down. Its ad slots, the countdown and the guest nudge are removed, with the bridge signals that fed them.
+  - The sign-in pop-up no longer offers "Open Google Maps instantly, no wait", which is now true for everyone.
+
 ### Fixed
 - **An invoice now follows its booking's client and worker** (§43). Change a booking's client and the invoice went on billing the previous one for good: wrong name, wrong VAT number, wrong billing address on the PDF, and the send dialog pre-filling the previous client's email. The invoice carries its OWN `client_id`/`staff_id`/`contact_name`, seeded from the booking by `save_invoice` and then never revisited — the booking form sends only line items and `save_invoice` PATCHES, so nothing ever wrote them again. (Reported 30 Nov: "I changed the client to another client, and I still see the old client.")
   - The invoice keeping its own copy is deliberate and stays: it is what lets a detached invoice still name who it bills. What was missing was keeping the two in step while the booking still exists, so `update_booking` now carries the change across.

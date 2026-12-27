@@ -1,0 +1,165 @@
+<app-panel-shell
+  title="Me"
+  (closeRequested)="close()"
+  (dragStart)="bridge.panel.onDragStart($event)"
+  (dragMove)="bridge.panel.onDragMove($event)"
+  (dragEnd)="bridge.panel.onDragEnd($event)"
+  (bodyDragStart)="bridge.panel.startDrag($event)"
+  (bodyDragMove)="bridge.panel.onDragMove($event)"
+  (bodyDragEnd)="bridge.panel.onDragEnd($event)">
+
+  <div class="me">
+    @if (auth.isLoggedIn()) {
+      <!-- Level card -->
+      <button type="button" class="me-card" (click)="levelsModal.open()">
+        <app-user-avatar [photoURL]="auth.userPhotoURL()" [displayName]="auth.userDisplayName()" size="lg"
+          [level]="level().id" [isAdmin]="userData.isAdmin()" [clickable]="false" />
+        <span class="me-card__body">
+          <span class="me-card__name">{{ auth.userDisplayName() }}</span>
+          <span class="me-card__level"><app-icon [name]="level().icon" [size]="13" [stroke]="2.4" /> {{ level().name }} · Level {{ level().id }}</span>
+          @if (next(); as n) {
+            <span class="me-card__bar"><span [style.width.%]="pct()"></span></span>
+            <span class="me-card__hint">{{ userData.xp() | number }} XP · {{ toGo() | number }} to {{ n.name }}</span>
+          } @else {
+            <span class="me-card__hint">{{ userData.xp() | number }} XP · the top level</span>
+          }
+        </span>
+        <app-icon class="me-card__chev" name="forward" [size]="16" />
+      </button>
+
+      <!-- What you've done. Never a 0 before the numbers arrive: it tells someone who just posted they did nothing. -->
+      @if (!statsFailed()) {
+        @let s = stats();
+        <div class="me-stats" [attr.aria-busy]="!s">
+          <div class="me-stat">
+            <strong>@if (s) { {{ visited().length }}<small>/{{ totalPlaces }}</small> } @else { <span class="me-stat__wait"></span> }</strong>
+            <span>visited</span>
+          </div>
+          <div class="me-stat"><strong>@if (s) { {{ s.reviews }} } @else { <span class="me-stat__wait"></span> }</strong><span>reviews</span></div>
+          <div class="me-stat"><strong>@if (s) { {{ s.photos }} } @else { <span class="me-stat__wait"></span> }</strong><span>photos</span></div>
+          <div class="me-stat"><strong>@if (s) { {{ s.likes }} } @else { <span class="me-stat__wait"></span> }</strong><span>likes</span></div>
+        </div>
+      }
+      <a class="me-link me-link--soft" routerLink="/malta/explorers">
+        <app-icon name="trophy" [size]="16" /> See where you rank <app-icon class="me-link__chev" name="forward" [size]="14" />
+      </a>
+    } @else {
+      <!-- Guest -->
+      <div class="me-pitch">
+        <img class="me-pitch__photo" src="/assets/images/profile.webp" alt="" width="56" height="56">
+        <h2 class="me-pitch__title">Join the Malta Map explorers</h2>
+        <p class="me-pitch__sub">Free, with Google or your email. It takes ten seconds.</p>
+        <app-benefits-list />
+        <button type="button" class="me-btn me-btn--primary" (click)="auth.openLoginModal('Join the Malta Map explorers')">Sign in</button>
+      </div>
+    }
+
+    <!-- Saved -->
+    <section class="me-sec">
+      <div class="me-sec__head">
+        <h3><app-icon name="bookmark" [size]="15" /> Saved {{ auth.isLoggedIn() ? '' : 'on this phone' }}</h3>
+        @if (saved().length) { <a routerLink="/malta/saved">See all</a> }
+      </div>
+      @if (saved().length) {
+        <div class="me-strip">
+          @for (loc of saved(); track loc.slug) {
+            <button type="button" class="me-thumb" (click)="openPlace(loc)">
+              <img [src]="loc.card ?? loc.img" [alt]="loc.title" loading="lazy">
+              <span>{{ loc.title }}</span>
+            </button>
+          }
+        </div>
+      } @else {
+        <p class="me-empty">Tap the bookmark on any place to keep it here.</p>
+      }
+    </section>
+
+    @if (auth.isLoggedIn()) {
+      <!-- Visited -->
+      <section class="me-sec">
+        <div class="me-sec__head"><h3><app-icon name="footprints" [size]="15" /> Places you've been</h3></div>
+        @if (visited().length) {
+          <div class="me-strip">
+            @for (v of visited(); track v.slug) {
+              <button type="button" class="me-thumb" (click)="openPlace(v.location)">
+                <img [src]="v.location.card ?? v.location.img" [alt]="v.location.title" loading="lazy">
+                @if (v.onsite) { <span class="me-thumb__tick" title="Checked in on the spot"><app-icon name="check" [size]="11" [stroke]="3" /></span> }
+                <span>{{ v.location.title }}</span>
+              </button>
+            }
+          </div>
+        } @else {
+          <p class="me-empty">Been somewhere on the map? Open it and tap "I've been here".</p>
+        }
+      </section>
+
+      <!-- Invite -->
+      @if (userData.referralLink()) {
+        <button type="button" class="me-invite" (click)="copyInvite()">
+          <span class="me-invite__icon"><app-icon name="gift" [size]="18" /></span>
+          <span class="me-invite__text">
+            <span class="me-invite__title">Invite a friend</span>
+            <span class="me-invite__sub">
+              @if (referXp()) { +{{ referXp() }} XP when they join with your link } @else { Share your link }
+            </span>
+          </span>
+          <span class="me-invite__cta">{{ copied() ? 'Copied' : 'Share' }}</span>
+        </button>
+      }
+
+      <!-- Settings -->
+      <nav class="me-list" aria-label="Account">
+        <a class="me-row" routerLink="/malta/notifications">
+          <app-icon name="bell" [size]="17" /> <span>Notifications</span>
+          @if (notifications.unreadCount() > 0) { <span class="me-row__count">{{ notifications.unreadCount() }}</span> }
+          <app-icon class="me-row__chev" name="forward" [size]="14" />
+        </a>
+        <button type="button" class="me-row" (click)="toggleUpdates()" role="switch" [attr.aria-checked]="userData.receiveUpdates()">
+          <app-icon name="mail" [size]="17" /> <span>Email me new spots</span>
+          <span class="me-switch" [class.on]="userData.receiveUpdates()"><span></span></span>
+        </button>
+        <button type="button" class="me-row" (click)="editProfileModal.open('edit')">
+          <app-icon name="edit" [size]="17" /> <span>Edit profile</span>
+          <app-icon class="me-row__chev" name="forward" [size]="14" />
+        </button>
+        @if (userData.isAdmin()) {
+          <a class="me-row" routerLink="/malta/admin">
+            <app-icon name="shield" [size]="17" /> <span>Admin panel</span>
+            <app-icon class="me-row__chev" name="forward" [size]="14" />
+          </a>
+        }
+        <a class="me-row" [href]="facebookGroup" target="_blank" rel="noopener">
+          <app-icon name="users" [size]="17" /> <span>Malta explorers on Facebook</span>
+          <app-icon class="me-row__chev" name="external" [size]="14" />
+        </a>
+        <button type="button" class="me-row me-row--danger" (click)="signOut()" [disabled]="signOutState() !== 'idle'">
+          <app-icon name="logout" [size]="17" /> <span>Sign out</span>
+        </button>
+      </nav>
+    } @else {
+      <nav class="me-list" aria-label="More">
+        <a class="me-row" [href]="facebookGroup" target="_blank" rel="noopener">
+          <app-icon name="users" [size]="17" /> <span>Malta explorers on Facebook</span>
+          <app-icon class="me-row__chev" name="external" [size]="14" />
+        </a>
+      </nav>
+    }
+
+    <p class="me-version">Malta Map v{{ version }}</p>
+  </div>
+</app-panel-shell>
+
+@if (signOutState() !== 'idle') {
+  <app-modal [showClose]="false" maxWidth="300px">
+    <div class="me-so">
+      @if (signOutState() === 'busy') {
+        <div class="me-so__spinner"></div>
+        <p class="me-so__title">Signing you out...</p>
+      } @else {
+        <div class="me-so__check"><app-icon name="check" [size]="22" [stroke]="2.8" /></div>
+        <p class="me-so__title">Signed out</p>
+        <p class="me-so__sub">See you next time!</p>
+      }
+    </div>
+  </app-modal>
+}

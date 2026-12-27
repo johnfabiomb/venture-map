@@ -14,6 +14,8 @@ import {
   matchesTopPlaceFilter, resolveTopPlaces,
 } from './top-places.data';
 import { TopPlacesState } from './top-places.state';
+import { IconComponent } from '@map/ui/icon/icon.component';
+import { TabBarComponent } from '@map/layout/tab-bar/tab-bar.component';
 
 const PLACES = resolveTopPlaces(TOP_PLACES_2026, locations as Location[]);
 
@@ -26,7 +28,7 @@ const DIFFICULTY_LABEL: Record<TopPlace['difficulty'], string> = {
 @Component({
   selector: 'app-top-places',
   standalone: true,
-  imports: [RouterModule],
+  imports: [RouterModule, IconComponent, TabBarComponent],
   templateUrl: './top-places.component.html',
   styleUrl: './top-places.component.scss',
 })
@@ -58,7 +60,6 @@ export class TopPlacesComponent {
   constructor() {
     this.seo.setTrendPage(PLACES);
     if (this.isBrowser) {
-      this.analytics.pageView(window.location.href, '30 Places to Visit in Malta');
       this.restoreScrollAfterNavigation();
     }
   }

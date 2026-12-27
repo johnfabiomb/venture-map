@@ -1,23 +1,24 @@
 import { Component } from '@angular/core';
+import { IconComponent, IconName } from '@map/ui/icon/icon.component';
 
-const BENEFITS: { icon: string; text: string }[] = [
-  { icon: '⭐', text: 'Level up and get benefits — unlock more as you explore Malta' },
-  { icon: '🧭', text: "Don't explore alone — meet people who love Malta as much as you" },
-  { icon: '🔖', text: 'Save your favourite spots and revisit them anytime' },
-  { icon: '🎟️', text: 'Get real discounts from local partners I trust' },
-  { icon: '⚡', text: 'Open Google Maps instantly — no wait' },
-  { icon: '📶', text: 'Browse the map offline, even without signal' },
-  { icon: '🔔', text: 'Get notified when I add new spots to the map' },
+const BENEFITS: { icon: IconName; text: string }[] = [
+  { icon: 'camera',   text: 'Post your photos and reviews of the places you explore' },
+  { icon: 'award',    text: 'Earn XP for every visit, photo and review, and level up' },
+  { icon: 'trophy',   text: 'Climb the Malta Explorers rankings, all time and this month' },
+  { icon: 'bookmark', text: 'Keep your saved places on every device' },
+  { icon: 'users',    text: 'Join or start a group to explore together' },
+  { icon: 'bell',     text: 'Hear first when I add new spots to the map' },
 ];
 
 @Component({
   selector: 'app-benefits-list',
   standalone: true,
+  imports: [IconComponent],
   template: `
     <ul class="benefits-list">
       @for (b of benefits; track b.icon) {
         <li>
-          <span class="benefits-list__icon">{{ b.icon }}</span>
+          <span class="benefits-list__icon"><app-icon [name]="b.icon" [size]="17" /></span>
           <span>{{ b.text }}</span>
         </li>
       }
@@ -48,9 +49,9 @@ const BENEFITS: { icon: string; text: string }[] = [
     }
 
     .benefits-list__icon {
-      font-size: 18px;
       flex-shrink: 0;
-      line-height: 1;
+      display: inline-flex;
+      color: var(--color-primary-deep);
     }
   `],
 })

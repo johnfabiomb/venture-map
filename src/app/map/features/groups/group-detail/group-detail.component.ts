@@ -21,11 +21,12 @@ import { GroupsService } from '@map/core/services/groups.service';
 import { AuthService } from '@map/core/services/auth.service';
 import { UserDataService } from '@map/core/services/user-data.service';
 import { SeoService } from '@map/core/services/seo.service';
-import { AnalyticsService } from '@map/core/services/analytics.service';
 import { GroupFullError, GroupMember, LeaderMustTransferError } from '@map/core/models/group.model';
 import { GroupStatus, Location } from '@map/core/models';
+import { googleMapsPinUrl } from '@map/core/utils/geo.utils';
 
 import { locations } from '@assets/locations.json';
+import { IconComponent } from '@map/ui/icon/icon.component';
 
 @Component({
   selector: 'app-group-detail',
@@ -34,7 +35,7 @@ import { locations } from '@assets/locations.json';
     CommonModule, FormsModule,
     PanelShellComponent, UserAvatarComponent, ConfirmPopupComponent,
     MemberAvatarsComponent, AppModalComponent, ShareButtonComponent,
-    GroupChatComponent, GroupMembersModalComponent, GroupEditFormComponent,
+    GroupChatComponent, GroupMembersModalComponent, GroupEditFormComponent, IconComponent,
   ],
   templateUrl: './group-detail.component.html',
   styleUrl: './group-detail.component.scss',
@@ -46,7 +47,6 @@ export class GroupDetailComponent implements OnInit, OnDestroy {
   private readonly route      = inject(ActivatedRoute);
   readonly router             = inject(Router);
   private readonly seo        = inject(SeoService);
-  private readonly analytics  = inject(AnalyticsService);
   readonly bridge             = inject(MapBridgeService);
   readonly groupsService      = inject(GroupsService);
   readonly authService        = inject(AuthService);
@@ -207,7 +207,7 @@ export class GroupDetailComponent implements OnInit, OnDestroy {
   get meetingPointMapsUrl(): string {
     const mp = this.group?.meetingPoint;
     if (!mp) return '';
-    return `https://www.google.com/maps?q=${mp.lat},${mp.lon}`;
+    return googleMapsPinUrl(mp.lat, mp.lon);
   }
 
   get isMuted(): boolean {
@@ -272,7 +272,6 @@ export class GroupDetailComponent implements OnInit, OnDestroy {
 
     if (this.isMember) this.groupsService.updateLastActive(this.groupId);
 
-    this.analytics.pageView(window.location.href, 'Group Detail');
   }
 
   ngOnDestroy(): void {

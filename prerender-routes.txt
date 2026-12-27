@@ -2,7 +2,6 @@
 /malta
 /malta/list
 /malta/deals
-/malta/events
 /malta/groups
 /malta/providers/santa-maria-watersports
 /malta/providers/block-hotel-gozo
@@ -97,5 +96,5 @@
 /malta/providers/yippee-malta
 /malta/providers/gozo-kayak-tours
 /malta/experiences/gozo-kayak-sea-caves
-/malta/leaderboard
+/malta/explorers
 /malta/locations/hidden-pool-qala

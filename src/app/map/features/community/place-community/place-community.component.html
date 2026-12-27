@@ -1,0 +1,198 @@
+<section class="pc" aria-labelledby="pc-title">
+  <header class="pc__head">
+    <h2 class="pc__title" id="pc-title">From explorers</h2>
+    @if (data(); as d) {
+      <div class="pc__summary">
+        @if (d.summary.ratingAvg !== null) {
+          <span class="pc__stat pc__stat--rating">
+            <app-icon name="star" [size]="14" [filled]="true" />
+            <strong>{{ d.summary.ratingAvg.toFixed(1) }}</strong>
+            <span class="pc__muted">({{ d.summary.ratingCount }})</span>
+          </span>
+        }
+        @if (d.summary.visitCount) {
+          <span class="pc__stat"><app-icon name="footprints" [size]="14" /> {{ d.summary.visitCount }} been here</span>
+        }
+        @if (d.summary.photoCount) {
+          <span class="pc__stat"><app-icon name="camera" [size]="14" /> {{ d.summary.photoCount }} {{ d.summary.photoCount === 1 ? 'photo' : 'photos' }}</span>
+        }
+      </div>
+    }
+  </header>
+
+  @if (loading()) {
+    <div class="pc__skeleton" aria-hidden="true">
+      <span></span><span></span><span></span>
+    </div>
+  } @else if (failed()) {
+    <div class="pc__error">
+      <span>Couldn't load what explorers shared.</span>
+      <button type="button" class="pc__link" (click)="load()">Try again</button>
+    </div>
+  } @else if (data()) {
+    @let d = data()!;
+
+    <!-- Actions: visited, photo -->
+    <div class="pc__actions">
+      @if (mine()?.visited) {
+        <div class="pc__visited">
+          <app-icon name="checkCircle" [size]="18" />
+          <span>{{ mine()!.onsite ? 'Checked in here' : "You've been here" }}</span>
+          @if (!mine()!.onsite && near()) {
+            <button type="button" class="pc__chip pc__chip--gold" [disabled]="busy() === 'visit'" (click)="markVisited()">
+              Check in now
+              @if (xp()('place_visited_onsite')) { <span class="pc__xp">+{{ xp()('place_visited_onsite') }} XP</span> }
+            </button>
+          }
+          <button type="button" class="pc__link pc__link--quiet" [disabled]="busy() === 'visit'" (click)="unmarkVisited()">Undo</button>
+        </div>
+      } @else {
+        <button type="button" class="pc__btn pc__btn--primary" [disabled]="busy() === 'visit'" (click)="markVisited()">
+          <app-icon [name]="near() ? 'pin' : 'footprints'" [size]="17" />
+          <span class="pc__btn-text">
+            <span class="pc__btn-label">{{ near() ? "I'm here now" : "I've been here" }}</span>
+            @if (xp()(near() ? 'place_visited_onsite' : 'place_visited'); as n) {
+              <span class="pc__xp">+{{ near() ? n + xp()('place_visited') : n }} XP</span>
+            }
+          </span>
+        </button>
+      }
+
+      <button type="button" class="pc__btn" [disabled]="busy() === 'photo'" (click)="choosePhoto()">
+        <app-icon name="camera" [size]="17" />
+        <span class="pc__btn-text">
+          <span class="pc__btn-label">Add a photo</span>
+          @if (xp()('photo_posted') && (mine() === null || mine()!.photoXpLeft > 0)) {
+            <span class="pc__xp">+{{ xp()('photo_posted') }} XP</span>
+          }
+        </span>
+      </button>
+      <input #fileInput type="file" accept="image/*" hidden (change)="onPhotoPicked($event)">
+    </div>
+
+    @if (photoDraft(); as draft) {
+      <div class="pc__draft">
+        <img class="pc__draft-img" [src]="draft.preview" alt="Your photo">
+        <div class="pc__draft-side">
+          <input class="pc__input" type="text" maxlength="200" placeholder="Say something about it (optional)"
+            [ngModel]="photoCaption()" (ngModelChange)="photoCaption.set($event)">
+          <div class="pc__row">
+            <button type="button" class="pc__link pc__link--quiet" [disabled]="busy() === 'photo'" (click)="cancelPhoto()">Cancel</button>
+            <button type="button" class="pc__btn pc__btn--primary pc__btn--sm" [disabled]="busy() === 'photo'" (click)="postPhoto()">
+              {{ busy() === 'photo' ? 'Posting...' : 'Post photo' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
+    @if (notice(); as n) {
+      <p class="pc__notice" [class.pc__notice--error]="n.error" role="status">{{ n.text }}</p>
+    }
+
+    <!-- Rate + review -->
+    <div class="pc__rate">
+      <div class="pc__rate-row">
+        <!-- The reward stays beside its label, so a narrow screen wraps the stars, never the badge alone. -->
+        <span class="pc__rate-label">
+          {{ mine()?.review ? 'Your rating' : 'Rate this place' }}
+          @if (!mine()?.review && xp()('place_rated')) {
+            <span class="pc__xp pc__xp--soft">+{{ xp()('place_rated') }} XP</span>
+          }
+        </span>
+        <app-star-rating [value]="draftRating()" [editable]="true" [size]="26" (picked)="pickRating($event)" />
+      </div>
+
+      @if (writing()) {
+        <div class="pc__write">
+          <textarea class="pc__input pc__textarea" rows="3" maxlength="1000"
+            placeholder="What should the next explorer know? Best time, the path, where to park..."
+            [ngModel]="draftBody()" (ngModelChange)="draftBody.set($event)"></textarea>
+          <div class="pc__row">
+            <span class="pc__hint">
+              @if (bodyLeft() > 0 && xp()('place_reviewed')) {
+                {{ bodyLeft() }} more characters for +{{ xp()('place_reviewed') }} XP
+              } @else if (xp()('place_reviewed')) {
+                Nice, that's a review worth +{{ xp()('place_reviewed') }} XP
+              }
+            </span>
+            <span class="pc__row-end">
+              <button type="button" class="pc__link pc__link--quiet" (click)="cancelReview()">Cancel</button>
+              <button type="button" class="pc__btn pc__btn--primary pc__btn--sm" [disabled]="busy() === 'review' || draftRating() < 1" (click)="submitReview()">
+                {{ busy() === 'review' ? 'Posting...' : (mine()?.review ? 'Update' : 'Post') }}
+              </button>
+            </span>
+          </div>
+        </div>
+      } @else if (mine()?.review) {
+        @let r = mine()!.review!;
+        @if (r.body) { <p class="pc__mine text-multiline">"{{ r.body }}"</p> }
+        <button type="button" class="pc__link" (click)="writing.set(true)">
+          <app-icon name="edit" [size]="13" /> {{ r.body ? 'Edit your review' : 'Add a few words' }}
+        </button>
+      }
+    </div>
+
+    <!-- Photos -->
+    @if (d.photos.length) {
+      <div class="pc__grid">
+        @for (p of d.photos; track p.id; let i = $index) {
+          <button type="button" class="pc__thumb" (click)="viewerIndex.set(i)" [attr.aria-label]="'Photo by ' + p.author.name">
+            <img [src]="p.thumbUrl" [alt]="p.caption || 'Photo of ' + title() + ' by ' + p.author.name" loading="lazy" decoding="async">
+            @if (p.likeCount) {
+              <span class="pc__thumb-likes"><app-icon name="heart" [size]="11" [filled]="true" /> {{ p.likeCount }}</span>
+            }
+          </button>
+        }
+      </div>
+    } @else {
+      <button type="button" class="pc__empty" (click)="choosePhoto()">
+        <app-icon name="image" [size]="22" />
+        <span>Be the first to share a photo of {{ title() }}</span>
+      </button>
+    }
+
+    <!-- Reviews -->
+    @if (reviews().length) {
+      <ul class="pc__reviews">
+        @for (r of reviews(); track r.id) {
+          <li class="pc__review">
+            <div class="pc__review-top">
+              <app-post-author [author]="r.author" [at]="r.createdAt" />
+              <button type="button" class="pc__icon-btn" (click)="openMenu('review', r)" aria-label="More">
+                <app-icon name="more" [size]="17" />
+              </button>
+            </div>
+            <div class="pc__review-meta">
+              <app-star-rating [value]="r.rating" [size]="13" />
+              @if (r.visited) { <span class="pc__been"><app-icon name="check" [size]="11" [stroke]="2.6" /> Been here</span> }
+              @if (r.edited) { <span class="pc__muted">edited</span> }
+            </div>
+            <p class="pc__review-body text-multiline">{{ r.body }}</p>
+            @if (r.author.id !== myId()) {
+              <button type="button" class="pc__like" [class.on]="r.liked" (click)="toggleLike('review', r)" [attr.aria-pressed]="r.liked"
+                [attr.aria-label]="r.liked ? 'Unlike' : 'Like'">
+                <app-icon name="heart" [size]="14" [filled]="r.liked" /> {{ r.likeCount ? r.likeCount : 'Helpful' }}
+              </button>
+            } @else if (r.likeCount) {
+              <span class="pc__like pc__like--own"><app-icon name="heart" [size]="14" [filled]="true" /> {{ r.likeCount }} found it helpful</span>
+            }
+          </li>
+        }
+      </ul>
+    } @else if (!writing() && !mine()?.review) {
+      <p class="pc__muted pc__nudge">No reviews yet. Been here? Tell the next explorer what it's like.</p>
+    }
+  }
+</section>
+
+@if (viewerIndex() !== null && data()?.photos?.length) {
+  <app-photo-viewer [photos]="data()!.photos" [index]="viewerIndex()!" [myId]="myId()"
+    (indexChange)="viewerIndex.set($event)" (closed)="viewerIndex.set(null)"
+    (liked)="toggleLike('photo', $event)" (menu)="openMenu('photo', $event)" />
+}
+
+@if (menu(); as m) {
+  <app-post-menu [noun]="menuNoun()" [canDelete]="m.own || isAdmin()" [canReport]="!m.own"
+    (deleted)="deletePost()" (reported)="reportPost($event)" (closed)="menu.set(null)" />
+}

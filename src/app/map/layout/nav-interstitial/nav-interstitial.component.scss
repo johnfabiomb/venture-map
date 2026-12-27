@@ -37,101 +37,38 @@
 }
 
 .dismiss-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
   background: none;
   border: none;
+  border-radius: 50%;
   color: var(--color-text-light);
-  font-size: 16px;
   cursor: pointer;
-  padding: 4px;
-  line-height: 1;
+  padding: 0;
 
   &:hover { color: var(--color-text-secondary); }
-}
-
-.countdown-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 60px;
-  height: 60px;
-}
-
-.ring {
-  transform: rotate(-90deg);
-}
-
-.ring-bg {
-  fill: none;
-  stroke: var(--color-border);
-  stroke-width: 4;
-}
-
-.ring-fill {
-  fill: none;
-  stroke: var(--color-primary);
-  stroke-width: 4;
-  stroke-linecap: round;
-  transition: stroke-dashoffset 0.9s linear;
-}
-
-.countdown-num {
-  position: absolute;
-  font-size: 20px;
-  font-weight: 700;
-  color: #2C1810;
-}
-
-.countdown-labels {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-
-.countdown-label {
-  margin: 0;
-  color: var(--color-text-light);
-  font-size: 13px;
-  text-align: center;
-}
-
-.guest-nudge-link {
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--color-primary);
-  padding: 0;
-  transition: opacity var(--transition);
-  &:hover { opacity: 0.75; }
 }
 
 .open-btn {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
+  width: 100%;
   padding: 12px 24px;
   border-radius: var(--radius-lg);
   border: none;
-  background: var(--color-bg-muted);
-  color: var(--color-text-light);
+  background: var(--color-primary);
+  color: #fff;
   font-size: 15px;
   font-weight: 600;
-  cursor: not-allowed;
-  transition: background 0.3s, color 0.3s, transform 0.1s;
-  width: 100%;
-  justify-content: center;
+  cursor: pointer;
+  animation: pulse 1s ease-in-out infinite;
+  transition: transform 0.1s;
 
-  &.ready {
-    background: var(--color-primary);
-    color: #fff;
-    cursor: pointer;
-    animation: pulse 1s ease-in-out infinite;
-  }
-
-  &.ready:active {
+  &:active {
     transform: scale(0.97);
     animation: none;
   }

@@ -29,6 +29,8 @@ import { CommonModule } from '@angular/common';
       right: 0;
       z-index: 200;
     }
+    /* Opens upwards, for anchors that sit at the bottom of the screen */
+    :host.is-above { top: auto; bottom: calc(100% + 10px); }
     /* Fixed variant — centered above the footer, used for full-block action areas */
     :host.is-fixed {
       position: fixed;
@@ -104,6 +106,8 @@ export class ConfirmPopupComponent implements OnInit, OnDestroy {
   /** Use fixed centering when the popup is inside a large action block (not a small anchor). */
   @Input() set fixed(v: boolean) { this._fixed = v; }
   @HostBinding('class.is-fixed') _fixed = false;
+  /** Open above the anchor instead of below it (an anchor in a bottom bar). */
+  @Input() @HostBinding('class.is-above') above = false;
 
   @Output() confirmed = new EventEmitter<void>();
   @Output() cancelled = new EventEmitter<void>();

@@ -1,7 +1,7 @@
 import { Experience, ExperienceSpot, Location, Provider, ProviderDiscount } from '@map/core/models';
 import { ExperienceType } from '@map/core/models/enums';
 import { haversineKm } from '@map/core/utils/geo.utils';
-import { buildBookingUrl, resolveProviderColor, NEAR_LOCATION_KM } from '@map/core/utils/provider.utils';
+import { activeDiscount, buildBookingUrl, resolveProviderColor, NEAR_LOCATION_KM } from '@map/core/utils/provider.utils';
 
 /** Default icon per experience type — overridden by Experience.emoji when set. */
 const EXPERIENCE_ICONS: Record<ExperienceType, string> = {
@@ -58,12 +58,12 @@ export function experienceColor(provider: Provider): string {
   return resolveProviderColor(provider);
 }
 
-/** Discount falls back to the provider's when the experience doesn't override it. */
+/** The experience's own live discount, else the provider's; expired ones count as none. */
 export function resolveExperienceDiscount(
   experience: Experience,
   provider: Provider,
 ): ProviderDiscount | undefined {
-  return experience.discount ?? provider.discount;
+  return activeDiscount(experience.discount) ?? activeDiscount(provider.discount) ?? undefined;
 }
 
 /** Booking link falls back to the provider's website / booking config. */

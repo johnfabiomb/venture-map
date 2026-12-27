@@ -40,7 +40,7 @@
         *ngFor="let notif of notifService.notifications()"
         (click)="onNotifClick(notif)">
 
-        <div class="nf-item__icon">{{ icons[notif.type] }}</div>
+        <div class="nf-item__icon"><app-icon [name]="icons[notif.type]" [size]="17" /></div>
 
         <div class="nf-item__body">
           <div class="nf-item__header">

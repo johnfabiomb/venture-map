@@ -6,6 +6,9 @@
  *    saves as [name]-thumb.webp, and writes a `thumb` field into locations.json.
  * 3. Generates 600x750 card images (smart-cropped portrait) for every cover,
  *    saves as [name]-card.webp, and writes a `card` field into locations.json.
+ * 4. Re-encodes any WebP over MAX_BYTES to MAX_EDGE px on its long side, in place
+ *    (same name, so no reference changes). A 3 MB photo costs a phone on mobile
+ *    data seconds of blank gallery for no visible gain at screen size.
  *
  * Usage: node scripts/convert-to-webp.js
  */
@@ -20,6 +23,9 @@ const QUALITY       = 85;
 const THUMB_SIZE    = 120; // px — pin canvas is 80px, 120 covers 1.5× retina
 const CARD_WIDTH    = 600; // px: 4:5 portrait, ~300px wide cards at 2× retina
 const CARD_HEIGHT   = 750;
+const MAX_EDGE      = 1920;       // px, long side of any full-size photo
+const MAX_BYTES     = 500 * 1024; // full-size photos above this are re-encoded
+const LARGE_QUALITY = 78;
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -55,7 +61,11 @@ async function convert(filePath) {
   const webpPath = filePath.replace(/\.(jpg|jpeg|png)$/i, '.webp');
   const beforeBytes = fs.statSync(filePath).size;
 
-  await sharp(filePath).webp({ quality: QUALITY }).toFile(webpPath);
+  await sharp(filePath)
+    .rotate() // honour the camera's EXIF orientation before it is stripped
+    .resize({ width: MAX_EDGE, height: MAX_EDGE, fit: 'inside', withoutEnlargement: true })
+    .webp({ quality: QUALITY })
+    .toFile(webpPath);
 
   const afterBytes = fs.statSync(webpPath).size;
   fs.unlinkSync(filePath);
@@ -230,6 +240,45 @@ async function generateCards() {
   }
 }
 
+// ── Step 4: Shrink oversized photos ──────────────────────────────────────────
+
+function findWebp(dir) {
+  const results = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) results.push(...findWebp(full));
+    else if (/\.webp$/i.test(entry.name)) results.push(full);
+  }
+  return results;
+}
+
+async function shrinkOversized() {
+  const big = findWebp(IMAGES_DIR).filter(f => fs.statSync(f).size > MAX_BYTES);
+  if (!big.length) { console.log('  None over the limit.'); return; }
+  let before = 0, after = 0;
+  for (const file of big) {
+    const tmp = file + '.tmp';
+    try {
+      const was = fs.statSync(file).size;
+      await sharp(file)
+        .resize({ width: MAX_EDGE, height: MAX_EDGE, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: LARGE_QUALITY })
+        .toFile(tmp);
+      const now = fs.statSync(tmp).size;
+      // Keep the original when re-encoding would not make it meaningfully smaller.
+      const shrunk = now < was * 0.9;
+      if (shrunk) { fs.renameSync(tmp, file); before += was; after += now; }
+      else fs.unlinkSync(tmp);
+      const result = shrunk ? `→ ${(now / 1024).toFixed(0).padStart(6)}KB` : 'kept (re-encoding saves under 10%)';
+      console.log(`  ${(was / 1024).toFixed(0).padStart(6)}KB ${result}  ${path.relative(IMAGES_DIR, file)}`);
+    } catch (err) {
+      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+      console.error(`  FAILED: ${file}: ${err.message}`);
+    }
+  }
+  if (before) console.log(`  Shrunk ${(before / 1048576).toFixed(1)}MB → ${(after / 1048576).toFixed(1)}MB`);
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 async function main() {
@@ -265,6 +314,10 @@ async function main() {
   // Step 3: generate card images for photo lists
   console.log(`\nGenerating ${CARD_WIDTH}×${CARD_HEIGHT} card images...`);
   await generateCards();
+
+  // Step 4: cap full-size photos (after thumbs/cards, which crop from the full image)
+  console.log(`\nShrinking photos over ${MAX_BYTES / 1024}KB to ${MAX_EDGE}px...`);
+  await shrinkOversized();
 
   console.log('\nDone.');
 }

@@ -1,190 +1,153 @@
 <!-- Confirm close banner (shown when hiking mode is active and close is requested) -->
-<div class="confirm-banner" *ngIf="confirmingClose">
-  <span class="confirm-text">Leave your route?</span>
-  <div class="confirm-actions">
-    <button class="confirm-stay" (click)="cancelClose()">Stay</button>
-    <button class="confirm-leave" (click)="confirmClose()">Leave</button>
-  </div>
-</div>
-
-<!-- Nearby prompt — shown when GPS places user within 500 m -->
-<div class="nearby-banner" *ngIf="showNearbyPrompt">
-  <div class="nearby-banner__text">
-    <i class="fa fa-map-marker"></i>
-    You're close to this location — are you starting your hike?
-  </div>
-  <div class="nearby-banner__actions">
-    <button class="nearby-btn nearby-btn--stay" (click)="dismissNearbyPrompt()">Just exploring</button>
-    <button class="nearby-btn nearby-btn--start" (click)="activateHikingMode()">I'm heading there!</button>
-  </div>
-</div>
-
-<!-- Hiking mode indicator -->
-<div class="hiking-active" *ngIf="nearbyMode">
-  <i class="fa fa-street-view"></i> Route active — closing will ask for confirmation
-</div>
-
-<!-- Tabs: in-app map content vs Google Maps directions -->
-<div class="loc-tabs" *ngIf="location">
-  <button class="loc-tab" [class.active]="tab === 'mymap'" (click)="tab = 'mymap'">
-    <i class="fa fa-map"></i> My Map
-  </button>
-  <button class="loc-tab" [class.active]="tab === 'google'" (click)="tab = 'google'">
-    <i class="fa fa-location-arrow"></i> Google Maps
-  </button>
-</div>
-
-<!-- ── MY MAP tab: the full in-app content (no Google Maps buttons) ── -->
-<ng-container *ngIf="tab === 'mymap'">
-  <div class="px-header">
-    <div class="meta" *ngIf="location?.tags?.length || location?.rating">
-      <span class="tag" *ngFor="let tag of location?.tags">{{ formatTag(tag) }}</span>
-      <span class="rating" *ngIf="location?.rating"><i class="fa fa-star"></i> {{ location?.rating }}</span>
+@if (confirmingClose) {
+  <div class="confirm-banner">
+    <span class="confirm-text">Leave your route?</span>
+    <div class="confirm-actions">
+      <button class="confirm-stay" (click)="cancelClose()">Stay</button>
+      <button class="confirm-leave" (click)="confirmClose()">Leave</button>
     </div>
-    <app-image-gallery [src]="galleryImages"></app-image-gallery>
   </div>
+}
 
-  <div class="px-2">
-    <div [innerHTML]="location?.description" class="description"></div>
-
-    <ng-container *ngTemplateOutlet="aroundSpot"></ng-container>
-
-    <div class="actions">
-      <div class="actions-row">
-        <div (click)="onExplore()" class="button">Explore Malta <i class="fa fa-map"></i></div>
-        <app-share-btn [url]="shareUrl" [shareTitle]="location?.title ?? ''" label="Share"></app-share-btn>
-        <div class="save-wrap">
-          <button class="save-btn" [class.saved]="isSaved" (click)="onSaveClick($event)" [title]="isSaved ? 'Remove from saved' : 'Save'">
-            <svg width="16" height="16" viewBox="0 0 24 24" [attr.fill]="isSaved ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
-            </svg>
-          </button>
-          <app-confirm-popup
-            *ngIf="confirmingUnsave"
-            message="Remove from saved?"
-            confirmLabel="Remove"
-            cancelLabel="Keep"
-            [danger]="true"
-            (confirmed)="confirmUnsave()"
-            (cancelled)="confirmingUnsave = false">
-          </app-confirm-popup>
-        </div>
-      </div>
+<!-- Nearby prompt: shown when GPS places the visitor within 500 m -->
+@if (showNearbyPrompt) {
+  <div class="nearby-banner">
+    <div class="nearby-banner__text">
+      <app-icon name="pin" [size]="16" />
+      You're close to this spot. Starting your walk?
     </div>
+    <div class="nearby-banner__actions">
+      <button class="nearby-btn nearby-btn--stay" (click)="dismissNearbyPrompt()">Just exploring</button>
+      <button class="nearby-btn nearby-btn--start" (click)="activateHikingMode()">I'm heading there</button>
+    </div>
+  </div>
+}
 
-    <!-- Explore Together section — groups for this spot + create form -->
-    <div class="exploring-section" *ngIf="features.GROUPS && location">
-      <h4 class="exploring-title">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
-          <path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-        </svg>
-        Explore Together
+@if (nearbyMode) {
+  <div class="hiking-active"><app-icon name="footprints" [size]="14" /> Route active: closing will ask first</div>
+}
+
+<!-- The place first: its photos, then what kind of place it is -->
+<div class="hero">
+  <app-image-gallery [src]="galleryImages"></app-image-gallery>
+  @if (seriesNumber) {
+    <a class="hero__series" routerLink="/malta/30-places-2026">
+      <span class="hero__series-num">{{ seriesNumber < 10 ? '0' + seriesNumber : seriesNumber }}</span>
+      <span>30 Places in Malta 2026</span>
+    </a>
+  }
+</div>
+
+@if (location) {
+  <div class="facts">
+    <span class="facts__area"><app-icon name="pin" [size]="13" /> {{ area }}</span>
+    @if (rating(); as r) {
+      <span class="facts__rating" title="Rated by explorers">
+        <app-icon name="star" [size]="13" [filled]="true" /> {{ r.ratingAvg!.toFixed(1) }}
+        <span class="facts__muted">({{ r.ratingCount }})</span>
+      </span>
+    }
+    <span class="badge" [style.background]="difficultyColor(location.difficulty)">{{ location.difficulty }}</span>
+    @if (views(); as v) { <span class="facts__muted"><app-icon name="eye" [size]="13" /> {{ v }} views</span> }
+    @if (location.hidden) { <span class="badge badge--hidden">hidden gem</span> }
+    @for (tag of displayTags; track tag) { <span class="facts__tag">{{ formatTag(tag) }}</span> }
+  </div>
+}
+
+<div class="px-2">
+  <div [innerHTML]="location?.description" class="description"></div>
+
+  <!-- Getting there: where to leave the car or the kayak. The spot itself is the big button in the bar below. -->
+  @if (startPins.length || pathDrawn) {
+    <section class="getting">
+      <h3 class="section-title"><app-icon name="navigation" [size]="15" /> Getting there</h3>
+      @for (pin of startPins; track pin.url) {
+        <a class="getting__pin" [href]="pin.url" target="_blank" rel="noopener" (click)="onGoogleMapsOpened(pin)">
+          <span class="getting__icon"><app-icon name="pin" [size]="16" /></span>
+          <span class="getting__text">
+            <span class="getting__label">{{ pin.label }}</span>
+            <span class="getting__hint">{{ pin.hint }}</span>
+          </span>
+          <app-icon class="getting__ext" name="external" [size]="14" />
+        </a>
+      }
+      @if (pathDrawn) {
+        <p class="getting__note"><app-icon name="route" [size]="14" /> The walking path is drawn on the map. Google Maps only shows the pin.</p>
+      }
+    </section>
+  }
+
+  @if (location) {
+    <app-place-community
+      [slug]="location.slug" [title]="location.title" [lat]="location.lat" [lon]="location.lon"
+      [userLat]="userLat" [userLon]="userLon" />
+  }
+
+  @if (nearbyExperiences.length || nearbyEvents.length) {
+    <section class="nearby">
+      <h3 class="section-title"><app-icon name="ticket" [size]="15" /> Around this spot</h3>
+      @for (e of nearbyExperiences; track e.experience.id) {
+        <app-experience-card [experience]="e.experience" [provider]="e.provider" (selected)="experienceSelected.emit($event)" />
+      }
+      @for (ev of nearbyEvents; track ev.id) {
+        <app-event-card [event]="ev" [now]="now" (selected)="eventSelected.emit($event)" />
+      }
+    </section>
+  }
+
+  <!-- Explore Together: groups for this spot + create form -->
+  @if (features.GROUPS && location) {
+    <section class="exploring-section">
+      <h3 class="section-title">
+        <app-icon name="users" [size]="15" /> Explore together
         <span class="exploring-new-badge">New</span>
-      </h4>
+      </h3>
       <app-groups-section
         [lockedLocation]="{ slug: location.slug, title: location.title, lat: location.lat, lon: location.lon }">
       </app-groups-section>
-    </div>
+    </section>
+  }
 
-    <div class="closest-section" *ngIf="closestLocations.length">
-      <h4 class="closest-title">Closest Spots</h4>
+  @if (closestLocations.length) {
+    <section class="closest-section">
+      <h3 class="section-title"><app-icon name="compass" [size]="15" /> Close by</h3>
       <div class="closest-list">
-        <div class="closest-card" *ngFor="let item of closestLocations" (click)="clickon(item.location)">
-          <img class="closest-thumb" [src]="item.location.img" [alt]="item.location.title">
-          <div class="closest-info">
-            <span class="closest-name">{{ item.location.title }}</span>
-            <span class="closest-tag" *ngIf="item.location.tags[0]">{{ formatTag(item.location.tags[0]) }}</span>
-          </div>
-          <span class="closest-dist">{{ item.distanceKm }} km</span>
-          <svg class="closest-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="9 18 15 12 9 6"/>
-          </svg>
-        </div>
+        @for (item of closestLocations; track item.location.id) {
+          <a class="closest-card" [routerLink]="['/malta/locations', item.location.slug]" (click)="onRecommendation(item.location)">
+            <img class="closest-thumb" [src]="item.location.thumb ?? item.location.img" [alt]="item.location.title" loading="lazy">
+            <div class="closest-info">
+              <span class="closest-name">{{ item.location.title }}</span>
+              @if (item.location.tags[0]) { <span class="closest-tag">{{ formatTag(item.location.tags[0]) }}</span> }
+            </div>
+            <span class="closest-dist">{{ item.distanceKm }} km</span>
+            <app-icon class="closest-arrow" name="forward" [size]="14" />
+          </a>
+        }
       </div>
+    </section>
+  }
+</div>
+
+<!-- Always within thumb reach: the pin in Google Maps, save, share -->
+@if (location && spotPin) {
+  <div class="dock">
+    <a class="dock__maps" [href]="spotPin.url" target="_blank" rel="noopener" (click)="onGoogleMapsOpened(spotPin)">
+      <app-icon name="navigation" [size]="18" [stroke]="2.2" />
+      <span class="dock__maps-text">
+        <span class="dock__maps-label">Open in Google Maps</span>
+        <span class="dock__maps-hint">{{ spotPin.hint }}</span>
+      </span>
+    </a>
+    <div class="dock__save">
+      <button type="button" class="dock__btn" [class.dock__btn--on]="isSaved" (click)="onSaveClick($event)"
+        [attr.aria-pressed]="isSaved" [attr.aria-label]="isSaved ? 'Saved. Tap to remove' : 'Save this place'">
+        <app-icon name="bookmark" [size]="19" [filled]="isSaved" />
+      </button>
+      @if (confirmingUnsave) {
+        <app-confirm-popup message="Remove from saved?" confirmLabel="Remove" cancelLabel="Keep" [danger]="true" [above]="true"
+          (confirmed)="confirmUnsave()" (cancelled)="confirmingUnsave = false" />
+      }
     </div>
+    <app-share-btn class="dock__share" [large]="true" [url]="shareUrl" [shareTitle]="location.title" (shared)="onShared()" />
   </div>
-</ng-container>
-
-<!-- ── GOOGLE MAPS tab: directions buttons + nearby promos/events ── -->
-<ng-container *ngIf="tab === 'google'">
-  <div class="px-2">
-    <div class="actions">
-      <!-- All-routes mode: show one direction section per route -->
-      <ng-container *ngIf="activeRouteIndex < 0 && (location?.routes?.length ?? 0) >= 2; else singleRouteNav">
-        <div *ngIf="anyRouteHasRecordedRoute()" class="route-alert">
-          <svg width="18" height="24" viewBox="0 0 24 30" fill="#EA4335" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0"><path d="M12 0C7.58 0 4 3.58 4 8c0 5.5 8 22 8 22s8-16.5 8-22c0-4.42-3.58-8-8-8zm0 11c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z"/></svg>
-          Follow the routes on the map above — Google Maps may take different paths.
-        </div>
-        <ng-container *ngFor="let group of allRoutesVisiblePoints(); trackBy: trackByRouteGroup">
-          <div *ngIf="group.points.length" class="nav-section">
-            <div class="nav-section__label">
-              <ng-container *ngIf="group.route.emoji">{{ group.route.emoji }}&nbsp;</ng-container>{{ group.route.label }} — Google Maps
-            </div>
-            <div
-              *ngFor="let point of group.points; let i = index"
-              (click)="navigateTo(point, i, group.points)"
-              class="button nav-btn">
-              <span>{{ pointLabel(point, i) }}</span>
-              <span class="nav-btn__hint">{{ authService.isLoggedIn() ? 'Opens Google Maps' : 'Opens in 10s · sign in to skip' }}</span>
-            </div>
-          </div>
-        </ng-container>
-        <div *ngIf="sharedRouteDestination() as dest" class="nav-section">
-          <div class="nav-section__label">Final destination — Google Maps</div>
-          <div (click)="navigateTo(dest, 0)" class="button nav-btn">
-            <span>{{ pointLabel(dest, 1) }}</span>
-            <span class="nav-btn__hint">Opens Google Maps</span>
-          </div>
-        </div>
-      </ng-container>
-
-      <!-- Single-route mode (or locations with only one route / no routes) -->
-      <ng-template #singleRouteNav>
-        <div *ngIf="visibleMapPoints().length" class="nav-section">
-          <div *ngIf="hasRecordedRoute()" class="route-alert">
-            <svg width="18" height="24" viewBox="0 0 24 30" fill="#EA4335" xmlns="http://www.w3.org/2000/svg" style="flex-shrink:0"><path d="M12 0C7.58 0 4 3.58 4 8c0 5.5 8 22 8 22s8-16.5 8-22c0-4.42-3.58-8-8-8zm0 11c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z"/></svg>
-            Follow the route on the map above — Google Maps may take a different path.
-          </div>
-          <div class="nav-section__label">Google Maps directions</div>
-          <div
-            *ngFor="let point of visibleMapPoints(); let i = index"
-            (click)="navigateTo(point, i)"
-            class="button nav-btn">
-            <span>{{ pointLabel(point, i) }}</span>
-            <span class="nav-btn__hint">Opens Google Maps</span>
-          </div>
-        </div>
-      </ng-template>
-    </div>
-
-    <ng-container *ngTemplateOutlet="aroundSpot"></ng-container>
-  </div>
-</ng-container>
-
-<!-- Shared: experiences & events around this spot (shown in both tabs) -->
-<ng-template #aroundSpot>
-  <div class="nearby" *ngIf="nearbyExperiences.length || nearbyEvents.length">
-    <div class="nearby__label">Around this spot</div>
-
-    <ng-container *ngIf="nearbyExperiences.length">
-      <app-experience-card
-        *ngFor="let e of nearbyExperiences"
-        [experience]="e.experience"
-        [provider]="e.provider"
-        (selected)="experienceSelected.emit($event)">
-      </app-experience-card>
-      <a class="nearby__all" routerLink="/malta/deals">See all deals →</a>
-    </ng-container>
-
-    <ng-container *ngIf="nearbyEvents.length">
-      <app-event-card
-        *ngFor="let ev of nearbyEvents"
-        [event]="ev"
-        [now]="now"
-        (selected)="eventSelected.emit($event)">
-      </app-event-card>
-      <a class="nearby__all" routerLink="/malta/events">What's on →</a>
-    </ng-container>
-  </div>
-</ng-template>
+}

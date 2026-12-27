@@ -29,50 +29,7 @@ a[_ngcontent-ng-c3984273398] {
 }
 /*# sourceMappingURL=/test/app.component.css.map */</style><style ng-app-id="ng">
 
-.level-up-toast[_ngcontent-ng-c1626619715] {
-  position: fixed;
-  bottom: 84px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--color-primary);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
-  padding: 10px 20px;
-  border-radius: 24px;
-  box-shadow: 0 4px 16px rgba(244, 169, 34, 0.45);
-  white-space: nowrap;
-  z-index: 9000;
-  pointer-events: none;
-  animation: _ngcontent-ng-c1626619715_toastPop 0.2s ease;
-}
-@keyframes _ngcontent-ng-c1626619715_toastPop {
-  from {
-    opacity: 0;
-    transform: translateX(-50%) translateY(8px) scale(0.95);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0) scale(1);
-  }
-}
-.app-version[_ngcontent-ng-c1626619715] {
-  position: fixed;
-  bottom: 2px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 6px;
-  color: var(--color-text-base);
-  opacity: 0.4;
-  pointer-events: none;
-  z-index: 9999;
-  letter-spacing: 0.3px;
-  font-family: monospace;
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.6);
-}
-/*# sourceMappingURL=/test/map-root.component.css.map */</style><style ng-app-id="ng">
-
-.pwa-card[_ngcontent-ng-c2979277173] {
+.pwa-card[_ngcontent-ng-c2564036130] {
   position: fixed;
   bottom: 80px;
   left: 16px;
@@ -88,10 +45,10 @@ a[_ngcontent-ng-c3984273398] {
   align-items: flex-start;
   gap: 12px;
   z-index: 9999;
-  animation: _ngcontent-ng-c2979277173_slideUp 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: _ngcontent-ng-c2564036130_slideUp 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
   border: 1px solid rgba(0, 0, 0, 0.06);
 }
-@keyframes _ngcontent-ng-c2979277173_slideUp {
+@keyframes _ngcontent-ng-c2564036130_slideUp {
   from {
     transform: translateY(120%);
     opacity: 0;
@@ -101,13 +58,17 @@ a[_ngcontent-ng-c3984273398] {
     opacity: 1;
   }
 }
-.pwa-card__icon[_ngcontent-ng-c2979277173] {
-  font-size: 26px;
-  line-height: 1;
+.pwa-card__icon[_ngcontent-ng-c2564036130] {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--color-charcoal);
+  color: var(--color-primary);
   flex-shrink: 0;
-  margin-top: 2px;
 }
-.pwa-card__body[_ngcontent-ng-c2979277173] {
+.pwa-card__body[_ngcontent-ng-c2564036130] {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -116,22 +77,22 @@ a[_ngcontent-ng-c3984273398] {
   line-height: 1.4;
   color: var(--color-text-secondary);
 }
-.pwa-card__body[_ngcontent-ng-c2979277173]   strong[_ngcontent-ng-c2979277173] {
+.pwa-card__body[_ngcontent-ng-c2564036130]   strong[_ngcontent-ng-c2564036130] {
   font-size: 14px;
   font-weight: 700;
   color: var(--color-text-base);
 }
-.pwa-card__body[_ngcontent-ng-c2979277173]   .ios-share[_ngcontent-ng-c2979277173] {
-  font-size: 15px;
-  font-weight: 700;
+.pwa-card__body[_ngcontent-ng-c2564036130]   .ios-share[_ngcontent-ng-c2564036130] {
+  display: inline-block;
+  vertical-align: -2px;
 }
-.pwa-card__actions[_ngcontent-ng-c2979277173] {
+.pwa-card__actions[_ngcontent-ng-c2564036130] {
   display: flex;
   flex-direction: column;
   gap: 6px;
   flex-shrink: 0;
 }
-.pwa-card__actions[_ngcontent-ng-c2979277173]   button[_ngcontent-ng-c2979277173] {
+.pwa-card__actions[_ngcontent-ng-c2564036130]   button[_ngcontent-ng-c2564036130] {
   border: none;
   border-radius: 20px;
   padding: 6px 14px;
@@ -140,15 +101,15 @@ a[_ngcontent-ng-c3984273398] {
   cursor: pointer;
   white-space: nowrap;
 }
-.btn-later[_ngcontent-ng-c2979277173] {
+.btn-later[_ngcontent-ng-c2564036130] {
   background: var(--color-bg-muted);
   color: var(--color-text-muted);
 }
-.btn-install[_ngcontent-ng-c2979277173] {
+.btn-install[_ngcontent-ng-c2564036130] {
   background: var(--color-primary);
   color: #fff;
 }
-.pwa-card__close[_ngcontent-ng-c2979277173] {
+.pwa-card__close[_ngcontent-ng-c2564036130] {
   position: absolute;
   top: 8px;
   right: 10px;
@@ -162,7 +123,7 @@ a[_ngcontent-ng-c3984273398] {
 }
 /*# sourceMappingURL=/test/pwa-prompt.component.css.map */</style><style ng-app-id="ng">
 
-.wp-backdrop[_ngcontent-ng-c3620889651] {
+.wp-backdrop[_ngcontent-ng-c3890182959] {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.5);
@@ -172,9 +133,9 @@ a[_ngcontent-ng-c3984273398] {
   justify-content: center;
   padding: 20px;
   overflow-y: auto;
-  animation: _ngcontent-ng-c3620889651_wpFadeIn 0.3s ease;
+  animation: _ngcontent-ng-c3890182959_wpFadeIn 0.3s ease;
 }
-.wp-card[_ngcontent-ng-c3620889651] {
+.wp-card[_ngcontent-ng-c3890182959] {
   background: var(--color-bg);
   border-radius: 22px;
   padding: 36px 24px 26px;
@@ -186,21 +147,15 @@ a[_ngcontent-ng-c3984273398] {
   align-items: center;
   text-align: center;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.22), 0 4px 16px rgba(0, 0, 0, 0.1);
-  animation: _ngcontent-ng-c3620889651_wpSlideUp 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: _ngcontent-ng-c3890182959_wpSlideUp 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
-.wp-header[_ngcontent-ng-c3620889651] {
+.wp-header[_ngcontent-ng-c3890182959] {
   display: flex;
   align-items: center;
   gap: 10px;
   margin-bottom: 18px;
 }
-.wp-emoji[_ngcontent-ng-c3620889651] {
-  font-size: 56px;
-  line-height: 1;
-  width: 52px;
-  text-align: center;
-}
-.wp-photo[_ngcontent-ng-c3620889651] {
+.wp-photo[_ngcontent-ng-c3890182959] {
   width: 52px;
   height: 52px;
   border-radius: var(--radius-lg);
@@ -209,14 +164,14 @@ a[_ngcontent-ng-c3984273398] {
   border: 2px solid var(--color-primary);
   box-shadow: 0 0 0 3px rgba(244, 169, 34, 0.15);
 }
-.wp-hey[_ngcontent-ng-c3620889651] {
+.wp-hey[_ngcontent-ng-c3890182959] {
   margin: 0 0 4px;
   font-size: 13px;
   font-weight: 600;
   color: var(--color-primary);
   letter-spacing: 0.01em;
 }
-.wp-title[_ngcontent-ng-c3620889651] {
+.wp-title[_ngcontent-ng-c3890182959] {
   margin: 0 0 8px;
   font-size: 20px;
   font-weight: 800;
@@ -224,13 +179,13 @@ a[_ngcontent-ng-c3984273398] {
   letter-spacing: -0.4px;
   line-height: 1.2;
 }
-.wp-sub[_ngcontent-ng-c3620889651] {
+.wp-sub[_ngcontent-ng-c3890182959] {
   margin: 0 0 20px;
   font-size: 12.5px;
   color: var(--color-text-muted);
   line-height: 1.5;
 }
-.wp-ghost[_ngcontent-ng-c3620889651] {
+.wp-ghost[_ngcontent-ng-c3890182959] {
   background: none;
   border: none;
   cursor: pointer;
@@ -240,10 +195,10 @@ a[_ngcontent-ng-c3984273398] {
   padding: 6px 0;
   transition: color var(--transition);
 }
-.wp-ghost[_ngcontent-ng-c3620889651]:hover {
+.wp-ghost[_ngcontent-ng-c3890182959]:hover {
   color: var(--color-text-secondary);
 }
-@keyframes _ngcontent-ng-c3620889651_wpFadeIn {
+@keyframes _ngcontent-ng-c3890182959_wpFadeIn {
   from {
     opacity: 0;
   }
@@ -251,7 +206,7 @@ a[_ngcontent-ng-c3984273398] {
     opacity: 1;
   }
 }
-@keyframes _ngcontent-ng-c3620889651_wpSlideUp {
+@keyframes _ngcontent-ng-c3890182959_wpSlideUp {
   from {
     opacity: 0;
     transform: translateY(24px) scale(0.96);
@@ -262,6 +217,109 @@ a[_ngcontent-ng-c3984273398] {
   }
 }
 /*# sourceMappingURL=/test/welcome-popup.component.css.map */</style><style ng-app-id="ng">
+
+[_nghost-ng-c969885101] {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--map-bottom-inset, 0px) + 18px + env(safe-area-inset-bottom));
+  z-index: 9000;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+}
+.xp[_ngcontent-ng-c969885101], 
+.lvl[_ngcontent-ng-c969885101] {
+  pointer-events: auto;
+  animation: _ngcontent-ng-c969885101_pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+@keyframes _ngcontent-ng-c969885101_pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.xp[_ngcontent-ng-c969885101] {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px 7px 8px;
+  border-radius: 999px;
+  background: var(--color-charcoal);
+  color: #fff;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.22);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.xp__gain[_ngcontent-ng-c969885101] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: var(--color-charcoal);
+  font-weight: 800;
+  font-size: 12px;
+}
+.xp__reason[_ngcontent-ng-c969885101] {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lvl[_ngcontent-ng-c969885101] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 12px 18px 12px 12px;
+  border: none;
+  border-radius: 18px;
+  cursor: pointer;
+  background: var(--color-charcoal);
+  color: #fff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  font: inherit;
+}
+.lvl__icon[_ngcontent-ng-c969885101] {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: var(--color-charcoal);
+  flex-shrink: 0;
+  box-shadow: 0 0 0 4px rgba(244, 169, 34, 0.25);
+}
+.lvl__text[_ngcontent-ng-c969885101] {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.lvl__kicker[_ngcontent-ng-c969885101] {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+}
+.lvl__name[_ngcontent-ng-c969885101] {
+  font-size: 15px;
+  font-weight: 700;
+}
+.lvl__perk[_ngcontent-ng-c969885101] {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.72);
+}
+/*# sourceMappingURL=/test/xp-toast.component.css.map */</style><style ng-app-id="ng">
 
 .pay-page[_ngcontent-ng-c828226836] {
   min-height: 100dvh;
@@ -424,25 +482,23 @@ a[_ngcontent-ng-c3984273398] {
 /*# sourceMappingURL=/test/payment.component.css.map */</style><meta name="description" content="Secure payment page for content creation services by John Montaño. Pay safely via Stripe."><meta property="og:title" content="Payment · John Montaño"><meta property="og:description" content="Secure payment page for content creation services by John Montaño. Pay safely via Stripe."><meta property="og:url" content="https://johnfabiomb.com/pay/"><meta property="og:image" content="https://johnfabiomb.com/assets/og-malta.jpg"><meta property="og:image:alt" content=""><meta property="og:locale" content="en_US"><meta name="twitter:title" content="Payment · John Montaño"><meta name="twitter:description" content="Secure payment page for content creation services by John Montaño. Pay safely via Stripe."><meta name="twitter:image" content="https://johnfabiomb.com/assets/og-malta.jpg"><meta name="twitter:image:alt" content=""><link rel="canonical" href="https://johnfabiomb.com/pay/"></head>
 
 <body>
-  <app-root ng-version="19.2.1" _nghost-ng-c3984273398="" ng-server-context="ssg"><router-outlet _ngcontent-ng-c3984273398=""></router-outlet><app-map-root _nghost-ng-c1626619715=""><router-outlet _ngcontent-ng-c1626619715=""></router-outlet><app-payment _nghost-ng-c828226836=""><div _ngcontent-ng-c828226836="" class="pay-page"><div _ngcontent-ng-c828226836="" class="pay-inner"><div _ngcontent-ng-c828226836="" class="brand-text"><div _ngcontent-ng-c828226836="" class="brand-name">@Johnfabiomb</div><div _ngcontent-ng-c828226836="" class="brand-title">Explorer · Content Creator</div></div><div _ngcontent-ng-c828226836="" class="brand-divider"></div><!--bindings={
+  <app-root ng-version="19.2.1" _nghost-ng-c3984273398="" ng-server-context="ssg"><router-outlet _ngcontent-ng-c3984273398=""></router-outlet><app-map-root><router-outlet></router-outlet><app-payment _nghost-ng-c828226836=""><div _ngcontent-ng-c828226836="" class="pay-page"><div _ngcontent-ng-c828226836="" class="pay-inner"><div _ngcontent-ng-c828226836="" class="brand-text"><div _ngcontent-ng-c828226836="" class="brand-name">@Johnfabiomb</div><div _ngcontent-ng-c828226836="" class="brand-title">Explorer · Content Creator</div></div><div _ngcontent-ng-c828226836="" class="brand-divider"></div><!--bindings={
   "ng-reflect-ng-if": "false"
 }--><p _ngcontent-ng-c828226836="" class="brand-copy"> Looking forward to working on your project.<br _ngcontent-ng-c828226836=""> Complete your payment securely below<br _ngcontent-ng-c828226836=""> and book your slot once done. </p><!--bindings={
   "ng-reflect-ng-if": "true"
-}--><div _ngcontent-ng-c828226836="" class="stripe-wrap"><stripe-buy-button _ngcontent-ng-c828226836="" buy-button-id="buy_btn_1TVg2KAXI0tdCXi36J3eOyL4" publishable-key="pk_live_51ShRJTAXI0tdCXi3HuEvh9PuIVMFTjqRlMQwsg8pqMlhACOXGKAiATxj9MzW268hs9RV6RvCb5FP1bIFHuNlZkBG007LHcSnOB"></stripe-buy-button></div><div _ngcontent-ng-c828226836="" class="brand-secure"><svg _ngcontent-ng-c828226836="" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path _ngcontent-ng-c828226836="" d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"></path></svg> 256-bit SSL · Secured by Stripe </div></div></div></app-payment><!--container--><app-pwa-prompt _ngcontent-ng-c1626619715="" _nghost-ng-c2979277173=""><!--bindings={
+}--><div _ngcontent-ng-c828226836="" class="stripe-wrap"><stripe-buy-button _ngcontent-ng-c828226836="" buy-button-id="buy_btn_1TVg2KAXI0tdCXi36J3eOyL4" publishable-key="pk_live_51ShRJTAXI0tdCXi3HuEvh9PuIVMFTjqRlMQwsg8pqMlhACOXGKAiATxj9MzW268hs9RV6RvCb5FP1bIFHuNlZkBG007LHcSnOB"></stripe-buy-button></div><div _ngcontent-ng-c828226836="" class="brand-secure"><svg _ngcontent-ng-c828226836="" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path _ngcontent-ng-c828226836="" d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"></path></svg> 256-bit SSL · Secured by Stripe </div></div></div></app-payment><!--container--><app-pwa-prompt _nghost-ng-c2564036130=""><!--bindings={
   "ng-reflect-ng-if": "false"
-}--></app-pwa-prompt><span _ngcontent-ng-c1626619715="" class="app-version">v2.0.93</span><!--bindings={
+}--></app-pwa-prompt><!--bindings={
   "ng-reflect-ng-if": "false"
-}--><app-welcome-popup _ngcontent-ng-c1626619715="" _nghost-ng-c3620889651=""><!--bindings={
+}--><app-welcome-popup _nghost-ng-c3890182959=""><!--bindings={
   "ng-reflect-ng-if": "false"
-}--></app-welcome-popup><!--bindings={
-  "ng-reflect-ng-if": null
-}--><!--container--><!--bindings={
+}--></app-welcome-popup><app-xp-toast _nghost-ng-c969885101=""><!--container--><!--container--></app-xp-toast><!--container--><!--bindings={
   "ng-reflect-ng-if": "false"
 }--><!--bindings={
   "ng-reflect-ng-if": "false"
 }--></app-map-root><!--container--></app-root>
   <script async="" src="https://js.stripe.com/v3/buy-button.js"></script>
-<link rel="modulepreload" href="chunk-LR24F6VM.js"><link rel="modulepreload" href="chunk-W7FCH62T.js"><link rel="modulepreload" href="chunk-JB5VZMLM.js"><link rel="modulepreload" href="chunk-5BHDWKSK.js"><link rel="modulepreload" href="chunk-6BGAY6QJ.js"><link rel="modulepreload" href="chunk-QLTQPINZ.js"><link rel="modulepreload" href="chunk-NRF74OSI.js"><link rel="modulepreload" href="chunk-TWWAJFRB.js"><script src="polyfills.js" type="module"></script><script src="main.js" type="module"></script>
+<link rel="modulepreload" href="chunk-PEVLAN4G.js"><link rel="modulepreload" href="chunk-FZOJLV4T.js"><link rel="modulepreload" href="chunk-CNHGRCFN.js"><link rel="modulepreload" href="chunk-7TCJ3FKG.js"><link rel="modulepreload" href="chunk-EE2DV5RU.js"><link rel="modulepreload" href="chunk-PKYISKCU.js"><link rel="modulepreload" href="chunk-BIMYCARJ.js"><link rel="modulepreload" href="chunk-CZGRDU5K.js"><link rel="modulepreload" href="chunk-OPOWX75C.js"><link rel="modulepreload" href="chunk-TWWAJFRB.js"><script src="polyfills.js" type="module"></script><script src="main.js" type="module"></script>
 
 
 </body></html>

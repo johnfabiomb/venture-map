@@ -11,8 +11,9 @@ This guide covers everything you need to do to add a new spot to the Malta map.
 - [ ] Add the slug to `prerender-routes.txt`
 - [ ] Run `node scripts/convert-to-webp.js` (converts images + generates thumbnail)
 - [ ] Run `node scripts/generate-sitemap.js` (rebuilds sitemap.xml)
+- [ ] Run `node scripts/generate-places-sql.js`, then apply `supabase/map-places.sql` to the map database (otherwise explorers cannot review, photograph or check in at the new place)
 
-> Both scripts also run automatically as `prebuild` on every `ng build` / `npm run deploy`.
+> All three run as `prebuild`, which npm runs only before **`npm run build`**. `npm run deploy` and `npm run staging` call `ng build` directly and do **not** run them, so run them (or `npm run build`) yourself after adding a place.
 
 ---
 
@@ -245,6 +246,7 @@ This does everything in one pass:
 - Generates a `120×120` thumbnail → `your-location-name-thumb.webp`
 - Writes the `thumb` field back into `locations.json` automatically
 - Generates a `600×750` smart-cropped card image → `your-location-name-card.webp` and writes the `card` field
+- Shrinks any full-size photo over **500 KB** or longer than **1920 px** (re-encoded at quality 78), so a phone never downloads a camera original. (24 photos were 1 to 3 MB each before this cap.)
 
 ---
 

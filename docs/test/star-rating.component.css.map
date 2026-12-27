@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["src/app/map/ui/star-rating/star-rating.component.ts"],
+  "sourcesContent": ["\n    :host { display: inline-flex; }\n    .stars { display: inline-flex; gap: 2px; }\n    .star { display: inline-flex; color: var(--color-border); }\n    .star.on { color: var(--color-primary); }\n    button.star {\n      border: none; background: none; padding: 4px; margin: -2px; cursor: pointer;\n      -webkit-tap-highlight-color: transparent; transition: transform var(--transition);\n    }\n    button.star:active { transform: scale(0.88); }\n    .stars--edit { gap: 6px; }\n  "],
+  "mappings": ";AACI;AAAQ,WAAA;;AACR,CAAA;AAAS,WAAA;AAAsB,OAAA;;AAC/B,CAAA;AAAQ,WAAA;AAAsB,SAAA,IAAA;;AAC9B,CADA,IACA,CAAA;AAAW,SAAA,IAAA;;AACX,MAAA,CAFA;AAGE,UAAA;AAAc,cAAA;AAAkB,WAAA;AAAc,UAAA;AAAc,UAAA;AAC5D,+BAAA;AAA0C,cAAA,UAAA,IAAA;;AAE5C,MAAA,CANA,IAMA;AAAqB,aAAA,MAAA;;AACrB,CAAA;AAAe,OAAA;;",
+  "names": []
+}

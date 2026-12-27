@@ -211,6 +211,9 @@ button span {
 .cdk-overlay-container {
   z-index: 10000;
 }
+.ol-layer-base {
+  filter: saturate(0.72) sepia(0.1) brightness(1.03) contrast(0.94);
+}
 .ol-control button {
   outline: none !important;
   -webkit-tap-highlight-color: transparent;
@@ -680,7 +683,7 @@ button span {
   }
 }
 
-/* node_modules/ol/ol.css */
+/* ../../fpv-pilot-page/node_modules/ol/ol.css */
 :root,
 :host {
   --ol-background-color: white;

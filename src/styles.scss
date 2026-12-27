@@ -292,6 +292,12 @@ button, button span {
   z-index: 10000;
 }
 
+/* Base streets only (the TileLayer's className): OSM's raster is loud next to photo pins,
+   so it is softened and warmed toward the cream of the brand. Pins sit on their own canvas. */
+.ol-layer-base {
+  filter: saturate(0.72) sepia(0.1) brightness(1.03) contrast(0.94);
+}
+
 /* ── Map controls – Google Maps style ── */
 .ol-control button {
   outline: none !important;

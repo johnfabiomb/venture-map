@@ -12,7 +12,7 @@
       <h1 class="tp-hero__title">30 places to visit<br>in Malta <span class="tp-hero__year">2026</span></h1>
       <p class="tp-hero__lead">
         The spots I filmed this year, from sea caves you can swim into to clifftop sunsets most
-        visitors never find. Every one is pinned on the map, with directions.
+        visitors never find. Every one is pinned on the map, one tap from Google Maps.
       </p>
 
       <ul class="tp-stats">
@@ -92,22 +92,24 @@
   <section class="tp-more" aria-labelledby="tp-more-title">
     <h2 id="tp-more-title" class="tp-section-title">Plan your day out</h2>
     <div class="tp-more__grid">
-      <a class="tp-tile" routerLink="/malta/groups">
-        <span class="tp-tile__emoji">🧭</span>
-        <span class="tp-tile__label">Explore together</span>
-        <span class="tp-tile__desc">Join a group heading to the same places, plan the day and chat live.</span>
+      <a class="tp-tile" routerLink="/malta/explorers">
+        <span class="tp-tile__icon"><app-icon name="camera" [size]="20" /></span>
+        <span class="tp-tile__label">Explorers' photos</span>
+        <span class="tp-tile__desc">Photos and reviews from people who went, and who has explored the most of Malta.</span>
       </a>
       @if (features.PROMOTIONS) {
         <a class="tp-tile" routerLink="/malta/deals">
-          <span class="tp-tile__emoji">🏷️</span>
+          <span class="tp-tile__icon"><app-icon name="tag" [size]="20" /></span>
           <span class="tp-tile__label">Exclusive deals</span>
           <span class="tp-tile__desc">Discounts from local partners I trust: watersports, boat trips and more.</span>
         </a>
-        <a class="tp-tile" routerLink="/malta/events">
-          <span class="tp-tile__emoji">🎟️</span>
-          <span class="tp-tile__label">What's on in Malta</span>
-          <span class="tp-tile__desc">Parties, pool days and live nights, by date, with tickets.</span>
-        </a>
+        @if (features.EVENTS) {
+          <a class="tp-tile" routerLink="/malta/events">
+            <span class="tp-tile__icon"><app-icon name="ticket" [size]="20" /></span>
+            <span class="tp-tile__label">What's on in Malta</span>
+            <span class="tp-tile__desc">Parties, pool days and live nights, by date, with tickets.</span>
+          </a>
+        }
       }
     </div>
   </section>
@@ -125,3 +127,5 @@
   </footer>
 
 </div>
+
+<app-tab-bar [fixed]="true" />

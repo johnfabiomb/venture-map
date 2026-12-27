@@ -13,11 +13,11 @@ export interface SeoConfig {
 
 export type SeoPage =
   | 'map' | 'list' | 'deals' | 'events' | 'pay' | 'pay-success' | 'plan'
-  | 'privacy' | 'cookies' | 'about' | 'contact' | 'groups' | 'leaderboard' | 'notifications';
+  | 'privacy' | 'cookies' | 'about' | 'contact' | 'groups' | 'explorers' | 'notifications' | 'me' | 'saved' | 'not-found';
 
 export const DEFAULT_SEO: SeoConfig = {
-  title: 'Explore Malta - Hidden Gems, Caves & Secret Spots | Interactive Map',
-  desc: "Discover Malta's best hidden gems, secret caves, beaches and historical sites with a free interactive map by John Montaño. 70+ curated locations with routes, photos and partner deals.",
+  title: 'Malta Map - Hidden Gems, Caves & Secret Spots | Free Interactive Map',
+  desc: "Discover Malta's best hidden gems, secret caves, beaches and historical sites with the free Malta Map by John Montaño. 69 places with routes, photos, reviews from explorers and partner deals.",
   url: `${BASE_URL}/`,
   image: DEFAULT_IMAGE,
   imageAlt: 'Interactive map of Malta showing hidden gems and secret spots',
@@ -35,27 +35,27 @@ export const TREND_SEO: SeoConfig = {
 
 export const PAGE_SEO: Record<SeoPage, SeoConfig> = {
   map: {
-    title: 'Explore Malta - Hidden Gems, Caves & Secret Spots | Interactive Map',
-    desc: "Discover Malta's best hidden gems, secret caves, beaches and historical sites with a free interactive map by John Montaño. 70+ curated locations with routes, photos and partner deals.",
+    title: 'Malta Map - Hidden Gems, Caves & Secret Spots | Free Interactive Map',
+    desc: "Discover Malta's best hidden gems, secret caves, beaches and historical sites with the free Malta Map by John Montaño. 69 places with routes, photos, reviews from explorers and partner deals.",
     url: `${BASE_URL}/malta/`,
   },
   list: {
-    title: 'Browse All Locations · Explore Malta',
-    desc: 'Browse 70+ hidden gems, caves, beaches and historical sites across Malta and Gozo. Filter by type, sort by rating or distance from you.',
+    title: 'All Places in Malta & Gozo · Malta Map',
+    desc: 'Browse 69 hidden gems, caves, beaches and historical sites across Malta, Gozo and Comino. Search, filter by type, or sort by what is nearest to you.',
     url: `${BASE_URL}/malta/list/`,
   },
   deals: {
-    title: 'Malta Local Deals | Tours, Stays & Water Sports | Explore Malta',
-    desc: 'Real discounts from local Malta businesses — water sports, kayaking, boat trips, hotels and restaurants. Partner deals personally recommended by John Montaño.',
+    title: 'Malta Local Deals | Tours, Stays & Water Sports | Malta Map',
+    desc: 'Real discounts from local Malta businesses: water sports, kayaking, boat trips, hotels and restaurants. Partner deals personally recommended by John Montaño.',
     url: `${BASE_URL}/malta/deals/`,
   },
   events: {
-    title: "What's On in Malta | Parties, Pool Days & Events | Explore Malta",
-    desc: 'The best events in Malta — pool parties, beach parties, club nights and live shows. Browse what\'s on by date and grab your tickets.',
+    title: "What's On in Malta | Parties, Pool Days & Events | Malta Map",
+    desc: 'The best events in Malta: pool parties, beach parties, club nights and live shows. Browse what\'s on by date and grab your tickets.',
     url: `${BASE_URL}/malta/events/`,
   },
   plan: {
-    title: 'Route Builder · Explore Malta',
+    title: 'Route Builder · Malta Map',
     desc: "Plan your perfect route across Malta's hidden gems. Build a custom route connecting caves, beaches and historical sites curated by John Montaño.",
     url: `${BASE_URL}/plan/`,
   },
@@ -71,39 +71,57 @@ export const PAGE_SEO: Record<SeoPage, SeoConfig> = {
     noindex: true,
   },
   privacy: {
-    title: 'Privacy Policy · Explore Malta',
-    desc: 'Read the Privacy Policy for Explore Malta — covering account data, XP and level system, group membership, Google Analytics, AdSense, and GDPR rights.',
+    title: 'Privacy Policy · Malta Map',
+    desc: 'Read the Privacy Policy for the Malta Map, covering account data, photos and reviews you post, XP and levels, groups, Google Analytics and your GDPR rights.',
     url: `${BASE_URL}/privacy/`,
   },
   cookies: {
-    title: 'Cookie Policy · Explore Malta',
-    desc: 'Read the Cookie Policy for Explore Malta, including cookies and localStorage used for authentication, analytics, and personalised ads.',
+    title: 'Cookie Policy · Malta Map',
+    desc: 'Read the Cookie Policy for the Malta Map, including cookies and localStorage used for sign-in, saved places, analytics and personalised ads.',
     url: `${BASE_URL}/cookies/`,
   },
   about: {
-    title: 'About · Explore Malta',
-    desc: 'Explore Malta is an original travel guide by John Montaño — 70+ hidden gems, sea caves, trails and partner deals across Malta and Gozo.',
+    title: 'About · Malta Map',
+    desc: 'The Malta Map is an original travel guide by John Montaño: 69 hidden gems, sea caves, trails and partner deals across Malta and Gozo.',
     url: `${BASE_URL}/about/`,
   },
   contact: {
-    title: 'Contact · Explore Malta',
-    desc: 'Contact information for Explore Malta and site owner John Montaño.',
+    title: 'Contact · Malta Map',
+    desc: 'Contact information for the Malta Map and site owner John Montaño.',
     url: `${BASE_URL}/contact/`,
   },
   groups: {
     title: 'Explore Together · Find Hiking Groups in Malta',
-    desc: "Join or create hiking groups for Malta's best spots. Find others to explore sea caves, cliffs, and hidden gems with — organised by real explorers.",
+    desc: "Join or create hiking groups for Malta's best spots. Find others to explore sea caves, cliffs and hidden gems with, organised by real explorers.",
     url: `${BASE_URL}/malta/groups/`,
   },
-  leaderboard: {
-    title: 'Malta Explorers Rankings | Explore Malta',
-    desc: 'See the top Malta explorers ranked by level and XP. Explore hidden gems, earn points and climb the leaderboard.',
-    url: `${BASE_URL}/malta/leaderboard/`,
+  explorers: {
+    title: 'Malta Explorers: Photos, Reviews & Rankings | Malta Map',
+    desc: 'Fresh photos and reviews of Malta and Gozo from explorers who were there, plus the rankings of the most active explorers this month and of all time.',
+    url: `${BASE_URL}/malta/explorers/`,
   },
   notifications: {
-    title: 'Notifications | Explore Malta',
-    desc: 'Your updates, level-ups and announcements from Explore Malta.',
+    title: 'Notifications | Malta Map',
+    desc: 'Your updates, level-ups and announcements from the Malta Map.',
     url: `${BASE_URL}/malta/notifications/`,
+    noindex: true,
+  },
+  me: {
+    title: 'Me | Malta Map',
+    desc: 'Your level, the places you saved and visited, and your account on the Malta Map.',
+    url: `${BASE_URL}/malta/me/`,
+    noindex: true,
+  },
+  saved: {
+    title: 'Saved Places | Malta Map',
+    desc: 'The places in Malta you saved for later.',
+    url: `${BASE_URL}/malta/saved/`,
+    noindex: true,
+  },
+  'not-found': {
+    title: 'Page Not Found | Malta Map',
+    desc: 'This page does not exist. Search the Malta Map for hidden gems, caves and beaches instead.',
+    url: `${BASE_URL}/malta/`,
     noindex: true,
   },
 };

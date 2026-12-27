@@ -1,11 +1,18 @@
 <div class="filter-bar">
-  <div
-    *ngFor="let c of chips"
-    class="chip"
-    [class.active]="isActive(c.id)"
-    (click)="select(c.id)"
-  >
-    <span class="emoji">{{ c.emoji }}</span>
-    <span class="label">{{ c.label }}</span>
+  <button type="button" class="fb-search" (click)="searching.set(true)" aria-label="Search places">
+    <app-icon name="search" [size]="16" [stroke]="2.2" />
+    <span class="fb-search__label">Search</span>
+  </button>
+  <div class="fb-chips" role="toolbar" aria-label="Show on the map">
+    @for (c of chips; track c.id) {
+      <button type="button" class="chip" [class.active]="isActive(c.id)" [attr.aria-pressed]="isActive(c.id)" (click)="select(c.id)">
+        <app-icon [name]="c.icon" [size]="14" [stroke]="2" />
+        <span class="label">{{ c.label }}</span>
+      </button>
+    }
   </div>
 </div>
+
+@if (searching()) {
+  <app-map-search (closed)="searching.set(false)" />
+}

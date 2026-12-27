@@ -1,6 +1,6 @@
 import { AfterViewInit, Component, EventEmitter, HostBinding, Input, NgZone, OnDestroy, Output, PLATFORM_ID, inject } from '@angular/core';
 import { isPlatformBrowser, NgIf } from '@angular/common';
-import { fromLonLat } from 'ol/proj';
+import { fromLonLat, transformExtent } from 'ol/proj';
 import OlMap from 'ol/Map';
 import Feature, { FeatureLike } from 'ol/Feature';
 import MapBrowserEvent from 'ol/MapBrowserEvent';
@@ -17,7 +17,7 @@ import { locations } from '@assets/locations.json';
 import { Router } from '@angular/router';
 import { Experience, EventVenuePin, Location, MapPoint, MapPointType, Provider } from '@map/core/models';
 import { matchesFilter, FilterId } from '@map/core/utils/location-filter.util';
-import { resolveProviderColor, isDiscountValid } from '@map/core/utils/provider.utils';
+import { resolveProviderColor, activeDiscount } from '@map/core/utils/provider.utils';
 import {
   ExperiencePin,
   experienceColor,
@@ -33,6 +33,18 @@ const PROVIDER_PIN_SIZE = 80;
 const CLUSTER_ZOOM = 12; // below this zoom → locality clusters; above → individual pins
 const PROVIDER_PIN_CLUSTER_SCALE = 0.7; // scale multiplier applied to provider pins when clusters are visible
 const PIN_CLUSTER_PX = 64; // overlay pins within this many screen px merge into a count cluster
+/**
+ * How far past the whole-islands view the mixed "All" view must be zoomed before promos join the
+ * places, so the first look at the island is calm on every screen (on a phone that is zoom ~11).
+ */
+const PROMO_ZOOM_STEP = 0.8;
+/** Fungus Rock (west) to Ta' Kalanka (east), Hal Far (south) to Wied il-Mielah (north), with a margin. */
+const MALTA_ISLANDS = transformExtent([14.18, 35.80, 14.58, 36.09], 'EPSG:4326', 'EPSG:3857');
+// [top, right, bottom, left]: room for the filter bar above, and for the pin photos, which reach
+// ~25px past their point, so the outermost Gozo pins do not touch the edge of a 360px phone.
+const MALTA_FIT_PADDING = [90, 40, 40, 40];
+// The zoom every screen used to open at; still used while the map has no size yet.
+const FALLBACK_START_ZOOM = 10.2;
 // view.fit padding [top, right, bottom, left] for promo pin/cluster fits — extra top so pins
 // (and their pills) clear the overlaid filter bar. One place to tweak it.
 const PIN_FIT_PADDING = [150, 60, 80, 60];
@@ -207,9 +219,11 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     if (!isPlatformBrowser(this.platformId)) return;
     this.map = createMap(
       getCoordinatesfromLonLat(this.maltaCoordinates[0], this.maltaCoordinates[1]),
-      10.2,
+      FALLBACK_START_ZOOM,
       'ol-map'
     );
+    // One fixed zoom fitted a phone and left the islands a third of a desktop screen.
+    this.fitMalta(0);
 
     this.setupClusterLayer();
     this.setupProviderLayer();
@@ -300,7 +314,25 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   }
 
   resetToMalta(): void {
-    this.map.getView().animate({ center: this.getMaltaViewCoordinates(), zoom: 10.2, duration: 600 });
+    if (!this.fitMalta(600)) {
+      this.map.getView().animate({ center: this.getMaltaViewCoordinates(), zoom: FALLBACK_START_ZOOM, duration: 600 });
+    }
+  }
+
+  /** Shows both islands whole in this map's box; false while the map has no size yet. */
+  private fitMalta(duration: number): boolean {
+    if (this.wholeMaltaZoom() === undefined) return false;
+    this.map.getView().fit(MALTA_ISLANDS, { padding: MALTA_FIT_PADDING, duration });
+    return true;
+  }
+
+  /** The zoom at which both islands fit this map's box, so "zoomed in" means the same on every screen. */
+  private wholeMaltaZoom(): number | undefined {
+    const size = this.map.getSize();
+    if (!size || size[0] < 100 || size[1] < 100) return undefined;
+    const [top, right, bottom, left] = MALTA_FIT_PADDING;
+    const view = this.map.getView();
+    return view.getZoomForResolution(view.getResolutionForExtent(MALTA_ISLANDS, [size[0] - left - right, size[1] - top - bottom]));
   }
 
   // ── Icon preloading ───────────────────────────────────────
@@ -361,7 +393,10 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     // only below CLUSTER_ZOOM, individual pins above it (so a tap on a cluster expands
     // straight to its pins — never a nested smaller cluster). The Events/Deals pages turn
     // clustering off entirely (clusterPins=false) to show every pin individually.
-    if (FEATURES.PROMOTIONS) {
+    // In the mixed view (gems on) promo pins wait until the visitor zooms in; a page or chip
+    // that shows only experiences/events (gems off) keeps them at every zoom.
+    const promoVisible = !this._showGems || zoom >= (this.wholeMaltaZoom() ?? FALLBACK_START_ZOOM) + PROMO_ZOOM_STEP;
+    if (FEATURES.PROMOTIONS && promoVisible) {
       const addPromo = (feats: Feature[], kind: 'event' | 'experience') =>
         this.clusterSource.addFeatures(
           this._clusterPins && shouldCluster ? this.clusterNearbyPins(feats, kind) : feats,
@@ -735,7 +770,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   // or emoji/group fallback, plus the deal pill. Called synchronously for emoji
   // pins, and lazily at render time for photo pins once the cover is decoded.
   private buildProviderCanvas(p: Provider, img?: HTMLImageElement): HTMLCanvasElement {
-    const savings = p.discount && isDiscountValid(p.discount) ? p.discount.shortLabel : undefined;
+    const savings = activeDiscount(p.discount)?.shortLabel;
     const label = savings ?? p.mapLabel ?? 'Deal';
     const pillColor = p.category === 'group' ? '#D4900A' : (savings ? '#D4A017' : undefined);
 
@@ -887,7 +922,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
 
   private buildExperienceCanvas(experience: Experience, provider: Provider, img?: HTMLImageElement): HTMLCanvasElement {
     const discount = resolveExperienceDiscount(experience, provider);
-    const savings = discount && isDiscountValid(discount) ? discount.shortLabel : undefined;
+    const savings = discount?.shortLabel;
     const label = savings ?? 'Deal';
     const pillColor = savings ? '#D4A017' : undefined;
 

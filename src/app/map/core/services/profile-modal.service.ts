@@ -1,4 +1,5 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 
 export interface ProfileModalData {
   photoURL:     string;
@@ -14,9 +15,7 @@ export interface ProfileModalData {
 export class ProfileModalService {
   readonly current = signal<ProfileModalData | null>(null);
 
-  // True when the current user clicks their own avatar —
-  // FooterComponent reacts to open the full account popup.
-  readonly selfOpen = signal(false);
+  private readonly router = inject(Router);
 
   show(data: ProfileModalData): void {
     this.current.set(data);
@@ -26,11 +25,9 @@ export class ProfileModalService {
     this.current.set(null);
   }
 
+  /** Your own avatar opens your page, which holds everything about your account. */
   openSelf(): void {
-    this.selfOpen.set(true);
-  }
-
-  closeSelf(): void {
-    this.selfOpen.set(false);
+    this.current.set(null);
+    void this.router.navigate(['/malta/me']);
   }
 }

@@ -1,7 +1,7 @@
-import { Routes } from '@angular/router';
+import { Router, Routes } from '@angular/router';
 import { inject } from '@angular/core';
 import { FEATURES } from './feature-flags';
-import { UserDataService } from '@map/core/services/user-data.service';
+import { adminMatch } from '@map/core/guards/admin.guard';
 
 export const mapRoutes: Routes = [
     {
@@ -55,7 +55,13 @@ export const mapRoutes: Routes = [
                             },
                             {
                                 path: 'events',
+                                canMatch: [() => FEATURES.EVENTS],
                                 loadComponent: () => import('@map/features/events/events-page/events.component').then(m => m.EventsComponent)
+                            },
+                            // Events switched off: old links and shares land on the map, not on Not found.
+                            {
+                                path: 'events',
+                                redirectTo: '',
                             },
                             {
                                 path: 'providers/:id',
@@ -74,8 +80,12 @@ export const mapRoutes: Routes = [
                                 loadComponent: () => import('@map/features/saved-places/saved-places.component').then(m => m.SavedPlacesComponent)
                             },
                             {
+                                path: 'me',
+                                loadComponent: () => import('@map/features/me/me-page.component').then(m => m.MePageComponent)
+                            },
+                            {
                                 path: 'admin',
-                                canMatch: [() => inject(UserDataService).isAdmin()],
+                                canMatch: [adminMatch],
                                 loadComponent: () => import('@map/pages/admin/admin-panel.component').then(m => m.AdminPanelComponent)
                             },
                             {
@@ -99,8 +109,13 @@ export const mapRoutes: Routes = [
                         loadComponent: () => import('@map/pages/top-places/top-places.component').then(m => m.TopPlacesComponent)
                     },
                     {
+                        path: 'explorers',
+                        loadComponent: () => import('@map/features/explorers/explorers.component').then(m => m.ExplorersComponent)
+                    },
+                    // The rankings moved into Explorers; old links and shares land on that tab.
+                    {
                         path: 'leaderboard',
-                        loadComponent: () => import('@map/features/leaderboard/leaderboard.component').then(m => m.LeaderboardComponent)
+                        redirectTo: () => inject(Router).createUrlTree(['/malta/explorers'], { queryParams: { tab: 'rankings' } }),
                     },
                     {
                         path: 'plan',
@@ -112,6 +127,11 @@ export const mapRoutes: Routes = [
             {
                 path: 'pay',
                 loadComponent: () => import('@map/pages/payment/payment.component').then(m => m.PaymentComponent)
+            },
+            // Anything else under the map: a way on instead of a blank page or a silent bounce.
+            {
+                path: '**',
+                loadComponent: () => import('@map/pages/not-found/not-found.component').then(m => m.NotFoundComponent)
             },
         ]
     },

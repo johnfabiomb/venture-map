@@ -27,7 +27,7 @@
   </div>
 
   <div class="gd-empty-chat" *ngIf="messages.length === 0">
-    Be the first to say something 👋
+    Be the first to say something
   </div>
 
   <div *ngFor="let msg of messages"
@@ -113,7 +113,7 @@
 
 <!-- Completed banner — shown while the 12 h window is still open -->
 <div class="gd-completed-banner" *ngIf="group.status === 'completed' && chatOpen()">
-  <span class="gd-completed-banner__title">🏁 Group completed</span>
+  <span class="gd-completed-banner__title">Group completed</span>
   <span class="gd-completed-banner__countdown" *ngIf="countdownText()">
     <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
@@ -161,7 +161,7 @@
 <!-- Archived / cancelled state — replaces the input area -->
 <div class="gd-archived-banner" *ngIf="!chatOpen()">
   <div class="gd-archived-banner__icon">
-    {{ group.status === 'cancelled' ? '❌' : '🔒' }}
+    <app-icon [name]="group.status === 'cancelled' ? 'close' : 'shield'" [size]="20" />
   </div>
   <div class="gd-archived-banner__text">
     <span class="gd-archived-banner__title">

@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, PLATFORM_ID, computed, effect, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, PLATFORM_ID, effect, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { isPlatformBrowser, CommonModule } from '@angular/common';
 import { Router, RouterOutlet, NavigationEnd } from '@angular/router';
@@ -10,6 +10,7 @@ import { AppModalComponent } from '@map/ui/modal/app-modal.component';
 import { UserProfileCardComponent } from '@map/layout/user-profile-card/user-profile-card.component';
 import { LevelsModalComponent } from '@map/layout/levels-modal/levels-modal.component';
 import { EditProfileModalComponent } from '@map/ui/edit-profile-modal/edit-profile-modal.component';
+import { XpToastComponent } from '@map/layout/xp-toast/xp-toast.component';
 import { Location } from '@map/core/models';
 import { locations } from '@assets/locations.json';
 import { AuthService } from '@map/core/services/auth.service';
@@ -17,7 +18,6 @@ import { UserDataService } from '@map/core/services/user-data.service';
 import { ProfileModalService } from '@map/core/services/profile-modal.service';
 import { LevelsModalService } from '@map/core/services/levels-modal.service';
 import { EditProfileModalService } from '@map/core/services/edit-profile-modal.service';
-import { version } from '../../../package.json';
 
 @Component({
   selector: 'app-map-root',
@@ -26,19 +26,16 @@ import { version } from '../../../package.json';
     RouterOutlet, CommonModule,
     PwaPromptComponent, AuthModalComponent, WelcomePopupComponent,
     AppModalComponent, UserProfileCardComponent, LevelsModalComponent,
-    EditProfileModalComponent,
+    EditProfileModalComponent, XpToastComponent,
   ],
   template: `
     <router-outlet></router-outlet>
 
     <app-pwa-prompt></app-pwa-prompt>
-    <span class="app-version">v{{ version }}</span>
     <app-auth-modal *ngIf="authService.showLoginModal()"></app-auth-modal>
     <app-welcome-popup></app-welcome-popup>
 
-    <div class="level-up-toast" *ngIf="levelUpToast() as toast">
-      🎉 Level up! {{ toast.emoji }} {{ toast.name }}
-    </div>
+    <app-xp-toast />
 
     @if (profileModal.current(); as profile) {
       <app-modal maxWidth="280px" (closeRequested)="profileModal.hide()">
@@ -65,47 +62,8 @@ import { version } from '../../../package.json';
       (dismissed)="editProfileModal.close()">
     </app-edit-profile-modal>
   `,
-  styles: [`
-    .level-up-toast {
-      position: fixed;
-      bottom: 84px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: var(--color-primary);
-      color: #fff;
-      font-size: 13px;
-      font-weight: 700;
-      padding: 10px 20px;
-      border-radius: 24px;
-      box-shadow: 0 4px 16px rgba(244, 169, 34, 0.45);
-      white-space: nowrap;
-      z-index: 9000;
-      pointer-events: none;
-      animation: toastPop 0.2s ease;
-    }
-    @keyframes toastPop {
-      from { opacity: 0; transform: translateX(-50%) translateY(8px) scale(0.95); }
-      to   { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
-    }
-    .app-version {
-      position: fixed;
-      bottom: 2px;
-      left: 50%;
-      transform: translateX(-50%);
-      font-size: 6px;
-      color: var(--color-text-base);
-      opacity: 0.4;
-      pointer-events: none;
-      z-index: 9999;
-      letter-spacing: 0.3px;
-      font-family: monospace;
-      text-shadow: 0 1px 2px rgba(255,255,255,0.6);
-    }
-  `],
 })
 export class MapRootComponent implements OnInit {
-  readonly version = version;
-
   private readonly platformId   = inject(PLATFORM_ID);
   private readonly router       = inject(Router);
   private readonly destroyRef   = inject(DestroyRef);
@@ -114,7 +72,6 @@ export class MapRootComponent implements OnInit {
   readonly levelsModal          = inject(LevelsModalService);
   readonly editProfileModal     = inject(EditProfileModalService);
   readonly userData             = inject(UserDataService);
-  readonly levelUpToast         = computed(() => this.userData.levelUpToast());
 
   constructor() {
     effect(() => {

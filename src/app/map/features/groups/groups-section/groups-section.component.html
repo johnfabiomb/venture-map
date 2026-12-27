@@ -6,7 +6,7 @@
     <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
     <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
   </svg>
-  <span>Explore Together — <strong>Coming soon</strong></span>
+  <span>Explore Together: <strong>coming soon</strong></span>
 </div>
 
 <!-- All content — only shown when user has access -->
@@ -16,7 +16,7 @@
 <div class="gs-intro">
   <div class="gs-intro__text">
     <p class="gs-intro__desc" *ngIf="!lockedLocation">
-      Find fellow explorers for Malta's best spots — join a group or start your own.
+      Find fellow explorers for Malta's best spots. Join a group or start your own.
     </p>
     <p class="gs-intro__desc" *ngIf="lockedLocation">
       Planning a visit to <strong>{{ lockedLocation.title }}</strong>? Join a group or start your own.
@@ -130,20 +130,13 @@
 
   <div class="gs-form__field">
     <label>Max members <span class="gs-form__opt">(optional)</span></label>
-    <input type="number" [(ngModel)]="formMaxMembers" min="2"
-      [max]="maxMembersCap() ?? 999" placeholder="Unlimited">
-    <span class="gs-form__hint" *ngIf="maxMembersCap() !== null">
-      Your level allows up to {{ maxMembersCap() }} members
-    </span>
-    <span class="gs-form__hint" *ngIf="maxMembersCap() === null">
-      No member limit — Legend tier
-    </span>
+    <input type="number" [(ngModel)]="formMaxMembers" min="2" max="999" placeholder="Unlimited">
   </div>
 
   <div class="gs-form__field">
     <label>
       Tour price <span class="gs-form__opt">(optional)</span>
-      <span *ngIf="!canSetPrice()" class="gs-form__lock-hint">🔒 Guide or admin only</span>
+      <span *ngIf="!canSetPrice()" class="gs-form__lock-hint"><app-icon name="shield" [size]="12" /> Guide or admin only</span>
     </label>
     <div class="gs-price-wrap">
       <span class="gs-price-euro">€</span>
@@ -256,7 +249,7 @@
 <div class="gs-empty"
   *ngIf="!isLoading && !showCreateForm() && !lockedLocation && authService.isLoggedIn() &&
          groupsService.openGroups().length === 0">
-  <div class="gs-empty__icon">🥾</div>
+  <div class="gs-empty__icon"><app-icon name="footprints" [size]="22" /></div>
   <p class="gs-empty__msg">No upcoming groups yet</p>
   <p class="gs-empty__sub">Be the first to organise one!</p>
   <button class="gs-empty__cta" (click)="openCreateForm()">
@@ -271,7 +264,7 @@
 <div class="gs-empty"
   *ngIf="!isLoading && !lockedLocation && !authService.isLoggedIn() &&
          groupsService.openGroups().length === 0">
-  <div class="gs-empty__icon">🥾</div>
+  <div class="gs-empty__icon"><app-icon name="footprints" [size]="22" /></div>
   <p class="gs-empty__msg">No upcoming groups yet</p>
   <p class="gs-empty__sub">Sign in to be the first to organise one!</p>
   <button class="gs-gate__btn" (click)="authService.openLoginModal()">Sign in</button>
@@ -280,7 +273,7 @@
 <!-- Empty state — locked spot (location page), any auth state -->
 <div class="gs-empty gs-empty--spot"
   *ngIf="!isLoading && !showCreateForm() && lockedLocation && groups.length === 0">
-  <div class="gs-empty__icon">💬</div>
+  <div class="gs-empty__icon"><app-icon name="message" [size]="22" /></div>
   <p class="gs-empty__msg">No groups at this spot yet</p>
   <p class="gs-empty__sub">Meet other explorers, share tips and plan visits together in the groups chat.</p>
   <button class="gs-empty__explore" (click)="router.navigate(['/malta/groups'])">

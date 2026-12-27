@@ -1,6 +1,7 @@
 import { Component, OnDestroy, OnInit, PLATFORM_ID, effect, inject, signal } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { AuthService } from '@map/core/services/auth.service';
+import { IconComponent } from '@map/ui/icon/icon.component';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -13,15 +14,15 @@ const DISMISS_TTL   = 30 * 24 * 60 * 60 * 1000; // 30 days
 @Component({
   selector: 'app-pwa-prompt',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, IconComponent],
   template: `
     <div class="pwa-card" *ngIf="visible" [class.ios]="isIos">
-      <div class="pwa-card__icon">🗺️</div>
+      <div class="pwa-card__icon"><app-icon name="map" [size]="20" /></div>
       <div class="pwa-card__body">
         <strong>Use offline</strong>
-        <span *ngIf="!isIos">Install the app — explore Malta's spots without internet.</span>
+        <span *ngIf="!isIos">Install the Malta Map and explore the spots without internet.</span>
         <span *ngIf="isIos">
-          Tap <b>Share</b> <span class="ios-share">⎙</span> then
+          Tap <b>Share</b> <app-icon class="ios-share" name="upload" [size]="14" [stroke]="2.4" /> then
           <b>Add to Home Screen</b> to install.
         </span>
       </div>
@@ -60,10 +61,14 @@ const DISMISS_TTL   = 30 * 24 * 60 * 60 * 1000; // 30 days
     }
 
     .pwa-card__icon {
-      font-size: 26px;
-      line-height: 1;
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: var(--color-charcoal);
+      color: var(--color-primary);
       flex-shrink: 0;
-      margin-top: 2px;
     }
 
     .pwa-card__body {
@@ -82,8 +87,8 @@ const DISMISS_TTL   = 30 * 24 * 60 * 60 * 1000; // 30 days
       }
 
       .ios-share {
-        font-size: 15px;
-        font-weight: 700;
+        display: inline-block;
+        vertical-align: -2px;
       }
     }
 

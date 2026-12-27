@@ -10,6 +10,8 @@ export class AuthService {
   readonly user             = signal<User | null>(null);
   readonly isLoggedIn       = computed(() => !!this.user());
   readonly showLoginModal   = signal(false);
+  /** Why sign-in was asked for ("Sign in to post your photo"); null = the general pitch. */
+  readonly loginReason      = signal<string | null>(null);
 
   // Computed helpers — Supabase stores display info in user_metadata
   readonly userDisplayName  = computed(() =>
@@ -22,14 +24,24 @@ export class AuthService {
 
   private static readonly RETURN_PATH_KEY = 'auth_return_path';
 
+  private markReady!: () => void;
+  /**
+   * Settles once the stored session has been read (Supabase's first auth event). Before
+   * that, `user()` is null for everyone, so anything deciding on it (a route guard on a
+   * cold open) must wait for this rather than read a signed-in person as a guest.
+   */
+  readonly ready = new Promise<void>(resolve => (this.markReady = resolve));
+
   private get redirectUrl(): string {
     return `${window.location.origin}/malta`;
   }
 
   constructor() {
+    if (!isPlatformBrowser(this.platformId)) this.markReady();
     if (isPlatformBrowser(this.platformId)) {
       supabase.auth.onAuthStateChange((event, session) => {
         this.user.set(session?.user ?? null);
+        this.markReady();
         if (event === 'SIGNED_IN' && session?.user) {
           void this.processReferral(session.user.id);
         }
@@ -83,8 +95,9 @@ export class AuthService {
     await supabase.auth.signOut();
   }
 
-  openLoginModal(): void {
+  openLoginModal(reason?: string): void {
     if (this.isLoggedIn()) return;
+    this.loginReason.set(reason ?? null);
     this.showLoginModal.set(true);
   }
 
@@ -92,21 +105,15 @@ export class AuthService {
     this.showLoginModal.set(false);
   }
 
-  private async processReferral(uid: string): Promise<void> {
+  /**
+   * The code is resolved on the server: users' RLS only shows your own row, so the
+   * old client-side lookup of the referrer always came back empty and no referral
+   * ever paid. Only an account made in the last 7 days can be referred, once.
+   */
+  private async processReferral(_uid: string): Promise<void> {
     const ref = sessionStorage.getItem('vm_ref');
     if (!ref) return;
     sessionStorage.removeItem('vm_ref');
-
-    // Resolve referral code to a user id
-    const { data: referrer } = await supabase
-      .from('users')
-      .select('id')
-      .eq('referral_code', ref.toUpperCase())
-      .maybeSingle();
-
-    if (!referrer || (referrer as Record<string, unknown>)['id'] === uid) return;
-
-    const referrerId = (referrer as Record<string, unknown>)['id'] as string;
-    await supabase.rpc('process_referral', { p_referrer_id: referrerId });
+    await supabase.rpc('process_referral', { p_code: ref });
   }
 }

@@ -40,12 +40,6 @@ import { UserAvatarComponent } from '@map/ui/user-avatar/user-avatar.component';
       <div class="upc__xp-label" *ngIf="nextLevelXp !== null && nextLevelXp !== undefined">
         {{ nextLevelXp | number }} XP to next level
       </div>
-      <div class="upc__days-gate" *ngIf="nextLevelDaysLeft && nextLevelDaysLeft > 0">
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
-        </svg>
-        {{ nextLevelDaysLeft }} more day{{ nextLevelDaysLeft === 1 ? '' : 's' }} required
-      </div>
     </ng-container>
 
     <div class="upc__role" *ngIf="roleLabel">{{ roleLabel }}</div>
@@ -115,15 +109,6 @@ import { UserAvatarComponent } from '@map/ui/user-avatar/user-avatar.component';
       margin-top: 4px;
     }
 
-    .upc__days-gate {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      margin-top: 5px;
-      font-size: 10.5px;
-      font-weight: 600;
-      color: #d97706;
-    }
 
     .upc__role {
       font-size: 12px;
@@ -151,7 +136,6 @@ export class UserProfileCardComponent {
   @Input() isAdmin         = false;
   @Input() xpProgress?: number;       // 0-1 float; undefined = don't show bar
   @Input() nextLevelXp?: number | null;
-  @Input() nextLevelDaysLeft?: number;
 
   @Output() levelClicked = new EventEmitter<void>();
 }

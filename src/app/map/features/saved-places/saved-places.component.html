@@ -10,38 +10,37 @@
 
   <span panelActions class="list-count">{{ savedLocations().length }}</span>
 
-  <!-- Not logged in -->
-  <div class="empty-state" *ngIf="!authService.isLoggedIn()">
-    <div class="empty-state__icon">🔖</div>
-    <div class="empty-state__title">Sign in to start saving spots</div>
-    <div class="empty-state__sub">I'll remember your favourite places so you don't have to.</div>
-    <button class="empty-state__btn" (click)="authService.openLoginModal()">Sign in</button>
-  </div>
-
-  <!-- Logged in but no saves -->
-  <div class="empty-state" *ngIf="authService.isLoggedIn() && savedLocations().length === 0">
-    <div class="empty-state__icon">🗺️</div>
-    <div class="empty-state__title">No saved places yet</div>
-    <div class="empty-state__sub">Tap the bookmark icon on any location to save it here.</div>
-    <button class="empty-state__btn" (click)="browseAll()">Browse locations</button>
-  </div>
-
-  <!-- Saved locations list -->
-  <div class="location-list" *ngIf="authService.isLoggedIn() && savedLocations().length > 0">
-    <div class="loc-card" *ngFor="let loc of savedLocations()" (click)="openLocation(loc)">
-      <img class="loc-thumb" [src]="loc.img" [alt]="loc.title" loading="lazy">
-      <div class="loc-info">
-        <div class="loc-top">
-          <span class="loc-title">{{ loc.title }}</span>
-          <span class="loc-rating" *ngIf="loc.rating">⭐ {{ loc.rating }}</span>
-        </div>
-        <div class="loc-badges">
-          <span class="badge" [style.background]="difficultyColor(loc.difficulty)">{{ loc.difficulty }}</span>
-          <span class="badge badge--island" *ngIf="islandLabel(loc)">{{ islandLabel(loc) }}</span>
-          <span class="badge badge--hidden" *ngIf="loc.hidden">hidden gem</span>
-        </div>
-      </div>
+  @if (!savedLocations().length) {
+    <div class="empty-state">
+      <div class="empty-state__icon"><app-icon name="bookmark" [size]="30" /></div>
+      <div class="empty-state__title">No saved places yet</div>
+      <div class="empty-state__sub">Tap the bookmark on any place to keep it here for later.</div>
+      <button class="empty-state__btn" (click)="browseAll()">Browse places</button>
     </div>
-  </div>
+  } @else {
+    @if (!authService.isLoggedIn()) {
+      <button type="button" class="saved-note" (click)="authService.openLoginModal('Keep your saved places on every device')">
+        <app-icon name="info" [size]="15" />
+        <span>Saved on this phone only. <strong>Sign in</strong> to keep them everywhere.</span>
+      </button>
+    }
+    <div class="location-list">
+      @for (loc of savedLocations(); track loc.slug) {
+        <a class="loc-card" [routerLink]="['/malta/locations', loc.slug]" [queryParams]="{ backTo: 'saved' }">
+          <img class="loc-thumb" [src]="loc.thumb ?? loc.img" [alt]="loc.title" loading="lazy">
+          <div class="loc-info">
+            <div class="loc-top">
+              <span class="loc-title">{{ loc.title }}</span>
+            </div>
+            <div class="loc-badges">
+              <span class="badge" [style.background]="difficultyColor(loc.difficulty)">{{ loc.difficulty }}</span>
+              @if (islandLabel(loc)) { <span class="badge badge--island">{{ islandLabel(loc) }}</span> }
+              @if (loc.hidden) { <span class="badge badge--hidden">hidden gem</span> }
+            </div>
+          </div>
+        </a>
+      }
+    </div>
+  }
 
 </app-panel-shell>

@@ -1,0 +1,75 @@
+import {
+  IconComponent
+} from "./chunk-LCZ3YYDU.js";
+import {
+  ɵsetClassDebugInfo,
+  ɵɵadvance,
+  ɵɵdefineComponent,
+  ɵɵelement,
+  ɵɵelementEnd,
+  ɵɵelementStart,
+  ɵɵproperty,
+  ɵɵrepeater,
+  ɵɵrepeaterCreate,
+  ɵɵtext,
+  ɵɵtextInterpolate
+} from "./chunk-OPOWX75C.js";
+
+// src/app/map/ui/benefits-list/benefits-list.component.ts
+var _forTrack0 = ($index, $item) => $item.icon;
+function BenefitsListComponent_For_2_Template(rf, ctx) {
+  if (rf & 1) {
+    \u0275\u0275elementStart(0, "li")(1, "span", 1);
+    \u0275\u0275element(2, "app-icon", 2);
+    \u0275\u0275elementEnd();
+    \u0275\u0275elementStart(3, "span");
+    \u0275\u0275text(4);
+    \u0275\u0275elementEnd()();
+  }
+  if (rf & 2) {
+    const b_r1 = ctx.$implicit;
+    \u0275\u0275advance(2);
+    \u0275\u0275property("name", b_r1.icon)("size", 17);
+    \u0275\u0275advance(2);
+    \u0275\u0275textInterpolate(b_r1.text);
+  }
+}
+var BENEFITS = [
+  { icon: "camera", text: "Post your photos and reviews of the places you explore" },
+  { icon: "award", text: "Earn XP for every visit, photo and review, and level up" },
+  { icon: "trophy", text: "Climb the Malta Explorers rankings, all time and this month" },
+  { icon: "bookmark", text: "Keep your saved places on every device" },
+  { icon: "users", text: "Join or start a group to explore together" },
+  { icon: "bell", text: "Hear first when I add new spots to the map" }
+];
+var BenefitsListComponent = class _BenefitsListComponent {
+  constructor() {
+    this.benefits = BENEFITS;
+  }
+  static {
+    this.\u0275fac = function BenefitsListComponent_Factory(__ngFactoryType__) {
+      return new (__ngFactoryType__ || _BenefitsListComponent)();
+    };
+  }
+  static {
+    this.\u0275cmp = /* @__PURE__ */ \u0275\u0275defineComponent({ type: _BenefitsListComponent, selectors: [["app-benefits-list"]], decls: 3, vars: 0, consts: [[1, "benefits-list"], [1, "benefits-list__icon"], [3, "name", "size"]], template: function BenefitsListComponent_Template(rf, ctx) {
+      if (rf & 1) {
+        \u0275\u0275elementStart(0, "ul", 0);
+        \u0275\u0275repeaterCreate(1, BenefitsListComponent_For_2_Template, 5, 3, "li", null, _forTrack0);
+        \u0275\u0275elementEnd();
+      }
+      if (rf & 2) {
+        \u0275\u0275advance();
+        \u0275\u0275repeater(ctx.benefits);
+      }
+    }, dependencies: [IconComponent], styles: ["\n\n.benefits-list[_ngcontent-%COMP%] {\n  list-style: none;\n  margin: 0 0 20px;\n  padding: 0;\n  width: 100%;\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n.benefits-list[_ngcontent-%COMP%]   li[_ngcontent-%COMP%] {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  text-align: left;\n  font-size: 13px;\n  font-weight: 500;\n  color: var(--color-text-secondary);\n  background: var(--color-bg-muted);\n  border-radius: var(--radius-lg);\n  padding: 10px 14px;\n}\n.benefits-list__icon[_ngcontent-%COMP%] {\n  flex-shrink: 0;\n  display: inline-flex;\n  color: var(--color-primary-deep);\n}\n/*# sourceMappingURL=benefits-list.component.css.map */"] });
+  }
+};
+(() => {
+  (typeof ngDevMode === "undefined" || ngDevMode) && \u0275setClassDebugInfo(BenefitsListComponent, { className: "BenefitsListComponent", filePath: "src/app/map/ui/benefits-list/benefits-list.component.ts", lineNumber: 58 });
+})();
+
+export {
+  BenefitsListComponent
+};
+//# sourceMappingURL=chunk-CL2CVFMI.js.map

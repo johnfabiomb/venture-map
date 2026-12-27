@@ -1,7 +1,7 @@
 import { Component, Input, OnDestroy, PLATFORM_ID, inject } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { Provider } from '@map/core/models';
-import { resolveProviderColor } from '@map/core/utils/provider.utils';
+import { activeDiscount, resolveProviderColor } from '@map/core/utils/provider.utils';
 
 @Component({
   selector: 'app-coupon-reminder',
@@ -16,22 +16,22 @@ import { resolveProviderColor } from '@map/core/utils/provider.utils';
           <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/>
           <line x1="7" y1="7" x2="7.01" y2="7"/>
         </svg>
-        <span>{{ provider.discount!.label }}</span>
+        <span>{{ discount?.label }}</span>
       </div>
 
       <p class="coupon-reminder__prompt">
-        Copy your code before booking — you'll need it at checkout.
+        Copy your code before booking: you'll need it at checkout.
       </p>
 
       <button class="coupon-reminder__box" (click)="copy()" [style.borderColor]="accentColor">
-        <span class="coupon-code">{{ provider.discount!.coupon }}</span>
+        <span class="coupon-code">{{ discount?.coupon }}</span>
         <span class="copy-hint" [class.copied]="copied">
           <svg *ngIf="!copied" width="13" height="13" viewBox="0 0 24 24" fill="none"
             stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
           </svg>
-          {{ copied ? '✓ Copied!' : 'Tap to copy' }}
+          {{ copied ? 'Copied' : 'Tap to copy' }}
         </span>
       </button>
 
@@ -104,9 +104,10 @@ export class CouponReminderComponent implements OnDestroy {
   copied = false;
 
   get accentColor(): string { return resolveProviderColor(this.provider); }
+  get discount() { return activeDiscount(this.provider?.discount); }
 
   copy(): void {
-    const code = this.provider?.discount?.coupon;
+    const code = this.discount?.coupon;
     if (!code || !isPlatformBrowser(this.platformId)) return;
     navigator.clipboard?.writeText(code).catch(() => {});
     clearTimeout(this.copyTimer);

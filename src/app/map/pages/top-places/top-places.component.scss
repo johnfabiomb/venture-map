@@ -5,6 +5,7 @@
 
 .tp {
   min-height: 100dvh;
+  padding-bottom: calc(60px + env(safe-area-inset-bottom)); // room for the fixed tab bar
   background: var(--color-cream);
   color: var(--color-charcoal);
   overflow-x: hidden;
@@ -395,10 +396,15 @@
     box-shadow: 0 10px 24px rgba(21, 23, 28, 0.08);
   }
 
-  &__emoji {
+  &__icon {
     grid-row: span 2;
-    font-size: 26px;
-    line-height: 1;
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: var(--color-charcoal);
+    color: var(--color-primary);
   }
 
   &__label {

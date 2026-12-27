@@ -10,11 +10,12 @@ import { ConfirmPopupComponent } from '@map/ui/confirm-popup/confirm-popup.compo
 import { GroupsService } from '@map/core/services/groups.service';
 import { AuthService } from '@map/core/services/auth.service';
 import { CooldownError, Group, GroupMessage, SpamMutedError } from '@map/core/models/group.model';
+import { IconComponent } from '@map/ui/icon/icon.component';
 
 @Component({
   selector: 'app-group-chat',
   standalone: true,
-  imports: [CommonModule, FormsModule, DatePipe, UserAvatarComponent, ConfirmPopupComponent],
+  imports: [CommonModule, FormsModule, DatePipe, UserAvatarComponent, ConfirmPopupComponent, IconComponent],
   schemas: [CUSTOM_ELEMENTS_SCHEMA],
   templateUrl: './group-chat.component.html',
   styleUrl: './group-chat.component.scss',

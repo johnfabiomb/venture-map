@@ -22,6 +22,15 @@ export function isDiscountValid(discount: ProviderDiscount): boolean {
   return new Date() <= new Date(discount.validUntil + 'T23:59:59');
 }
 
+/**
+ * The discount to show or apply right now, or null once it has expired. Every place
+ * that shows a coupon, badges a pin or puts a promo code in a booking link goes
+ * through this, so an expired code can never be offered in one place and not another.
+ */
+export function activeDiscount(discount: ProviderDiscount | null | undefined): ProviderDiscount | null {
+  return discount && isDiscountValid(discount) ? discount : null;
+}
+
 export function buildBookingUrl(provider: Provider): string | null {
   const cfg = provider.bookingConfig;
   if (!cfg) return provider.website ?? null;
@@ -37,7 +46,8 @@ export function buildBookingUrl(provider: Provider): string | null {
     checkOutDate: fmt(checkOut),
   });
 
-  if (provider.discount?.coupon) params.set('promocode', provider.discount.coupon);
+  const discount = activeDiscount(provider.discount);
+  if (discount?.coupon) params.set('promocode', discount.coupon);
 
   return `${cfg.baseUrl}?${params}`;
 }

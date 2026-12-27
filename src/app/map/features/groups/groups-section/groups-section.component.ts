@@ -20,6 +20,7 @@ import {
   MeetingPoint,
 } from '@map/core/models/group.model';
 import { GroupStatus, Location } from '@map/core/models';
+import { IconComponent } from '@map/ui/icon/icon.component';
 
 export interface LockedSpot {
   slug: string;
@@ -31,7 +32,7 @@ export interface LockedSpot {
 @Component({
   selector: 'app-groups-section',
   standalone: true,
-  imports: [CommonModule, FormsModule, GroupCardComponent, ConfirmPopupComponent],
+  imports: [CommonModule, FormsModule, GroupCardComponent, ConfirmPopupComponent, IconComponent],
   templateUrl: './groups-section.component.html',
   styleUrl: './groups-section.component.scss',
 })
@@ -44,7 +45,6 @@ export class GroupsSectionComponent implements OnInit, OnDestroy {
   readonly authService = inject(AuthService);
   readonly userDataService = inject(UserDataService);
   readonly groupsUnlocked  = computed(() => this.userDataService.groupsUnlocked());
-  readonly maxMembersCap   = computed(() => this.userDataService.levelInfo().maxGroupMembers);
   readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly platformId = inject(PLATFORM_ID);
@@ -172,11 +172,6 @@ export class GroupsSectionComponent implements OnInit, OnDestroy {
       this.authService.openLoginModal();
       return;
     }
-    if (this.userDataService.levelInfo().id < 1) {
-      this.formError.set('Level up first — explore the map for your first 24 hours to create groups.');
-      this.showCreateForm.set(true);
-      return;
-    }
     if (this.lockedLocation) {
       this.formSpotSlug  = this.lockedLocation.slug;
       this.formSpotTitle = this.lockedLocation.title;
@@ -274,11 +269,8 @@ export class GroupsSectionComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const cap = this.maxMembersCap();
-    let maxMembers = this.formMaxMembers ? parseInt(this.formMaxMembers, 10) : null;
-    if (cap !== null) {
-      maxMembers = maxMembers !== null ? Math.min(maxMembers, cap) : cap;
-    }
+    const parsed = this.formMaxMembers ? parseInt(this.formMaxMembers, 10) : NaN;
+    const maxMembers = Number.isFinite(parsed) && parsed >= 2 ? Math.min(parsed, 999) : null;
 
     const priceVal = this.canSetPrice() && this.formPrice ? parseFloat(this.formPrice) : null;
     const payload: CreateGroupPayload = {

@@ -6,7 +6,8 @@ import { CommonModule, DOCUMENT, isPlatformBrowser } from '@angular/common';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <button class="share-btn" [class.share-btn--labeled]="label" (click)="share()" [title]="copied ? 'Copied!' : 'Share'">
+    <button class="share-btn" [class.share-btn--labeled]="label" [class.share-btn--large]="large" (click)="share()"
+      [title]="copied ? 'Copied!' : 'Share'" [attr.aria-label]="copied ? 'Link copied' : 'Share'">
       <svg *ngIf="!copied" width="15" height="15" viewBox="0 0 24 24" fill="none"
         stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="18" cy="5" r="3"/>
@@ -51,12 +52,16 @@ import { CommonModule, DOCUMENT, isPlatformBrowser } from '@angular/common';
       gap: 7px;
     }
     .share-btn--labeled:hover { background: var(--color-bg-muted); }
+    .share-btn--large { width: 46px; height: 46px; border-radius: 999px; background: var(--color-bg); border: 1px solid var(--color-border); color: var(--color-text-base); }
+    .share-btn--large svg { width: 18px; height: 18px; }
   `],
 })
 export class ShareButtonComponent implements OnDestroy {
   @Input() url = '';
   @Input() shareTitle = '';
   @Input() label = '';
+  /** A round 46 px button, for bars that sit under a thumb. */
+  @Input() large = false;
 
   @Output() shared = new EventEmitter<void>();
 

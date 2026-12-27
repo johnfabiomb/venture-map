@@ -1,5 +1,5 @@
 import { Difficulty, Island, Location } from '@map/core/models';
-import { FilterId, getIsland, getIslandLabel, matchesFilter } from '@map/core/utils/location-filter.util';
+import { FilterId, formatArea, getIsland, matchesFilter } from '@map/core/utils/location-filter.util';
 
 /** One entry of the editorial list. Everything else is read from the location record. */
 export interface TopPlaceEntry {
@@ -101,17 +101,15 @@ export function resolveTopPlaces(entries: readonly TopPlaceEntry[], locations: r
   });
 }
 
+/** The place's number in the 2026 series, or null when it is not one of the 30. */
+export function topPlaceNumber(locationId: number): number | null {
+  return TOP_PLACES_2026.find(e => e.id === locationId)?.num ?? null;
+}
+
 export function matchesTopPlaceFilter(place: TopPlace, filter: TopPlaceFilterId): boolean {
   switch (filter) {
     case 'all':   return true;
     case 'malta': return place.island === Island.Malta;
     default:      return matchesFilter(place.location, filter);
   }
-}
-
-/** "Gozo-Xagħra" → "Xagħra, Gozo"; "Mellieħa" → "Mellieħa, Malta"; "Comino" → "Comino". */
-function formatArea(location: Location): string {
-  const island = getIslandLabel(location) ?? 'Malta';
-  const place = (location.locality ?? '').replace(/^(Gozo|Comino)-/, '').trim();
-  return !place || place === island ? island : `${place}, ${island}`;
 }

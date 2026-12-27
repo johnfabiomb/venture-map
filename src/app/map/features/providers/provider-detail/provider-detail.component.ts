@@ -7,7 +7,6 @@ import { ShareButtonComponent } from '@map/ui/share-button/share-button.componen
 import { ProviderAvatarComponent } from '@map/features/providers/provider-avatar/provider-avatar.component';
 import { DealBoxComponent } from '@map/ui/deal-box/deal-box.component';
 import { resolveProviderColor, getProviderCategoryLabel } from '@map/core/utils/provider.utils';
-import { AuthService } from '@map/core/services/auth.service';
 
 @Component({
   selector: 'app-provider-detail',
@@ -26,7 +25,6 @@ export class ProviderDetailComponent {
   private platformId = inject(PLATFORM_ID);
   private document = inject(DOCUMENT);
   private router = inject(Router);
-  readonly authService = inject(AuthService);
 
   get shareUrl(): string {
     if (!this.provider?.id) return '';
@@ -38,7 +36,6 @@ export class ProviderDetailComponent {
   get categoryLabel(): string { return getProviderCategoryLabel(this.provider?.category); }
 
   openWebsite(): void {
-    if (!this.authService.isLoggedIn()) { this.authService.openLoginModal(); return; }
     if (this.provider?.website) this.bookRequested.emit(this.provider);
   }
 

@@ -14,14 +14,15 @@
       <h2>2. Information We Collect</h2>
       <p>We collect the following types of information:</p>
       <ul>
-        <li><strong>Account data</strong> — when you sign in with Google, we receive your name, email address, and profile photo URL. We store this to personalise your experience.</li>
-        <li><strong>Saved places</strong> — locations you bookmark are stored against your account so they are available across devices and sessions.</li>
-        <li><strong>Activity data</strong> — how often you visit, save, or share a location or partner deal. Used to personalise your experience (e.g. "You've visited this 5 times") and to power the XP and level system.</li>
-        <li><strong>Group data</strong> — if you create or join an Explore Together hiking group, we store your group membership, role, and any chat messages you send within the group.</li>
-        <li><strong>Referral data</strong> — a unique referral code is generated for your account when you sign in. If you refer a friend, both accounts are linked in our database to attribute the referral reward.</li>
-        <li><strong>Usage data</strong> — pages visited, time on site, browser type, and device information, collected automatically via Google Analytics.</li>
-        <li><strong>Location data</strong> — only if you explicitly grant permission through your browser. Used solely to show your position on the map and find nearby spots. Never stored or transmitted to our servers.</li>
-        <li><strong>Cookies and local storage</strong> — see our <a routerLink="/cookies">Cookie Policy</a> for full details.</li>
+        <li><strong>Account data</strong>: when you sign in with Google, we receive your name, email address, and profile photo URL. We store this to personalise your experience.</li>
+        <li><strong>Saved places</strong>: locations you bookmark are stored against your account so they are available across devices and sessions. Without an account they stay only in your browser's local storage on that device.</li>
+        <li><strong>Photos, reviews and visits</strong>: photos you post, reviews and star ratings you write, likes, reports, and the places you mark as visited (see section 4a).</li>
+        <li><strong>Activity data</strong>: how often you visit, save, or share a location or partner deal. Used to personalise your experience (e.g. "You've visited this 5 times") and to power the XP and level system.</li>
+        <li><strong>Group data</strong>: if you create or join an Explore Together hiking group, we store your group membership, role, and any chat messages you send within the group.</li>
+        <li><strong>Referral data</strong>: a unique referral code is generated for your account when you sign in. If you refer a friend, both accounts are linked in our database to attribute the referral reward.</li>
+        <li><strong>Usage data</strong>: pages visited, time on site, browser type, and device information, collected automatically via Google Analytics.</li>
+        <li><strong>Location data</strong>: only if you explicitly grant permission through your browser. Used to show your position on the map and find nearby spots. When you tap <em>I've been here</em> on a place, your position is sent once so the server can check whether you are within 400 m of it; only the answer (on the spot or not) is stored, never your coordinates.</li>
+        <li><strong>Cookies and local storage</strong>: see our <a routerLink="/cookies">Cookie Policy</a> for full details.</li>
       </ul>
     </section>
 
@@ -29,37 +30,49 @@
       <h2>3. User Accounts and Google Sign-In</h2>
       <p>We use <strong>Google Sign-In</strong> (via Supabase Auth) to allow you to create an account. By signing in you authorise us to receive your basic Google profile information (name, email address, and profile photo). We do not receive your Google password.</p>
       <p>Your account data is stored securely in <strong>Supabase</strong>, a cloud database service. Data stored includes your display name, email address, profile photo URL, saved locations, XP and experience level, email notification preference, and referral code. We do not store payment card details.</p>
-      <p>You may delete your account at any time by contacting us at <a href="mailto:creator@johnfabiomb.com">creator&#64;johnfabiomb.com</a>. Upon deletion we will remove your account record and all associated data including saved places, activity history, group memberships, and group messages.</p>
+      <p>You may delete your account at any time by contacting us at <a href="mailto:creator@johnfabiomb.com">creator&#64;johnfabiomb.com</a>. Upon deletion we will remove your account record and all associated data including saved places, activity history, photos, reviews, visits, likes, group memberships, and group messages.</p>
     </section>
 
     <section>
       <h2>4. XP, Levels, and Interaction History</h2>
-      <p>Explore Malta includes a progression system that awards XP (experience points) for actions such as visiting locations, saving spots, signing in daily, and referring friends. We store:</p>
+      <p>The Malta Map includes a progression system that awards XP (experience points) for actions such as marking places as visited, posting photos and reviews, receiving likes, saving spots, coming back on a new day, and referring friends. We store:</p>
       <ul>
         <li>Your current XP total and experience level.</li>
         <li>A log of XP-earning events (action type, reference ID, and timestamp) to prevent duplicate awards.</li>
         <li>Interaction counts per location and partner deal (how many times you have viewed, saved, shared, or clicked Book Now on an item).</li>
       </ul>
-      <p>This data is used solely to personalise your experience within the app and is visible only to you. It is never sold or shared with third parties for advertising.</p>
+      <p>Your XP, level, display name and profile photo appear in the public Explorers rankings. The rest of this data is used solely to personalise your experience within the app and is visible only to you. It is never sold or shared with third parties for advertising.</p>
+    </section>
+
+    <section>
+      <h2>4a. Photos, Reviews and Visits You Post</h2>
+      <p>Photos, reviews, star ratings and the "been here" mark are <strong>public</strong>: anyone visiting the map can see them, next to your display name, profile photo and level. Before a photo leaves your device it is resized and re-encoded in your browser, which removes its hidden metadata (EXIF), including the GPS position and camera details. Photos are stored in Supabase Storage.</p>
+      <ul>
+        <li>Only post photos you took yourself or have the right to share. By posting you allow us to show the photo on the Malta Map.</li>
+        <li>You can delete your own photos and reviews at any time from the "..." menu on the post. Deleting removes the file and the post; the XP it earned is kept.</li>
+        <li>Anyone signed in can report a post. A post reported by three different people is hidden until it is reviewed, and posts that break these rules are removed.</li>
+        <li>Likes and reports are stored against your account so they count once.</li>
+      </ul>
     </section>
 
     <section>
       <h2>5. Marketing and Promotional Communications</h2>
-      <p>By creating an account on Explore Malta, you agree to receive occasional communications from us, including:</p>
+      <p>By creating an account on the Malta Map, you agree to receive occasional communications from us, including:</p>
       <ul>
         <li>Deals, discounts, and offers from our partner providers in Malta and Gozo.</li>
         <li>New location announcements and editorial content (e.g. "Top 30 places" guides).</li>
         <li>Platform updates and new feature announcements.</li>
         <li>Seasonal promotions and travel inspiration.</li>
       </ul>
-      <p>You can opt out of marketing communications at any time by toggling off <strong>New spot updates</strong> in your profile settings (tap your profile picture in the footer), by clicking the unsubscribe link in any email we send, or by contacting us at <a href="mailto:creator@johnfabiomb.com">creator&#64;johnfabiomb.com</a>. Opting out will not affect transactional messages (e.g. account-related notifications).</p>
+      <p>You can opt out of marketing communications at any time by toggling off <strong>Email me new spots</strong> on your <strong>Me</strong> page (the last tab at the bottom of the map), by clicking the unsubscribe link in any email we send, or by contacting us at <a href="mailto:creator@johnfabiomb.com">creator&#64;johnfabiomb.com</a>. Opting out will not affect transactional messages (e.g. account-related notifications).</p>
     </section>
 
     <section>
       <h2>6. How We Use Your Information</h2>
       <ul>
         <li>To provide and personalise the interactive map, location guides, saved places, and partner deals features.</li>
-        <li>To power the XP and level progression system.</li>
+        <li>To power the XP and level progression system and the public Explorers rankings.</li>
+        <li>To show the photos and reviews you post on the places they are about.</li>
         <li>To operate Explore Together groups, including member lists and in-group chat.</li>
         <li>To understand how visitors use the site (Google Analytics).</li>
         <li>To serve relevant advertisements (Google AdSense).</li>
@@ -88,9 +101,9 @@
       <h2>10. Data Sharing</h2>
       <p>We do not sell or rent your personal data. We share data only with the following service providers where necessary to operate the site:</p>
       <ul>
-        <li><strong>Supabase Inc.</strong> — Authentication, database, and real-time features (account data, saved places, XP, groups, interaction history)</li>
-        <li><strong>Google LLC</strong> — Analytics (Google Analytics), advertising (AdSense), and fonts</li>
-        <li><strong>Stripe Inc.</strong> — Payment processing</li>
+        <li><strong>Supabase Inc.</strong>: Authentication, database, and real-time features (account data, saved places, photos and reviews, XP, groups, interaction history)</li>
+        <li><strong>Google LLC</strong>: Analytics (Google Analytics), advertising (AdSense), and fonts</li>
+        <li><strong>Stripe Inc.</strong>: Payment processing</li>
       </ul>
       <p>All third parties are required to handle your data in accordance with applicable data protection law.</p>
     </section>
@@ -104,13 +117,13 @@
       <h2>12. Your Rights (GDPR)</h2>
       <p>If you are located in the European Economic Area, you have the following rights regarding your personal data:</p>
       <ul>
-        <li><strong>Right of access</strong> — request a copy of the data we hold about you.</li>
-        <li><strong>Right to rectification</strong> — request correction of inaccurate data.</li>
-        <li><strong>Right to erasure</strong> — request deletion of your data where there is no legitimate reason to continue processing it.</li>
-        <li><strong>Right to restrict processing</strong> — request that we limit how we use your data.</li>
-        <li><strong>Right to data portability</strong> — receive your data in a structured, machine-readable format.</li>
-        <li><strong>Right to object</strong> — object to processing based on legitimate interests or for direct marketing.</li>
-        <li><strong>Right to withdraw consent</strong> — where processing is based on consent (including marketing communications), you may withdraw it at any time without affecting prior processing.</li>
+        <li><strong>Right of access</strong>: request a copy of the data we hold about you.</li>
+        <li><strong>Right to rectification</strong>: request correction of inaccurate data.</li>
+        <li><strong>Right to erasure</strong>: request deletion of your data where there is no legitimate reason to continue processing it.</li>
+        <li><strong>Right to restrict processing</strong>: request that we limit how we use your data.</li>
+        <li><strong>Right to data portability</strong>: receive your data in a structured, machine-readable format.</li>
+        <li><strong>Right to object</strong>: object to processing based on legitimate interests or for direct marketing.</li>
+        <li><strong>Right to withdraw consent</strong>: where processing is based on consent (including marketing communications), you may withdraw it at any time without affecting prior processing.</li>
       </ul>
       <p>To exercise any of these rights, contact us at <a href="mailto:creator@johnfabiomb.com">creator&#64;johnfabiomb.com</a>. You also have the right to lodge a complaint with the <a href="https://idpc.org.mt" target="_blank" rel="noopener">Information and Data Protection Commissioner (Malta)</a>.</p>
     </section>

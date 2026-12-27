@@ -1,8 +1,9 @@
 import { Component, DestroyRef, OnInit, PLATFORM_ID, computed, inject, signal } from '@angular/core';
-import { CommonModule, isPlatformBrowser } from '@angular/common';
-import { ActivatedRoute, Router } from '@angular/router';
+import { isPlatformBrowser } from '@angular/common';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { PanelShellComponent } from '@map/ui/panel-shell/panel-shell.component';
+import { IconComponent } from '@map/ui/icon/icon.component';
 import { EventCardComponent } from '@map/features/events/event-card/event-card.component';
 import { SeoService } from '@map/core/services/seo.service';
 import { MapBridgeService } from '@map/core/services/map-bridge.service';
@@ -19,7 +20,7 @@ import { providers } from '@assets/providers.json';
 @Component({
   selector: 'app-events',
   standalone: true,
-  imports: [CommonModule, PanelShellComponent, EventCardComponent],
+  imports: [RouterLink, PanelShellComponent, EventCardComponent, IconComponent],
   templateUrl: './events.component.html',
   styleUrl: './events.component.scss',
 })
@@ -27,6 +28,8 @@ export class EventsComponent implements OnInit {
   readonly now = new Date();
   // Past events drop out automatically.
   private readonly allEvents = upcomingEvents(rawEvents as MaltaEvent[], this.now);
+  /** False once the whole listing has gone by: the page then explains itself instead of offering filters. */
+  readonly hasUpcoming = this.allEvents.length > 0;
 
   readonly categoryFilters = EVENT_FILTERS;
   readonly periodFilters = PERIOD_FILTERS;
@@ -93,6 +96,12 @@ export class EventsComponent implements OnInit {
   setPeriod(id: string): void { this.activePeriod.set(id); }
   setDay(id: string): void { this.activeDay.set(id); }
   clearVenue(): void { this.selectedVenue.set(null); }
+  clearFilters(): void {
+    this.activeCategory.set('all');
+    this.activePeriod.set('all');
+    this.activeDay.set('all');
+    this.selectedVenue.set(null);
+  }
 
   openEvent(event: MaltaEvent): void {
     if (isPlatformBrowser(this.platformId)) window.open(eventBookUrl(event), '_blank', 'noopener');

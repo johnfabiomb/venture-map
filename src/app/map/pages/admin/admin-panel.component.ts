@@ -12,11 +12,12 @@ import { MapBridgeService } from '@map/core/services/map-bridge.service';
 import { GroupsService } from '@map/core/services/groups.service';
 import { supabase } from '@map/core/config/supabase.config';
 import { ReportRow } from '@map/core/models/group.model';
+import { CommunityModerationComponent } from './community-moderation/community-moderation.component';
 
 @Component({
   selector: 'app-admin-panel',
   standalone: true,
-  imports: [CommonModule, FormsModule, DatePipe, PanelShellComponent],
+  imports: [CommonModule, FormsModule, DatePipe, PanelShellComponent, CommunityModerationComponent],
   template: `
     <app-panel-shell
       title="Admin Panel"
@@ -25,6 +26,13 @@ import { ReportRow } from '@map/core/models/group.model';
       <div class="ap-content">
 
         <div class="ap-tabs">
+          <button class="ap-tab" [class.ap-tab--active]="adminView() === 'community'"
+            (click)="adminView.set('community')">
+            Community
+            @if (communityFlagged()) {
+              <span class="ap-tab__badge">{{ communityFlagged() }}</span>
+            }
+          </button>
           <button class="ap-tab" [class.ap-tab--active]="adminView() === 'groups'"
             (click)="adminView.set('groups')">Groups</button>
           <button class="ap-tab" [class.ap-tab--active]="adminView() === 'users'"
@@ -40,6 +48,10 @@ import { ReportRow } from '@map/core/models/group.model';
             (click)="adminView.set('notifications')">Notify</button>
         </div>
 
+        @if (adminView() === 'community') {
+          <app-community-moderation (flaggedCount)="communityFlagged.set($event)" />
+        }
+
         @if (adminView() === 'groups') {
           <div class="ap-view">
             <p class="ap-view__title">Data maintenance</p>
@@ -49,7 +61,7 @@ import { ReportRow } from '@map/core/models/group.model';
                 <span class="ap-action__desc">Backfill leaderIsAdmin + completedAt on all group docs</span>
               </div>
               <button class="ap-action__btn" (click)="runMigration()" [disabled]="migrating()">
-                {{ migrating() ? 'Updating…' : '🔧 Run' }}
+                {{ migrating() ? 'Updating…' : 'Run' }}
               </button>
             </div>
             @if (migrateResult()) {
@@ -107,11 +119,11 @@ import { ReportRow } from '@map/core/models/group.model';
 
             <select class="ap-email-input" style="height:38px"
               [ngModel]="notifType()" (ngModelChange)="notifType.set($event)">
-              <option value="announcement">📢 Announcement</option>
-              <option value="info">🔔 Info</option>
-              <option value="new_location">📍 New location</option>
+              <option value="announcement">Announcement</option>
+              <option value="info">Info</option>
+              <option value="new_location">New location</option>
               <option value="deal">Deal</option>
-              <option value="achievement">🏆 Achievement</option>
+              <option value="achievement">Achievement</option>
             </select>
 
             <input class="ap-email-input" type="text"
@@ -138,7 +150,7 @@ import { ReportRow } from '@map/core/models/group.model';
             <button class="ap-submit-btn" style="align-self:flex-start;padding:9px 20px"
               (click)="sendNotification()"
               [disabled]="notifSending() || !notifTitle().trim()">
-              {{ notifSending() ? 'Sending…' : '🔔 Send' }}
+              {{ notifSending() ? 'Sending…' : 'Send' }}
             </button>
 
             @if (notifResult()) {
@@ -153,7 +165,7 @@ import { ReportRow } from '@map/core/models/group.model';
             @if (reportsLoading()) {
               <p class="ap-view__desc">Loading…</p>
             } @else if (reports().length === 0) {
-              <p class="ap-view__desc">No reports — all clear ✅</p>
+              <p class="ap-view__desc">No reports. All clear.</p>
             } @else {
               <div class="ap-reports">
                 @for (r of reports(); track r.id) {
@@ -185,13 +197,16 @@ import { ReportRow } from '@map/core/models/group.model';
 
     .ap-tabs {
       display: flex;
+      overflow-x: auto;
+      scrollbar-width: none;
       border-bottom: 1px solid var(--color-border);
       background: var(--color-bg-light);
     }
 
     .ap-tab {
-      flex: 1;
-      padding: 12px 0;
+      flex: 1 0 auto;
+      padding: 12px 12px;
+      white-space: nowrap;
       font-size: 13px;
       font-weight: 600;
       color: var(--color-text-muted);
@@ -427,7 +442,8 @@ export class AdminPanelComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   readonly groupsService      = inject(GroupsService);
 
-  readonly adminView      = signal<'groups' | 'users' | 'reports' | 'notifications'>('groups');
+  readonly adminView      = signal<'community' | 'groups' | 'users' | 'reports' | 'notifications'>('community');
+  readonly communityFlagged = signal(0);
   readonly migrating      = signal(false);
   readonly migrateResult  = signal<string | null>(null);
   readonly activating     = signal(false);
@@ -466,10 +482,10 @@ export class AdminPanelComponent implements OnInit {
       const parts: string[] = [];
       if (completedAtCount > 0) parts.push(`${completedAtCount} completedAt backfilled`);
       this.migrateResult.set(parts.length
-        ? `✅ Done — ${parts.join(', ')}.`
-        : '✅ Nothing to fix — all data is up to date.');
+        ? `Done: ${parts.join(', ')}.`
+        : 'Nothing to fix, all data is up to date.');
     } catch (e) {
-      this.migrateResult.set(`❌ Error: ${e instanceof Error ? e.message : 'Unknown error'}`);
+      this.migrateResult.set(`Error: ${e instanceof Error ? e.message : 'Unknown error'}`);
     } finally {
       this.migrating.set(false);
     }
@@ -503,13 +519,13 @@ export class AdminPanelComponent implements OnInit {
     try {
       const result = await this.groupsService.activateGroupsAccess(email);
       if (result === 'not_found') {
-        this.activateResult.set('❌ No user found with that email.');
+        this.activateResult.set('No user found with that email.');
       } else {
-        this.activateResult.set(`✅ Groups activated for ${email}`);
+        this.activateResult.set(`Groups activated for ${email}`);
         this.activateEmail.set('');
       }
     } catch (e) {
-      this.activateResult.set(`❌ Error: ${e instanceof Error ? e.message : 'Unknown error'}`);
+      this.activateResult.set(`Error: ${e instanceof Error ? e.message : 'Unknown error'}`);
     } finally {
       this.activating.set(false);
     }
@@ -523,13 +539,13 @@ export class AdminPanelComponent implements OnInit {
     try {
       const result = await this.groupsService.activateGuideRole(email);
       if (result === 'not_found') {
-        this.guideResult.set('❌ No user found with that email.');
+        this.guideResult.set('No user found with that email.');
       } else {
-        this.guideResult.set(`✅ Guide role granted to ${email}`);
+        this.guideResult.set(`Guide role granted to ${email}`);
         this.guideEmail.set('');
       }
     } catch (e) {
-      this.guideResult.set(`❌ Error: ${e instanceof Error ? e.message : 'Unknown error'}`);
+      this.guideResult.set(`Error: ${e instanceof Error ? e.message : 'Unknown error'}`);
     } finally {
       this.activatingGuide.set(false);
     }
@@ -550,7 +566,7 @@ export class AdminPanelComponent implements OnInit {
           .select('id')
           .eq('email', email)
           .maybeSingle();
-        if (!data) { this.notifResult.set('❌ No user found with that email.'); return; }
+        if (!data) { this.notifResult.set('No user found with that email.'); return; }
         targetUserId = data['id'] as string;
       }
 
@@ -567,15 +583,15 @@ export class AdminPanelComponent implements OnInit {
 
       if (error) throw error;
       this.notifResult.set(targetUserId
-        ? `✅ Notification sent to ${email}`
-        : '✅ Broadcast sent to all users');
+        ? `Notification sent to ${email}`
+        : 'Broadcast sent to all users');
       this.notifTitle.set('');
       this.notifBody.set('');
       this.notifTarget.set('');
       this.notifActionUrl.set('');
       this.notifActionLabel.set('');
     } catch (e) {
-      this.notifResult.set(`❌ Error: ${e instanceof Error ? e.message : 'Unknown error'}`);
+      this.notifResult.set(`Error: ${e instanceof Error ? e.message : 'Unknown error'}`);
     } finally {
       this.notifSending.set(false);
     }

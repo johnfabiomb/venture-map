@@ -81,7 +81,7 @@
                 [level]="isLeader ? userDataService.levelInfo().id : group.leaderLevel"
                 [isAdmin]="group.leaderIsAdmin"
                 [isSelf]="isLeader"
-                roleLabel="👑 Group leader">
+                roleLabel="Group leader">
               </app-user-avatar>
               <div class="gd-header__info">
                 <span class="gd-header__title">{{ group.title }}</span>
@@ -106,7 +106,7 @@
           <p class="gd-header__desc" *ngIf="group.description">{{ group.description }}</p>
 
           <div class="gd-exploring-banner" *ngIf="group.status === 'exploring'">
-            🧭 This group is currently exploring!
+            This group is exploring right now!
           </div>
 
           <button *ngIf="group.meetingPoint && group.status !== 'exploring' && authService.isLoggedIn()"
@@ -123,7 +123,7 @@
           <!-- Contact form for paid groups -->
           <div *ngIf="showContactForm()" class="gd-contact-form" (click)="$event.stopPropagation()">
             <p class="gd-contact-form__title">
-              💳 €{{ group.price }} per person
+              €{{ group.price }} per person
             </p>
             <p class="gd-contact-form__desc">
               <strong>{{ group.leaderName }}</strong> will contact you to arrange payment. Share your phone number so they can reach you.
@@ -156,11 +156,11 @@
             <div *ngIf="isLeader" class="gd-leader-actions">
               <button *ngIf="canStartExploring" class="gd-explore-btn"
                 (click)="confirmingAction.set('explore')" [disabled]="actionBusy()">
-                🧭 Start exploring
+                Start exploring
               </button>
               <button *ngIf="group.status === 'exploring'" class="gd-complete-btn"
                 (click)="confirmingAction.set('complete')" [disabled]="actionBusy()">
-                ✓ Complete group
+                Complete group
               </button>
               <div *ngIf="group.status !== 'completed'" class="gd-leader-row">
                 <button class="gd-leave-btn" (click)="confirmingAction.set('leave')" [disabled]="actionBusy()">
@@ -276,7 +276,7 @@
     <!-- Meeting point modal — position:fixed -->
     <app-modal *ngIf="showMeetingModal()" maxWidth="280px" (closeRequested)="showMeetingModal.set(false)">
       <div class="gd-mp-modal">
-        <div class="gd-mp-modal__icon">📍</div>
+        <div class="gd-mp-modal__icon"><app-icon name="pin" [size]="26" /></div>
         <div class="gd-mp-modal__title">Meeting point</div>
         <div class="gd-mp-modal__sub" *ngIf="group.meetingPoint?.label">{{ group.meetingPoint!.label }}</div>
         <a class="gd-mp-modal__btn"

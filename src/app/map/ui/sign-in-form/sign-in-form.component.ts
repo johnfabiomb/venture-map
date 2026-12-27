@@ -5,6 +5,7 @@ import {
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { AuthService } from '@map/core/services/auth.service';
 import { InAppBrowserService } from '@map/core/services/in-app-browser.service';
+import { IconComponent } from '@map/ui/icon/icon.component';
 
 export type FormState = 'default' | 'android-redirect' | 'email-input' | 'email-sent';
 
@@ -27,7 +28,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 @Component({
   selector: 'app-sign-in-form',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, IconComponent],
   template: `
     <!-- ── Default: Google + email ─────────────────────────── -->
     <ng-container *ngIf="state() === 'default'">
@@ -64,14 +65,14 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
     <!-- ── Android IAB: redirect to Chrome ─────────────────── -->
     <ng-container *ngIf="state() === 'android-redirect'">
-      <div class="sf-redirect-icon">🌐</div>
+      <div class="sf-redirect-icon"><app-icon name="external" [size]="26" /></div>
       <p class="sf-note">Opening Chrome for sign-in…</p>
       <button class="sf-btn sf-btn--primary" (click)="retryAndroidRedirect()">Open in Chrome</button>
     </ng-container>
 
     <!-- ── iOS IAB: email only ─────────────────────────────── -->
     <ng-container *ngIf="state() === 'email-input'">
-      <p class="sf-note">You're in a browser that blocks Google sign-in — no worries! Drop your email and I'll send you a magic link.</p>
+      <p class="sf-note">This app's browser blocks Google sign-in, no worries. Drop your email and I'll send you a sign-in link.</p>
       <input
         #emailIab
         type="email"
@@ -89,17 +90,17 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
     <!-- ── Email sent ──────────────────────────────────────── -->
     <ng-container *ngIf="state() === 'email-sent'">
-      <div class="sf-sent-icon">✉️</div>
-      <p class="sf-sent-title">Link on its way! ✉️</p>
+      <div class="sf-sent-icon"><app-icon name="mail" [size]="26" /></div>
+      <p class="sf-sent-title">Link on its way!</p>
 
       <p class="sf-note" *ngIf="!isIabFlow()">
-        I've sent a sign-in link to <strong>{{ emailAddress() }}</strong> — just tap it and you're in.
+        I've sent a sign-in link to <strong>{{ emailAddress() }}</strong>. Just tap it and you're in.
       </p>
 
       <ng-container *ngIf="isIabFlow()">
         <p class="sf-note">
           I've sent a link to <strong>{{ emailAddress() }}</strong>.
-          Tap it in your inbox — it opens in Safari and signs you in.
+          Tap it in your inbox: it opens in Safari and signs you in.
         </p>
         <div class="sf-steps">
           <div class="sf-step"><span class="sf-step__num">1</span><span>Open your inbox and tap the sign-in link</span></div>
@@ -110,12 +111,12 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="20 6 9 17 4 12"/>
           </svg>
-          I've signed in — check now
+          I've signed in, check now
         </button>
         <p *ngIf="checkError" class="sf-check-error">{{ checkError }}</p>
       </ng-container>
 
-      <button class="sf-btn sf-btn--ghost" (click)="goBack()">← Try a different email</button>
+      <button class="sf-btn sf-btn--ghost" (click)="goBack()">Try a different email</button>
     </ng-container>
   `,
   styles: [`
@@ -263,19 +264,18 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
     // ── Redirect ──────────────────────────────────────────────
 
-    .sf-redirect-icon {
-      font-size: 48px;
-      line-height: 1;
-      margin-bottom: 12px;
+    .sf-redirect-icon, .sf-sent-icon {
+      display: grid;
+      place-items: center;
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 12px;
+      border-radius: 50%;
+      background: var(--color-charcoal);
+      color: var(--color-primary);
     }
 
     // ── Email sent ────────────────────────────────────────────
-
-    .sf-sent-icon {
-      font-size: 52px;
-      line-height: 1;
-      margin-bottom: 12px;
-    }
 
     .sf-sent-title {
       margin: 0 0 8px;
@@ -416,7 +416,7 @@ export class SignInFormComponent implements OnInit {
     if (this.auth.currentSignedInUser()) {
       this.auth.closeLoginModal();
     } else {
-      this.checkError = 'Not detected yet — open the email link first, then tap here.';
+      this.checkError = 'Not detected yet. Open the email link first, then tap here.';
     }
   }
 

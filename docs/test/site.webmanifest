@@ -1,14 +1,23 @@
 {
-  "name": "Explore Malta",
-  "short_name": "Explore Malta",
-  "description": "Interactive map of Malta's best hidden gems, caves, beaches and historical sites.",
+  "name": "Malta Map",
+  "short_name": "Malta Map",
+  "description": "Free map of Malta's best hidden gems, caves, beaches and historical sites, with photos and reviews from explorers.",
   "icons": [
-    { "src": "/android-chrome-192x192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/android-chrome-512x512.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
   ],
   "theme_color": "#F4A922",
   "background_color": "#ffffff",
   "display": "standalone",
-  "start_url": "/",
-  "lang": "en"
+  "start_url": "/malta/",
+  "lang": "en",
+  "scope": "/"
 }

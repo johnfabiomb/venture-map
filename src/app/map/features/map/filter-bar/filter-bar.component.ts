@@ -1,36 +1,49 @@
-import { Component, inject } from '@angular/core';
-import { NgFor } from '@angular/common';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { MapBridgeService, MapLayers } from '@map/core/services/map-bridge.service';
+import { MaltaEvent } from '@map/core/models';
+import { upcomingEvents } from '@map/core/utils/event.utils';
+import { events } from '@assets/events.json';
+import { IconComponent, IconName } from '@map/ui/icon/icon.component';
+import { MapSearchComponent } from '@map/features/map/map-search/map-search.component';
 import { FEATURES } from '../../../feature-flags';
 
-interface Chip { id: string; emoji: string; label: string; requiresPromotions?: boolean; }
+interface Chip { id: string; icon: IconName; label: string; requiresPromotions?: boolean; }
 
 /** One simple single-select row. Content types first, then a few gem themes. */
 const CHIPS: Chip[] = [
-  { id: 'all',         emoji: '🗺️', label: 'All' },
-  { id: 'gems',        emoji: '💎',  label: 'Gems' },
-  { id: 'experiences', emoji: '🤿',  label: 'Experiences', requiresPromotions: true },
-  { id: 'events',      emoji: '🎟️', label: 'Events',      requiresPromotions: true },
-  { id: 'cave',        emoji: '🪨',  label: 'Caves' },
-  { id: 'beach',       emoji: '🏖️', label: 'Beaches' },
-  { id: 'historical',  emoji: '🏛️', label: 'Historical' },
-  { id: 'gozo',        emoji: '⛵',  label: 'Gozo' },
-  { id: 'comino',      emoji: '🏝️', label: 'Comino' },
+  { id: 'all',         icon: 'map',       label: 'All' },
+  { id: 'gems',        icon: 'gem',       label: 'Gems' },
+  { id: 'experiences', icon: 'waves',     label: 'Experiences', requiresPromotions: true },
+  { id: 'events',      icon: 'ticket',    label: 'Events',      requiresPromotions: true },
+  { id: 'cave',        icon: 'mountain',  label: 'Caves' },
+  { id: 'beach',       icon: 'sun',       label: 'Beaches' },
+  { id: 'historical',  icon: 'landmark',  label: 'Historical' },
+  { id: 'gozo',        icon: 'sailboat',  label: 'Gozo' },
+  { id: 'comino',      icon: 'anchor',    label: 'Comino' },
 ];
 
 const TYPE_IDS = ['all', 'gems', 'experiences', 'events'];
 
+/**
+ * The search pill and the filter chips over the map. Events only appear when there is
+ * something on: an empty Events filter was a dead end that showed a blank map.
+ */
 @Component({
   selector: 'app-filter-bar',
   standalone: true,
-  imports: [NgFor],
+  imports: [IconComponent, MapSearchComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './filter-bar.component.html',
   styleUrl: './filter-bar.component.scss',
 })
 export class FilterBarComponent {
   readonly bridge = inject(MapBridgeService);
 
-  readonly chips: Chip[] = CHIPS.filter(c => FEATURES.PROMOTIONS || !c.requiresPromotions);
+  private readonly hasEvents = FEATURES.EVENTS && upcomingEvents(events as MaltaEvent[], new Date()).length > 0;
+  readonly chips: Chip[] = CHIPS.filter(c =>
+    (FEATURES.PROMOTIONS || !c.requiresPromotions) && (c.id !== 'events' || this.hasEvents));
+
+  readonly searching = signal(false);
 
   /** Derived from bridge state so the bar always reflects the map (survives re-creation). */
   get selected(): string {

@@ -1,7 +1,7 @@
 import { ElementRef, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { Subject } from 'rxjs';
-import { Experience, EventVenuePin, Location, MaltaEvent, MapPoint, Provider } from '@map/core/models';
+import { Experience, EventVenuePin, Location, MapPoint, Provider } from '@map/core/models';
 import { PanelResize } from '@map/core/utils/panel-resize.util';
 import { ExperiencePin } from '@map/core/utils/experience.utils';
 
@@ -66,22 +66,15 @@ export class MapBridgeService {
   readonly mapOnly         = signal(false);
   readonly floatingBackBtn = signal<BackButton | null>(null);
 
-  // ── Nav interstitial ───────────────────────────────────────
+  // ── Book Now hand-off ──────────────────────────────────────
+  // Book Now shows the provider's coupon before leaving for their site. Google Maps
+  // never goes through here: its buttons are plain links, open to everyone.
   readonly pendingNavUrl         = signal<string | null>(null);
-  readonly navDuration           = signal(3);
-  /** Nearest experience deal shown as the top ad card in the nav interstitial. */
-  readonly interstitialExperience = signal<{ experience: Experience; provider: Provider } | null>(null);
-  /** Set when Book Now triggers the interstitial — shows coupon instead of ads. */
   readonly interstitialProvider  = signal<Provider | null>(null);
-  /** Nearest upcoming event shown as the second ad card in the nav interstitial. */
-  readonly interstitialEvent     = signal<MaltaEvent | null>(null);
-  /** "Near you" when the fallback (GPS-nearest) deal is shown; null for spot-based ads. */
-  readonly interstitialLabel     = signal<string | null>(null);
 
   clearInterstitial(): void {
     this.pendingNavUrl.set(null);
     this.interstitialProvider.set(null);
-    this.interstitialLabel.set(null);
   }
 
   // ── Meeting point pick mode ────────────────────────────────
@@ -102,6 +95,8 @@ export class MapBridgeService {
   /** Emitted when an event venue pin is tapped on the map. */
   readonly eventVenueSelected$  = new Subject<EventVenuePin>();
   readonly gpsCoord$            = new Subject<{ lat: number; lon: number }>();
+  /** The last GPS fix, for pages opened after it arrived (a Subject only tells those already listening). */
+  readonly lastGps              = signal<{ lat: number; lon: number } | null>(null);
   /** Emitted when user taps the map while pickMode is true. */
   readonly coordPicked$           = new Subject<{ lat: number; lon: number }>();
   /** Emitted when the user taps the meeting point marker on the map. */
@@ -166,7 +161,7 @@ export class MapBridgeService {
     this.panelOpen.set(false);
     this.mapOnly.set(false);
     this.floatingBackBtn.set(backBtn);
-    this.clearNavState();
+    this.clearInterstitial();
   }
 
   /** /malta/locations/:slug — location detail, map follows the selected location */
@@ -183,7 +178,7 @@ export class MapBridgeService {
     this.floatingBackBtn.set(backBtn);
     this.experiencePins.set([]);
     this.eventVenuePins.set([]);
-    this.clearNavState();
+    this.clearInterstitial();
     this.panel.expand();
     this.panel.blockInteractionBriefly();
   }
@@ -209,15 +204,12 @@ export class MapBridgeService {
     this.panelOpen.set(true);
     this.mapOnly.set(false);
     this.floatingBackBtn.set(backBtn);
-    this.clearNavState();
+    this.clearInterstitial();
     this.panel.expand();
   }
 
-  private clearNavState(): void {
-    this.interstitialExperience.set(null);
-    this.interstitialEvent.set(null);
-    this.interstitialProvider.set(null);
-    this.interstitialLabel.set(null);
-    this.pendingNavUrl.set(null);
+  reportGps(coord: { lat: number; lon: number }): void {
+    this.lastGps.set(coord);
+    this.gpsCoord$.next(coord);
   }
 }

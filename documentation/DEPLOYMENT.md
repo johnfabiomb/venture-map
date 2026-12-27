@@ -85,6 +85,14 @@ git diff --stat HEAD
 
 ---
 
+## Generated files (`prebuild`)
+
+`prebuild` runs `convert-to-webp.js` (WebP, thumbnails, cards, the 500 KB / 1920 px photo cap), `generate-sitemap.js` and `generate-places-sql.js` (`supabase/map-places.sql`, the places the map database accepts posts for). npm runs it only before **`npm run build`**: `npm run deploy` and `npm run staging` call `ng build` directly, so after adding or changing places run `npm run build` once (or the three scripts) before deploying, and apply `supabase/map-places.sql` to the map database.
+
+Map database changes ship as dated files in `supabase/map-migrations/` and are applied to the live map project (gaivtfmxcngjndadaelz) **before** the build that needs them is pushed: a page calling an RPC the database does not have yet fails for every visitor.
+
+---
+
 ## Build outputs at a glance
 
 ```
