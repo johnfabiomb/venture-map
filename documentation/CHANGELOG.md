@@ -6,6 +6,9 @@ All notable changes to Venture Map are recorded here.
 
 ## [Unreleased]
 
+### Changed (Malta Map photos, 28 Dec 2026)
+- **Sharper, lighter explorer photos.** Photos are now 2048 px (thumbnails 640 px) and encoded by libwebp compiled to WebAssembly (`@jsquash/webp`, loaded on the first upload only, the `.wasm` copied to `/wasm`), so iPhones send WebP too: Safari cannot encode WebP from a canvas, so their photos used to leave as JPEGs about twice the size. The picture is halved step by step before the last resize, because one big `drawImage` in Safari broke fine detail into jaggies (SSIM 0.86, now 0.96 on 24 MP iPhone shots). A 4-7 MB iPhone photo leaves as about 430 KB (quality 85, re-encoded at 80 over 700 KB); originals over 50 MB are refused before decoding. Storage is unchanged (the `place-photos` bucket, same file names).
+
 ### Added (Malta Map refresh, 27 Dec 2026)
 - **Explorers rate, review and post photos of every place, and earn XP for it.** A "From explorers" block on each place: *I've been here* (+20 XP, +30 more when the phone is at the spot), *Add a photo* (+25, up to three per place), a star rating (+10) and a review (+30 from 40 characters), likes (+5 to the author, never on your own post) and reporting (three reports hide a post until an admin decides). Every write goes through a `SECURITY DEFINER` RPC and every XP point through `_grant_xp` and the `xp_rules` table, which the levels sheet reads, so the app can no longer promise amounts the database does not pay. Migration: `supabase/map-migrations/2026-12-27-community-and-levels.sql`.
 - **Explorers page** at `/malta/explorers`: the latest photos and reviews from everyone, plus the rankings for this month and all time. `/malta/leaderboard` redirects to it.

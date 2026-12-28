@@ -68,6 +68,11 @@
                 "output": "/"
               },
               {
+                "glob": "webp_enc*.wasm",
+                "input": "node_modules/@jsquash/webp/codec/enc",
+                "output": "/wasm"
+              },
+              {
                 "glob": "googlead59dfa09fcacaec.html",
                 "input": "src",
                 "output": "/"

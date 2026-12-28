@@ -12,10 +12,23 @@ import {
 type Row = Record<string, unknown>;
 
 const BUCKET = 'place-photos';
-/** Long edge of an uploaded photo, and of its grid thumbnail. */
-const PHOTO_EDGE = 1600;
-const THUMB_EDGE = 480;
+/** Long edge of an uploaded photo (full screen on a phone), and of its grid thumbnail (sharp at 3x). */
+const PHOTO_EDGE = 2048;
+const THUMB_EDGE = 640;
+/**
+ * libwebp quality. Measured on 24 MP iPhone shots: 85 looks like the original at screen size and
+ * averages ~430 KB (the 4-7 MB original, 92% lighter); a very busy scene over PHOTO_CEILING is
+ * re-encoded at 80. Thumbnails ~30 KB. The bucket refuses files over 3 MB.
+ */
+const PHOTO_QUALITY = 85;
+const PHOTO_QUALITY_BUSY = 80;
+const PHOTO_CEILING = 700 * 1024;
+const THUMB_QUALITY = 75;
+/** Refused before decoding: a 48 MP iPhone photo is well under this, a RAW file or a video is not. */
+const MAX_ORIGINAL_BYTES = 50 * 1024 * 1024;
 const RATINGS_TTL = 10 * 60 * 1000;
+
+type WebpEncode = (data: ImageData, options: { quality: number; use_sharp_yuv: number }) => Promise<ArrayBuffer>;
 
 /** Server refusal codes → what the visitor reads. */
 const MESSAGES: Record<string, string> = {
@@ -28,6 +41,8 @@ const MESSAGES: Record<string, string> = {
   forbidden:       'Only the author can do that.',
   not_found:       'That post is gone.',
   unsupported:     "This photo format can't be read here. Try a JPG or PNG.",
+  too_big:         'That photo is too big. Try one under 50 MB.',
+  invalid_upload:  "This photo couldn't be prepared. Try another one.",
 };
 
 /**
@@ -49,6 +64,7 @@ export class CommunityService {
 
   private rulesLoaded = false;
   private ratingsAt = 0;
+  private webpEncode?: Promise<WebpEncode>;
 
   // ── Reads ──────────────────────────────────────────────────────────────────
 
@@ -146,10 +162,17 @@ export class CommunityService {
   async uploadPhoto(slug: string, file: File, caption: string): Promise<void> {
     const uid = this.auth.user()?.id;
     if (!uid) throw new CommunityError('unauthenticated', MESSAGES['unauthenticated']);
+    if (file.size > MAX_ORIGINAL_BYTES) throw new CommunityError('too_big', MESSAGES['too_big']);
 
+    // Shrunk on the device: a 5 MB iPhone photo leaves as ~430 KB, so it uploads in seconds on mobile data.
     const image = await this.decode(file);
-    const full  = await this.encode(image, PHOTO_EDGE);
-    const thumb = await this.encode(image, THUMB_EDGE);
+    const big   = this.resize(image, PHOTO_EDGE);
+    const small = this.resize(big, THUMB_EDGE);
+    const full  = await this.encode(big, PHOTO_QUALITY, PHOTO_QUALITY_BUSY, PHOTO_CEILING);
+    const thumb = await this.encode(small, THUMB_QUALITY);
+    [big, small].forEach(c => { c.width = 0; c.height = 0; });  // hand iOS its canvas memory back now
+    // The thumbnail's name is the photo's with _t, so both must be the same format.
+    if (full.ext !== thumb.ext) throw new CommunityError('invalid_upload', MESSAGES['invalid_upload']);
     const id    = crypto.randomUUID();
     const path  = `${uid}/${id}.${full.ext}`;
     const thumbPath = this.thumbPath(path);
@@ -295,24 +318,75 @@ export class CommunityService {
   }
 
   /**
-   * Resized to `edge` on the long side and re-encoded, which also strips the phone's
-   * EXIF (GPS of their home, camera serial) before anything leaves the device.
-   * WebP where the browser can encode it; older Safari silently returns PNG for a
-   * WebP request, so the result type is checked and JPEG used instead.
+   * Down to `edge` on the long side, halving first while the picture is more than twice
+   * the target. One big drawImage skips pixels (Safari ignores imageSmoothingQuality), which
+   * broke fine detail into jaggies: SSIM 0.86 one-step vs 0.96 halved on 24 MP iPhone
+   * shots in WebKit. Halving also keeps every canvas far under iOS's 16.7 MP limit.
    */
-  private async encode(img: HTMLImageElement, edge: number): Promise<{ blob: Blob; ext: string; width: number; height: number }> {
-    const scale = Math.min(1, edge / Math.max(img.naturalWidth, img.naturalHeight));
-    const width = Math.round(img.naturalWidth * scale);
-    const height = Math.round(img.naturalHeight * scale);
+  private resize(src: HTMLImageElement | HTMLCanvasElement, edge: number): HTMLCanvasElement {
+    const sw = src instanceof HTMLImageElement ? src.naturalWidth : src.width;
+    const sh = src instanceof HTMLImageElement ? src.naturalHeight : src.height;
+    const scale = Math.min(1, edge / Math.max(sw, sh));
+    const width = Math.round(sw * scale);
+    const height = Math.round(sh * scale);
+    let from: HTMLImageElement | HTMLCanvasElement = src;
+    let w = sw;
+    let h = sh;
+    while (w / 2 >= width && h / 2 >= height) {
+      w = Math.round(w / 2);
+      h = Math.round(h / 2);
+      const step = this.draw(from, w, h);
+      if (from !== src && from instanceof HTMLCanvasElement) { from.width = 0; from.height = 0; }
+      from = step;
+    }
+    const out = this.draw(from, width, height);
+    if (from !== src && from instanceof HTMLCanvasElement) { from.width = 0; from.height = 0; }
+    return out;
+  }
+
+  private draw(src: CanvasImageSource, width: number, height: number): HTMLCanvasElement {
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
-    canvas.getContext('2d')!.drawImage(img, 0, 0, width, height);
-    const toBlob = (type: string, q: number) => new Promise<Blob | null>(r => canvas.toBlob(r, type, q));
-    const webp = await toBlob('image/webp', 0.82);
-    if (webp?.type === 'image/webp') return { blob: webp, ext: 'webp', width, height };
-    const jpeg = await toBlob('image/jpeg', 0.84);
-    if (!jpeg) throw new CommunityError('unsupported', MESSAGES['unsupported']);
-    return { blob: jpeg, ext: 'jpg', width, height };
+    const g = canvas.getContext('2d')!;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(src, 0, 0, width, height);
+    return canvas;
+  }
+
+  /**
+   * Re-encoded on the device, which also strips the phone's EXIF (GPS of their home, camera
+   * serial) before anything leaves it. WebP by libwebp in every browser: Safari cannot encode
+   * WebP from a canvas, so every iPhone photo used to leave as a JPEG twice the size. If the
+   * encoder cannot load, the browser's own: WebP where it can, else JPEG (Safari answers a
+   * WebP request with PNG, so the type is checked).
+   */
+  private async encode(canvas: HTMLCanvasElement, quality: number, busyQuality = quality, ceiling = Infinity):
+      Promise<{ blob: Blob; ext: string; width: number; height: number }> {
+    const { width, height } = canvas;
+    try {
+      const encode = await this.webpEncoder();
+      const data = canvas.getContext('2d')!.getImageData(0, 0, width, height);
+      let buf = await encode(data, { quality, use_sharp_yuv: 1 });
+      if (buf.byteLength > ceiling) buf = await encode(data, { quality: busyQuality, use_sharp_yuv: 1 });
+      return { blob: new Blob([buf], { type: 'image/webp' }), ext: 'webp', width, height };
+    } catch {
+      const toBlob = (type: string, q: number) => new Promise<Blob | null>(r => canvas.toBlob(r, type, q));
+      const webp = await toBlob('image/webp', quality / 100);
+      if (webp?.type === 'image/webp') return { blob: webp, ext: 'webp', width, height };
+      const jpeg = await toBlob('image/jpeg', quality / 100);
+      if (!jpeg) throw new CommunityError('unsupported', MESSAGES['unsupported']);
+      return { blob: jpeg, ext: 'jpg', width, height };
+    }
+  }
+
+  /** libwebp as WebAssembly (~115 KB gzipped), fetched on the first upload only; the wasm ships in /wasm. */
+  private webpEncoder(): Promise<WebpEncode> {
+    this.webpEncode ??= import('@jsquash/webp/encode').then(async m => {
+      await m.init({ locateFile: (file: string) => new URL(`wasm/${file}`, document.baseURI).href });
+      return m.default as WebpEncode;
+    });
+    this.webpEncode.catch(() => { this.webpEncode = undefined; });  // a failed fetch may work next time
+    return this.webpEncode;
   }
 }

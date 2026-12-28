@@ -1,6 +1,6 @@
 {
   "name": "venture-map",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
@@ -29,6 +29,7 @@
     "@angular/router": "^19.2.1",
     "@angular/service-worker": "^19.2.21",
     "@angular/ssr": "^19.2.25",
+    "@jsquash/webp": "1.5.0",
     "@nguniversal/express-engine": "^7.0.2",
     "@stripe/stripe-js": "^9.4.0",
     "@supabase/supabase-js": "^2.106.2",
