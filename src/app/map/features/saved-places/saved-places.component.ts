@@ -1,21 +1,23 @@
-import { Component, DestroyRef, OnInit, PLATFORM_ID, computed, inject } from '@angular/core';
+import { Component, DestroyRef, OnInit, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { locations } from '@assets/locations.json';
 import { PanelShellComponent } from '@map/ui/panel-shell/panel-shell.component';
 import { MapBridgeService } from '@map/core/services/map-bridge.service';
 import { AuthService } from '@map/core/services/auth.service';
 import { UserDataService } from '@map/core/services/user-data.service';
-import { Difficulty, Location } from '@map/core/models';
-import { difficultyColor as getDifficultyColor, getIslandLabel } from '@map/core/utils/location-filter.util';
+import { Location } from '@map/core/models';
+import { tripLink } from '@map/core/utils/passport.util';
+import { AnalyticsService } from '@map/core/services/analytics.service';
+import { PlaceRowComponent } from '@map/ui/place-row/place-row.component';
 import { IconComponent } from '@map/ui/icon/icon.component';
 import { SeoService } from '@map/core/services/seo.service';
 
 @Component({
   selector: 'app-saved-places',
   standalone: true,
-  imports: [RouterLink, PanelShellComponent, IconComponent],
+  imports: [PanelShellComponent, IconComponent, PlaceRowComponent],
   templateUrl: './saved-places.component.html',
   styleUrl: './saved-places.component.scss',
 })
@@ -33,6 +35,25 @@ export class SavedPlacesComponent implements OnInit {
   });
 
   private readonly seo = inject(SeoService);
+  private readonly analytics = inject(AnalyticsService);
+
+  readonly copied = signal(false);
+
+  /** A link that opens this list on a friend's map, with a "Save all"; signed in, it is also your invitation. */
+  async shareList(): Promise<void> {
+    const places = this.savedLocations();
+    const url = tripLink(places.map(l => l.slug), this.userDataService.referralCode());
+    const text = `My Malta list: ${places.length} ${places.length === 1 ? 'place' : 'places'} on the Malta Map`;
+    try {
+      if (navigator.share) await navigator.share({ title: 'My Malta list', text, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        this.copied.set(true);
+        setTimeout(() => this.copied.set(false), 2000);
+      }
+      this.analytics.event('trip_shared', { places: places.length });
+    } catch { /* share sheet closed */ }
+  }
 
   ngOnInit(): void {
     this.seo.setPage('saved');
@@ -44,8 +65,6 @@ export class SavedPlacesComponent implements OnInit {
       });
   }
 
-  difficultyColor(d: Difficulty): string { return getDifficultyColor(d); }
-  islandLabel(loc: Location): string | null { return getIslandLabel(loc); }
   goToMap(): void { this.router.navigate(['/malta/me']); }
   browseAll(): void { this.router.navigate(['/malta/list']); }
 }

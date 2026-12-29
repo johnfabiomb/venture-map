@@ -1,0 +1,50 @@
+<app-panel-shell
+  [title]="title()"
+  (closeRequested)="close()"
+  (dragStart)="bridge.panel.onDragStart($event)"
+  (dragMove)="bridge.panel.onDragMove($event)"
+  (dragEnd)="bridge.panel.onDragEnd($event)"
+  (bodyDragStart)="bridge.panel.startDrag($event)"
+  (bodyDragMove)="bridge.panel.onDragMove($event)"
+  (bodyDragEnd)="bridge.panel.onDragEnd($event)">
+
+  <span panelActions class="trip-count">{{ places().length }}</span>
+
+  @if (!places().length) {
+    <div class="trip-empty">
+      <span class="trip-empty__icon"><app-icon name="map" [size]="28" /></span>
+      <p class="trip-empty__title">This list is empty</p>
+      <p>The link may have been cut short. Ask for it again, or browse the places yourself.</p>
+      <button type="button" class="trip-btn trip-btn--primary" (click)="close()">Open the map</button>
+    </div>
+  } @else {
+    <div class="trip">
+      <p class="trip-lead">{{ places().length }} {{ places().length === 1 ? 'place' : 'places' }} in Malta, shared with you on the Malta Map.</p>
+
+      @if (justSaved() !== null && !unsaved().length) {
+        <div class="trip-done" role="status">
+          <app-icon name="check" [size]="16" [stroke]="2.6" />
+          <span>
+            {{ justSaved() ? 'Saved. ' : 'Already in your list. ' }}
+            @if (auth.isLoggedIn()) { They're in Me, under Saved. }
+            @else { Saved on this phone. <button type="button" (click)="auth.openLoginModal('Keep your saved places on every device')">Sign in</button> to keep them everywhere. }
+          </span>
+        </div>
+      } @else if (unsaved().length) {
+        <button type="button" class="trip-btn trip-btn--primary trip-btn--wide" (click)="saveAll()">
+          <app-icon name="bookmark" [size]="16" /> Save {{ unsaved().length === places().length ? 'all ' + places().length : 'the ' + unsaved().length + ' new' }} to my list
+        </button>
+      } @else {
+        <p class="trip-note"><app-icon name="check" [size]="14" [stroke]="2.6" /> All of these are in your saved places.</p>
+      }
+
+      <div class="trip-list">
+        @for (loc of places(); track loc.slug) {
+          <app-place-row [location]="loc">
+            @if (userData.savedLocations().has(loc.slug)) { <span class="trip-saved" title="In your saved places"><app-icon name="bookmark" [size]="14" [filled]="true" /></span> }
+          </app-place-row>
+        }
+      </div>
+    </div>
+  }
+</app-panel-shell>

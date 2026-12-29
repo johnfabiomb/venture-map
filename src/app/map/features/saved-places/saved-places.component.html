@@ -24,21 +24,17 @@
         <span>Saved on this phone only. <strong>Sign in</strong> to keep them everywhere.</span>
       </button>
     }
+    <button type="button" class="saved-share" (click)="shareList()">
+      <span class="saved-share__icon"><app-icon name="share" [size]="17" /></span>
+      <span class="saved-share__text">
+        <strong>Share this list</strong>
+        <span>Send it to who you travel with. It opens on the map.</span>
+      </span>
+      <span class="saved-share__cta">{{ copied() ? 'Copied' : 'Share' }}</span>
+    </button>
     <div class="location-list">
       @for (loc of savedLocations(); track loc.slug) {
-        <a class="loc-card" [routerLink]="['/malta/locations', loc.slug]" [queryParams]="{ backTo: 'saved' }">
-          <img class="loc-thumb" [src]="loc.thumb ?? loc.img" [alt]="loc.title" loading="lazy">
-          <div class="loc-info">
-            <div class="loc-top">
-              <span class="loc-title">{{ loc.title }}</span>
-            </div>
-            <div class="loc-badges">
-              <span class="badge" [style.background]="difficultyColor(loc.difficulty)">{{ loc.difficulty }}</span>
-              @if (islandLabel(loc)) { <span class="badge badge--island">{{ islandLabel(loc) }}</span> }
-              @if (loc.hidden) { <span class="badge badge--hidden">hidden gem</span> }
-            </div>
-          </div>
-        </a>
+        <app-place-row [location]="loc" backTo="saved" />
       }
     </div>
   }

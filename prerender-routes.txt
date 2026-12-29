@@ -97,4 +97,6 @@
 /malta/providers/gozo-kayak-tours
 /malta/experiences/gozo-kayak-sea-caves
 /malta/explorers
+/malta/passport
+/malta/trip
 /malta/locations/hidden-pool-qala

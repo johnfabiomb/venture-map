@@ -85,6 +85,8 @@
 .ex-row {
   display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 10px;
   border-radius: 14px; background: var(--color-bg); border: 1px solid transparent;
+  color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent;
+  @media (hover: hover) { &:hover { border-color: var(--color-border); } }
 }
 .ex-row--me { border-color: var(--color-primary); background: #fdf6e7; }
 .ex-rank {

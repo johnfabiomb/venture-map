@@ -4,7 +4,20 @@ All notable changes to Venture Map are recorded here.
 
 ---
 
-## [Unreleased]
+## 2.3.0 (29 Dec 2026)
+
+### Added (Malta Map: Malta Passport and shared lists, 29 Dec 2026)
+- **Malta Passport** at `/malta/passport`: one explorer's footprint on a page anyone can open, with a stamp for every place they have been to (gold once verified by an approved photo), their photos, level, XP and how many of the 30 Places they have done. Your own shows the next milestone and a **Share** button that draws a 1080 x 1920 story picture on the phone (`core/utils/passport-card.util.ts`: your photo, name, level, count, 30 Places line and up to six place stamps; someone just starting shares "How much of Malta have you explored?" instead of a zero) and hands it to the share sheet, or saves it and copies the link where the browser cannot share files. Opened from Me, from every name on a post and from every row of the rankings. Read through the new `explorer_passport(p_user, p_code)` RPC (anon and signed in), which returns only what is already public, a visit's date as its month only (an exact time beside "on the spot" would say where someone was, and when), and never the email or saved places. Migration: `supabase/map-migrations/2026-12-29-malta-passport.sql`. Share image `assets/og-malta-passport.jpg` from `scripts/gen-og-passport.js`.
+- **Every passport link is an invitation**: `/malta/passport/?u=CODE` carries the explorer's invite code, so a friend who joins from it pays them the referral XP; the invite link on Me now points there.
+- **Share your saved places as a list**: "Share this list" on Saved sends `/malta/trip/?p=slug,slug&by=CODE`, a page that shows the places with the sharer's first name and **Save all** (one write, no XP: XP is for choosing a place yourself). The link also carries the invite code.
+- **The 30 Places page tracks you**: "You've been to X of 30" with a progress bar above the list (a guest is asked "How many of the 30 have you been to?"), a tick on every card you have been to (gold when verified), and a Malta Passport tile.
+- `ui/place-row/`: the place row (thumbnail, name, badges) shared by Saved and shared lists.
+
+### Fixed (29 Dec 2026, after 2.2.0)
+- **An invite code was lost when the magic link opened in a new tab**: it was kept in `sessionStorage`, which a new tab does not share. It now lives in `localStorage` for 7 days (`core/utils/referral.util.ts`), so the friend who invited someone gets their XP.
+- **Saved places could be lost** when the page was reloaded, closed or put in the background within 0.8 s of saving (the write waited for a debounce). The list is now kept on the device at once and sent when the page is hidden; anything the database never received is sent on the next visit.
+
+## 2.2.0 (29 Dec 2026)
 
 ### Added (Malta Map: an approved photo is a verified visit, 29 Dec 2026)
 - **Explorers' photos wait for an admin.** Only the author (marked "Waiting") and admins see a new photo. Approving it makes it public, marks the place as a **verified visit** (`place_visits.verified`), and pays the photo (+25, three per place), the visit (+20, if not already marked) and the new verified-visit bonus (`place_visit_verified`, +30, once per place), so the first approved photo of a place pays 75 XP. A verified visit cannot be undone. Admins get a notification for each new photo, and the author is told when it is approved (with the XP) or not approved (with the admin's note or a kind default). An admin's own photo is approved at once. Migration: `supabase/map-migrations/2026-12-29-approved-photo-is-a-visit.sql` (after the R2 one).

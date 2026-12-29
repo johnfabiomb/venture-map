@@ -9,6 +9,7 @@ import { PhotoStoreService } from '@map/core/services/photo-store.service';
 import { UserRole } from '@map/core/models';
 import { LevelDefinition, getLevel, getLevelForXp, getNextLevel, levelProgress } from '@map/core/utils/level.utils';
 import { XpResult } from '@map/core/models';
+import { passportLink } from '@map/core/utils/passport.util';
 
 interface CachedUserData {
   savedLocations: string[];
@@ -26,6 +27,13 @@ const CACHE_KEY = 'vm_ud';
 const CACHE_TTL = 24 * 60 * 60 * 1000;
 /** A guest's saved places live on their phone until they sign in, then join the account. */
 const GUEST_SAVED_KEY = 'vm_saved_guest';
+/**
+ * A signed-in person's saved list not yet confirmed by the database, per account. Written on
+ * every change and cleared once the write lands, so a reload, a closed tab or a phone that
+ * suspends the page inside the save debounce cannot lose a save: the next load sends it.
+ * Deliberately not under CACHE_KEY, which signing out clears.
+ */
+const PENDING_SAVED_KEY = 'vm_saved_pending';
 
 /** The "+30 XP" pill: why, how much, and an id so the same amount twice still re-shows. */
 export interface XpToast { gained: number; reason: string; id: number; }
@@ -72,7 +80,7 @@ export class UserDataService {
 
   readonly referralLink = computed(() => {
     const code = this.referralCode();
-    return code ? `https://johnfabiomb.com?ref=${code}` : null;
+    return code ? passportLink(code) : null;
   });
 
   private saveDebounceTimer: ReturnType<typeof setTimeout> | null = null;
@@ -84,6 +92,11 @@ export class UserDataService {
 
   constructor() {
     if (isPlatformBrowser(this.platformId)) {
+      // Hidden is the last moment a phone reliably runs the page (app switch, tab close).
+      document.addEventListener('visibilitychange', () => {
+        const uid = this.loadedUserId;
+        if (document.visibilityState === 'hidden' && uid && this.saveDebounceTimer !== null) void this.flushSaved(uid);
+      });
       // A guest's phone-saved places show from the first frame; sign-in replaces them.
       this.savedLocations.set(this.readGuestSaved());
       effect(() => {
@@ -252,7 +265,9 @@ export class UserDataService {
     if (data) {
       const createdAt  = data['created_at'] ? new Date(data['created_at']).getTime() : null;
       const xp         = (data['xp'] as number) ?? 0;
-      const savedSlugs = (data['saved_locations'] as string[]) ?? [];
+      // A save the database never received (the page went away first) is newer than its copy.
+      const pending    = this.readPendingSaved(uid);
+      const savedSlugs = pending ?? (data['saved_locations'] as string[]) ?? [];
 
       const userData: CachedUserData = {
         savedLocations: savedSlugs,
@@ -267,6 +282,7 @@ export class UserDataService {
       };
       this.applyData(userData);
       this.writeCache(uid, userData);
+      if (pending) void this.flushSaved(uid);
 
       // Retroactive XP migration: award XP for already-saved locations (one-time)
       if (xp === 0 && savedSlugs.length > 0) {
@@ -403,14 +419,61 @@ export class UserDataService {
       void this.awardXp('location_saved', slug, 'Place saved');
     }
 
+    this.persistSaved(user.id);
+  }
+
+  /**
+   * Adds several places at once (a trip list a friend shared): one write, and no XP, which
+   * is for choosing a place yourself, not for copying someone's list. Returns how many were new.
+   */
+  saveLocations(slugs: string[]): number {
+    const before = this.savedLocations();
+    const added = slugs.filter(s => !before.has(s));
+    if (!added.length) return 0;
+    this.savedLocations.set(new Set([...before, ...added]));
+    const user = this.authService.user();
+    if (user) this.persistSaved(user.id);
+    else this.writeGuestSaved(this.savedLocations());
+    return added.length;
+  }
+
+  /**
+   * Debounced: a run of taps becomes one write of the whole list. The list is kept on the
+   * device at once (cache + pending), so nothing waits on the timer to survive a reload.
+   */
+  private persistSaved(userId: string): void {
+    const slugs = [...this.savedLocations()];
+    this.writePendingSaved(userId, slugs);
+    const cached = this.readCache(userId);
+    if (cached) this.writeCache(userId, { ...cached, savedLocations: slugs });
     if (this.saveDebounceTimer !== null) clearTimeout(this.saveDebounceTimer);
-    this.saveDebounceTimer = setTimeout(async () => {
-      this.saveDebounceTimer = null;
-      const slugs = [...this.savedLocations()];
-      await supabase.from('users').update({ saved_locations: slugs }).eq('id', user.id);
-      const cached = this.readCache(user.id);
-      if (cached) this.writeCache(user.id, { ...cached, savedLocations: slugs });
-    }, 800);
+    this.saveDebounceTimer = setTimeout(() => void this.flushSaved(userId), 800);
+  }
+
+  /** Sends the saved list now. A failed write keeps it pending, to be sent on the next load. */
+  private async flushSaved(userId: string): Promise<void> {
+    if (this.saveDebounceTimer !== null) { clearTimeout(this.saveDebounceTimer); this.saveDebounceTimer = null; }
+    const slugs = [...this.savedLocations()];
+    const { error } = await supabase.from('users').update({ saved_locations: slugs }).eq('id', userId);
+    if (error) return;
+    // Only clear what this write carried: a tap made while it was in flight is still pending.
+    if (JSON.stringify(this.readPendingSaved(userId)) === JSON.stringify(slugs)) this.writePendingSaved(userId, null);
+  }
+
+  private readPendingSaved(uid: string): string[] | null {
+    try {
+      const all = JSON.parse(localStorage.getItem(PENDING_SAVED_KEY) ?? '{}') as Record<string, string[]>;
+      return Array.isArray(all[uid]) ? all[uid] : null;
+    } catch { return null; }
+  }
+
+  private writePendingSaved(uid: string, slugs: string[] | null): void {
+    try {
+      const all = JSON.parse(localStorage.getItem(PENDING_SAVED_KEY) ?? '{}') as Record<string, string[]>;
+      if (slugs) all[uid] = slugs; else delete all[uid];
+      if (Object.keys(all).length) localStorage.setItem(PENDING_SAVED_KEY, JSON.stringify(all));
+      else localStorage.removeItem(PENDING_SAVED_KEY);
+    } catch { /* private mode: the debounced write still runs */ }
   }
 
   isLocationSaved(slug: string): boolean {

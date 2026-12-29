@@ -6,8 +6,8 @@ import { AuthService } from '@map/core/services/auth.service';
 import { UserDataService } from '@map/core/services/user-data.service';
 import { AnalyticsService } from '@map/core/services/analytics.service';
 import {
-  CommunityAuthor, CommunityError, FeedItem, LeaderboardEntry, MyCommunity, PlaceCommunity,
-  PlacePhoto, PlaceRating, PlaceReview, PostType, XpResult, XpRule,
+  CommunityAuthor, CommunityError, ExplorerPassport, FeedItem, LeaderboardEntry, MyCommunity, PlaceCommunity,
+  PlacePhoto, PlaceRating, PlaceReview, PlaceVisit, PostType, XpResult, XpRule,
 } from '@map/core/models';
 
 type Row = Record<string, unknown>;
@@ -61,6 +61,12 @@ export class CommunityService {
   readonly rules = signal<XpRule[]>([]);
   /** Community rating per place slug, for lists and pins. */
   readonly ratings = signal<ReadonlyMap<string, PlaceRating>>(new Map());
+  /**
+   * The signed-in person's "been here" marks by slug, for ticks on lists (the 30 Places page).
+   * Loaded on demand for the account it belongs to, and kept current by markVisited/unmarkVisited.
+   */
+  readonly myVisits = signal<ReadonlyMap<string, PlaceVisit>>(new Map());
+  private visitsOwner: string | null = null;
 
   private rulesLoaded = false;
   private ratingsAt = 0;
@@ -133,13 +139,38 @@ export class CommunityService {
     const data = await this.call<Row | null>('my_community', {});
     if (!data) return null;
     return {
-      visited: ((data['visited'] as Row[]) ?? []).map(v => ({
-        slug: v['slug'] as string, onsite: !!v['onsite'], verified: !!v['verified'], at: v['at'] as string,
-      })),
+      visited: ((data['visited'] as Row[]) ?? []).map(v => this.toVisit(v)),
       reviews: Number(data['reviews'] ?? 0),
       photos:  Number(data['photos'] ?? 0),
       photosPending: Number(data['photos_pending'] ?? 0),
       likes:   Number(data['likes'] ?? 0),
+    };
+  }
+
+  /** Loads myVisits once per account; a different account (or none) starts from empty. */
+  async loadMyVisits(force = false): Promise<void> {
+    const uid = this.auth.user()?.id ?? null;
+    if (uid !== this.visitsOwner) { this.myVisits.set(new Map()); this.visitsOwner = null; }
+    if (!uid || (!force && this.visitsOwner === uid)) return;
+    const mine = await this.myCommunity().catch(() => null);
+    if (!mine || this.auth.user()?.id !== uid) return;
+    this.visitsOwner = uid;
+    this.myVisits.set(new Map(mine.visited.map(v => [v.slug, v])));
+  }
+
+  /** An explorer's passport by account id or invite code; null when nobody matches. */
+  async passport(who: { id?: string; code?: string }): Promise<ExplorerPassport | null> {
+    const data = await this.call<Row | null>('explorer_passport', { p_user: who.id ?? null, p_code: who.code ?? null });
+    if (!data) return null;
+    return {
+      author: this.toAuthor(data['author'] as Row),
+      code: (data['code'] as string | null) ?? null,
+      xp: Number(data['xp'] ?? 0),
+      since: data['since'] as string,
+      visited: ((data['visited'] as Row[]) ?? []).map(v => this.toVisit(v)),
+      photos: ((data['photos'] as Row[]) ?? []).map(r => this.toPhoto(r, r['slug'] as string)),
+      photoCount: Number(data['photo_count'] ?? 0),
+      reviews: Number(data['reviews'] ?? 0),
     };
   }
 
@@ -226,6 +257,7 @@ export class CommunityService {
     this.userData.applyXpResult(this.toXp(r), onsite ? 'Checked in on the spot' : 'Marked as visited');
     this.analytics.event('place_visited', { location_slug: slug, onsite });
     void this.loadRatings(true);
+    if (this.visitsOwner) this.myVisits.update(m => new Map(m).set(slug, { slug, onsite, verified: m.get(slug)?.verified ?? false, at: new Date().toISOString() }));
     return { onsite };
   }
 
@@ -233,7 +265,9 @@ export class CommunityService {
   async unmarkVisited(slug: string): Promise<{ verified: boolean }> {
     const r = await this.call<Row>('unmark_visited', { p_slug: slug });
     void this.loadRatings(true);
-    return { verified: !!r?.['verified'] };
+    const verified = !!r?.['verified'];
+    if (!verified && this.visitsOwner) this.myVisits.update(m => { const next = new Map(m); next.delete(slug); return next; });
+    return { verified };
   }
 
   // ── Moderation (admin) ─────────────────────────────────────────────────────
@@ -301,6 +335,10 @@ export class CommunityService {
       level: Number(a?.['level'] ?? 1),
       admin: !!a?.['admin'],
     };
+  }
+
+  private toVisit(v: Row): PlaceVisit {
+    return { slug: v['slug'] as string, onsite: !!v['onsite'], verified: !!v['verified'], at: v['at'] as string };
   }
 
   private toPhoto(r: Row, slug: string): PlacePhoto {

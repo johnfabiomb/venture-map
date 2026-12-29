@@ -135,3 +135,11 @@
 .me-so__check { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #2f9e44; color: #fff; }
 .me-so__title { margin: 4px 0 0; font-size: 15px; font-weight: 700; color: var(--color-text-base); }
 .me-so__sub { margin: 0; font-size: 13px; color: var(--color-text-muted); }
+
+.me-passport {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px;
+  background: var(--color-charcoal); color: #fff; text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.me-passport__icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0; background: var(--color-primary); color: var(--color-charcoal); }
+.me-passport__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: rgba(255, 255, 255, 0.72); strong { font-size: 14.5px; color: #fff; } }

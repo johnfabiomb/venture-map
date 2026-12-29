@@ -221,6 +221,64 @@
   }
 }
 
+// ── Your progress through the 30 ────────────────────────────
+.tp-progress {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  column-gap: 14px;
+  row-gap: 10px;
+  margin: 0 0 16px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--color-charcoal);
+  color: #fff;
+  text-decoration: none;
+
+  &__icon {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: rgba(244, 169, 34, 0.16);
+    color: var(--color-primary);
+  }
+
+  &__text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    font-size: 13px;
+    color: #cfc8bb;
+    strong { font-size: 16px; font-weight: 800; color: #fff; letter-spacing: -0.01em; }
+  }
+
+  &__bar {
+    grid-column: 1 / -1;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+    span { display: block; height: 100%; min-width: 6px; border-radius: inherit; background: var(--color-primary); transition: width 0.4s ease; }
+  }
+
+  &__cta {
+    padding: 10px 16px;
+    border: none;
+    border-radius: 999px;
+    background: var(--color-primary);
+    color: #1a1205;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 800;
+    white-space: nowrap;
+    cursor: pointer;
+    &:hover { background: var(--color-primary-deep); }
+  }
+}
+
 // ── List ────────────────────────────────────────────────────
 .tp-list {
   max-width: 1180px;
@@ -321,6 +379,23 @@
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.02em;
+  }
+
+  &__been {
+    position: absolute;
+    right: 10px;
+    bottom: 10px;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: #fff;
+    color: #2f6b3a;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+
+    &.is-verified { background: var(--color-primary); color: var(--color-charcoal); }
   }
 
   &__body {

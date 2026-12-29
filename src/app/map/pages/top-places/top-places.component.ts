@@ -1,4 +1,4 @@
-import { Component, DestroyRef, PLATFORM_ID, computed, inject } from '@angular/core';
+import { Component, DestroyRef, PLATFORM_ID, computed, effect, inject, untracked } from '@angular/core';
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { Router, RouterModule, Scroll } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -7,6 +7,9 @@ import { locations } from '@assets/locations.json';
 import { Location } from '@map/core/models';
 import { SeoService } from '@map/core/services/seo.service';
 import { AnalyticsService } from '@map/core/services/analytics.service';
+import { AuthService } from '@map/core/services/auth.service';
+import { CommunityService } from '@map/core/services/community.service';
+import { PlaceVisit } from '@map/core/models';
 import { difficultyColor } from '@map/core/utils/location-filter.util';
 import { FEATURES } from '../../feature-flags';
 import {
@@ -40,6 +43,8 @@ export class TopPlacesComponent {
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+  private readonly community = inject(CommunityService);
+  readonly auth = inject(AuthService);
 
   readonly features = FEATURES;
   readonly places = PLACES;
@@ -51,6 +56,12 @@ export class TopPlacesComponent {
 
   readonly visible = computed(() => PLACES.filter(p => matchesTopPlaceFilter(p, this.filter())));
 
+  /** How many of the 30 the signed-in explorer has marked as visited (their Malta Passport stamps). */
+  readonly done = computed(() => {
+    const mine = this.community.myVisits();
+    return PLACES.filter(p => mine.has(p.slug)).length;
+  });
+
   readonly stats = {
     places: PLACES.length,
     hidden: PLACES.filter(p => p.hidden).length,
@@ -61,7 +72,20 @@ export class TopPlacesComponent {
     this.seo.setTrendPage(PLACES);
     if (this.isBrowser) {
       this.restoreScrollAfterNavigation();
+      // Signing in (or out) on this page swaps whose ticks the cards show.
+      effect(() => {
+        this.auth.user();
+        untracked(() => void this.community.loadMyVisits());
+      });
     }
+  }
+
+  visitOf(place: TopPlace): PlaceVisit | undefined {
+    return this.community.myVisits().get(place.slug);
+  }
+
+  signIn(): void {
+    this.auth.openLoginModal('Track the 30 places you have been to');
   }
 
   difficultyLabel(place: TopPlace): string {

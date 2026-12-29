@@ -1,0 +1,156 @@
+<div class="pp">
+  <header class="pp-head">
+    <a class="pp-back" routerLink="/malta/explorers"><app-icon name="back" [size]="15" /> Explorers</a>
+    <p class="pp-kicker"><span></span> Malta Passport</p>
+  </header>
+
+  @switch (state()) {
+    @case ('loading') {
+      <div class="pp-skel" aria-hidden="true"><span class="pp-skel__card"></span><span></span><span></span><span></span></div>
+    }
+    @case ('error') {
+      <div class="pp-state">
+        <p>This passport couldn't load.</p>
+        <button type="button" class="pp-btn" (click)="retry()">Try again</button>
+      </div>
+    }
+    @case ('missing') {
+      <div class="pp-state">
+        <span class="pp-state__icon"><app-icon name="compass" [size]="26" /></span>
+        <p class="pp-state__title">No passport here</p>
+        <p>The link may be cut short. Ask for it again, or start your own.</p>
+        <button type="button" class="pp-btn pp-btn--primary" (click)="auth.isLoggedIn() ? retry() : startOwn()">
+          {{ auth.isLoggedIn() ? 'See my passport' : 'Start my Malta Passport' }}
+        </button>
+      </div>
+    }
+    @case ('guest') {
+      <section class="pp-pitch">
+        <h1 class="pp-pitch__title">How much of Malta have you explored?</h1>
+        <p class="pp-pitch__lead">Your Malta Passport collects a stamp for every place you've been. Add your photo of it and the stamp turns gold. Then share it as a story.</p>
+        <ul class="pp-pitch__list">
+          <li><app-icon name="footprints" [size]="17" /> A stamp for each of the {{ totalPlaces }} places on the map</li>
+          <li><app-icon name="award" [size]="17" /> Track the 30 places to visit in Malta 2026</li>
+          <li><app-icon name="share" [size]="17" /> One tap makes a story picture of it</li>
+          @if (referXp()) { <li><app-icon name="gift" [size]="17" /> +{{ referXp() }} XP for every friend who joins from it</li> }
+        </ul>
+        <button type="button" class="pp-btn pp-btn--primary pp-btn--wide" (click)="startOwn()">Start my Malta Passport</button>
+        <a class="pp-link" routerLink="/malta/30-places-2026">See the 30 places first</a>
+      </section>
+    }
+    @default {
+      @if (passport(); as p) {
+        <section class="pp-card">
+          <div class="pp-id">
+            <app-user-avatar [photoURL]="p.author.photo ?? ''" [displayName]="p.author.name" [level]="p.author.level"
+              [isAdmin]="p.author.admin" size="xl" [clickable]="false" />
+            <div class="pp-id__text">
+              <h1 class="pp-id__name">{{ p.author.name }}</h1>
+              <p class="pp-id__level"><app-icon [name]="level().icon" [size]="13" [stroke]="2.4" /> {{ p.author.admin ? 'Map creator' : level().name }} · {{ p.xp | number }} XP</p>
+              <p class="pp-id__since">Exploring Malta since {{ p.since | date: 'MMMM y' }}</p>
+            </div>
+          </div>
+
+          <div class="pp-stats">
+            <div class="pp-stat pp-stat--big"><strong>{{ stamps().length }}</strong><span>{{ stamps().length === 1 ? 'place' : 'places' }} in Malta</span></div>
+            <div class="pp-stat"><strong>{{ thirtyDone() }}<small>/{{ totalThirty }}</small></strong><span>of the 30 Places</span></div>
+            <div class="pp-stat"><strong>{{ verified() }}</strong><span>verified</span></div>
+            <div class="pp-stat"><strong>{{ p.photoCount }}</strong><span>{{ p.photoCount === 1 ? 'photo' : 'photos' }}</span></div>
+          </div>
+
+          <div class="pp-progress" [attr.aria-label]="stamps().length + ' of ' + totalPlaces + ' places'">
+            <span class="pp-progress__bar"><span [style.width.%]="pct()"></span></span>
+            <span class="pp-progress__text">
+              {{ stamps().length }} of {{ totalPlaces }} places on the Malta Map
+              @if (own() && stamps().length && milestone(); as m) { · {{ m - stamps().length }} more to reach {{ m }} }
+            </span>
+          </div>
+
+          @if (own()) {
+            <div class="pp-actions">
+              <button type="button" class="pp-btn pp-btn--primary" (click)="share()" [disabled]="sharing()">
+                <app-icon name="share" [size]="16" /> {{ sharing() ? 'Making your picture...' : 'Share my passport' }}
+              </button>
+              <button type="button" class="pp-btn" (click)="copyLink()"><app-icon name="copy" [size]="16" /> Copy link</button>
+            </div>
+            @if (referXp()) { <p class="pp-hint"><app-icon name="gift" [size]="14" /> A friend who joins from your link earns you +{{ referXp() }} XP.</p> }
+          } @else if (!auth.isLoggedIn()) {
+            <div class="pp-actions">
+              <button type="button" class="pp-btn pp-btn--primary" (click)="startOwn()">Start my own Malta Passport</button>
+              <a class="pp-btn" routerLink="/malta">Explore the map</a>
+            </div>
+          } @else {
+            <div class="pp-actions">
+              <a class="pp-btn" routerLink="/malta/passport"><app-icon name="award" [size]="16" /> See my passport</a>
+            </div>
+          }
+        </section>
+
+        <section class="pp-sec">
+          <h2 class="pp-sec__title">Stamps</h2>
+          @if (stamps().length) {
+            <ul class="pp-stamps">
+              @for (s of stamps(); track s.slug) {
+                <li>
+                  <a class="pp-stamp" [class.pp-stamp--gold]="s.verified" [routerLink]="['/malta/locations', s.slug]">
+                    <span class="pp-stamp__img">
+                      <img [src]="s.location.thumb ?? s.location.card ?? s.location.img" [alt]="s.location.title" loading="lazy" decoding="async">
+                      @if (s.verified) { <span class="pp-stamp__mark" title="Verified with a photo"><app-icon name="check" [size]="11" [stroke]="3" /></span> }
+                    </span>
+                    <span class="pp-stamp__name">{{ s.location.title }}</span>
+                    <span class="pp-stamp__meta">{{ s.verified ? 'Verified' : s.onsite ? 'On the spot' : (s.at | date: 'MMM y') }}</span>
+                  </a>
+                </li>
+              }
+            </ul>
+            @if (own()) { <p class="pp-note">Gold stamps are verified: add your photo of a place and it turns gold once approved.</p> }
+          } @else if (own()) {
+            <div class="pp-empty">
+              <p>No stamps yet. Open a place you've been and tap <strong>Been here?</strong></p>
+              <a class="pp-btn pp-btn--primary" routerLink="/malta/list">Find my places</a>
+            </div>
+          } @else {
+            <p class="pp-empty">{{ firstName() }} hasn't stamped a place yet.</p>
+          }
+        </section>
+
+        @if (p.photos.length) {
+          <section class="pp-sec">
+            <h2 class="pp-sec__title">Photos</h2>
+            <div class="pp-photos">
+              @for (ph of p.photos; track ph.id; let i = $index) {
+                <button type="button" class="pp-photo" (click)="viewer.set(i)" [attr.aria-label]="'Photo of ' + placeTitle(ph.slug)">
+                  <img [src]="ph.thumbUrl" [alt]="ph.caption || 'Photo of ' + placeTitle(ph.slug)" loading="lazy" decoding="async">
+                  @if (ph.featured) { <span class="pp-photo__pick" title="In the place's gallery"><app-icon name="sparkles" [size]="12" /></span> }
+                </button>
+              }
+            </div>
+          </section>
+        }
+
+        <a class="pp-thirty" routerLink="/malta/30-places-2026">
+          <span class="pp-thirty__icon"><app-icon name="award" [size]="20" /></span>
+          <span class="pp-thirty__text">
+            <strong>30 places to visit in Malta 2026</strong>
+            <span>{{ own() ? 'You have' : firstName() + ' has' }} been to {{ thirtyDone() }} of {{ totalThirty }}</span>
+          </span>
+          <app-icon name="forward" [size]="15" />
+        </a>
+      }
+    }
+  }
+
+  @if (notice()) { <p class="pp-notice" role="status">{{ notice() }}</p> }
+</div>
+
+@if (viewer() !== null && passport(); as p) {
+  <app-photo-viewer [photos]="p.photos" [index]="viewer()!" [placeTitle]="viewerPlace()" [myId]="myId()"
+    (indexChange)="viewer.set($event)" (closed)="viewer.set(null)" (liked)="toggleLike($event)" (menu)="openMenu($event)" />
+}
+
+@if (menu(); as m) {
+  <app-post-menu noun="photo" [canDelete]="m.own || userData.isAdmin()" [canReport]="!m.own"
+    (deleted)="deletePhoto()" (reported)="reportPhoto($event)" (closed)="menu.set(null)" />
+}
+
+<app-tab-bar [fixed]="true" />

@@ -18,6 +18,7 @@ import { UserDataService } from '@map/core/services/user-data.service';
 import { ProfileModalService } from '@map/core/services/profile-modal.service';
 import { LevelsModalService } from '@map/core/services/levels-modal.service';
 import { EditProfileModalService } from '@map/core/services/edit-profile-modal.service';
+import { rememberReferral } from '@map/core/utils/referral.util';
 
 @Component({
   selector: 'app-map-root',
@@ -156,7 +157,7 @@ export class MapRootComponent implements OnInit {
     const params = new URLSearchParams(window.location.search);
     const ref = params.get('ref');
     if (!ref) return;
-    sessionStorage.setItem('vm_ref', ref);
+    rememberReferral(ref);
     params.delete('ref');
     const newSearch = params.toString();
     const newUrl = window.location.pathname + (newSearch ? '?' + newSearch : '') + window.location.hash;

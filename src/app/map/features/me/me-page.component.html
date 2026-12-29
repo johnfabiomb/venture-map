@@ -44,6 +44,14 @@
           <div class="me-stat"><strong>@if (s) { {{ s.likes }} } @else { <span class="me-stat__wait"></span> }</strong><span>likes</span></div>
         </div>
       }
+      <a class="me-passport" routerLink="/malta/passport">
+        <span class="me-passport__icon"><app-icon name="award" [size]="20" /></span>
+        <span class="me-passport__text">
+          <strong>Your Malta Passport</strong>
+          <span>@if (stats()) { {{ visited().length }} {{ visited().length === 1 ? 'stamp' : 'stamps' }} · } share it as a story</span>
+        </span>
+        <app-icon class="me-link__chev" name="forward" [size]="15" />
+      </a>
       <a class="me-link me-link--soft" routerLink="/malta/explorers">
         <app-icon name="trophy" [size]="16" /> See where you rank <app-icon class="me-link__chev" name="forward" [size]="14" />
       </a>

@@ -13,7 +13,7 @@ export interface SeoConfig {
 
 export type SeoPage =
   | 'map' | 'list' | 'deals' | 'events' | 'pay' | 'pay-success' | 'plan'
-  | 'privacy' | 'cookies' | 'about' | 'contact' | 'groups' | 'explorers' | 'notifications' | 'me' | 'saved' | 'not-found';
+  | 'privacy' | 'cookies' | 'about' | 'contact' | 'groups' | 'explorers' | 'passport' | 'trip' | 'notifications' | 'me' | 'saved' | 'not-found';
 
 export const DEFAULT_SEO: SeoConfig = {
   title: 'Malta Map - Hidden Gems, Caves & Secret Spots | Free Interactive Map',
@@ -99,6 +99,21 @@ export const PAGE_SEO: Record<SeoPage, SeoConfig> = {
     title: 'Malta Explorers: Photos, Reviews & Rankings | Malta Map',
     desc: 'Fresh photos and reviews of Malta and Gozo from explorers who were there, plus the rankings of the most active explorers this month and of all time.',
     url: `${BASE_URL}/malta/explorers/`,
+  },
+  passport: {
+    title: 'Malta Passport: How Much of Malta Have You Explored? | Malta Map',
+    desc: 'Collect a stamp for every place you visit in Malta and Gozo, track the 30 places to visit in Malta 2026 and share your Malta Passport. Free on the Malta Map.',
+    url: `${BASE_URL}/malta/passport/`,
+    image: `${BASE_URL}/assets/og-malta-passport.jpg`,
+    imageAlt: 'Malta Passport: a stamp for every place explored in Malta',
+  },
+  trip: {
+    title: 'A Malta Trip List for You | Malta Map',
+    desc: 'Places in Malta and Gozo shared with you on the Malta Map. Open them on the map and save the ones you want to visit.',
+    url: `${BASE_URL}/malta/trip/`,
+    image: `${BASE_URL}/assets/og-malta-passport.jpg`,
+    imageAlt: 'A list of places to visit in Malta on the Malta Map',
+    noindex: true,
   },
   notifications: {
     title: 'Notifications | Malta Map',

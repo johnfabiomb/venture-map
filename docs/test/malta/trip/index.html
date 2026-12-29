@@ -1,0 +1,1093 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="utf-8">
+  <title>A Malta Trip List for You | Malta Map</title>
+  <base href="/test/">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+
+  <!-- Block all indexing and crawling -->
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="googlebot" content="noindex, nofollow">
+
+  <meta name="theme-color" content="#F4A922">
+
+  <!-- Favicons -->
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+
+  <!-- Preconnect -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com">
+
+  <!-- Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,300;0,400;0,500;0,700;1,400&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" integrity="sha512-SfTiTlX6kk+qitfevl/7LibUOeJWlt9rbyDn92a1DqWOw9vWG2MFoays0sgObmWazO5BQPiFucnnEAjpAB+/Sw==" crossorigin="anonymous" referrerpolicy="no-referrer">
+<link rel="stylesheet" href="styles.css"><style ng-app-id="ng">
+
+a[_ngcontent-ng-c3984273398] {
+  text-decoration: none;
+}
+/*# sourceMappingURL=/test/app.component.css.map */</style><style ng-app-id="ng">
+
+.pwa-card[_ngcontent-ng-c2564036130] {
+  position: fixed;
+  bottom: 80px;
+  left: 16px;
+  right: 16px;
+  max-width: 420px;
+  margin: 0 auto;
+  right: 16px;
+  background: var(--color-bg);
+  border-radius: 16px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
+  padding: 14px 25px 14px 14px;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  z-index: 9999;
+  animation: _ngcontent-ng-c2564036130_slideUp 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+}
+@keyframes _ngcontent-ng-c2564036130_slideUp {
+  from {
+    transform: translateY(120%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.pwa-card__icon[_ngcontent-ng-c2564036130] {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--color-charcoal);
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+.pwa-card__body[_ngcontent-ng-c2564036130] {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+}
+.pwa-card__body[_ngcontent-ng-c2564036130]   strong[_ngcontent-ng-c2564036130] {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-text-base);
+}
+.pwa-card__body[_ngcontent-ng-c2564036130]   .ios-share[_ngcontent-ng-c2564036130] {
+  display: inline-block;
+  vertical-align: -2px;
+}
+.pwa-card__actions[_ngcontent-ng-c2564036130] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.pwa-card__actions[_ngcontent-ng-c2564036130]   button[_ngcontent-ng-c2564036130] {
+  border: none;
+  border-radius: 20px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn-later[_ngcontent-ng-c2564036130] {
+  background: var(--color-bg-muted);
+  color: var(--color-text-muted);
+}
+.btn-install[_ngcontent-ng-c2564036130] {
+  background: var(--color-primary);
+  color: #fff;
+}
+.pwa-card__close[_ngcontent-ng-c2564036130] {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  background: none;
+  border: none;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--color-text-light);
+  cursor: pointer;
+  padding: 0;
+}
+/*# sourceMappingURL=/test/pwa-prompt.component.css.map */</style><style ng-app-id="ng">
+
+.wp-backdrop[_ngcontent-ng-c3890182959] {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 1200;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 20px;
+  overflow-y: auto;
+  animation: _ngcontent-ng-c3890182959_wpFadeIn 0.3s ease;
+}
+.wp-card[_ngcontent-ng-c3890182959] {
+  background: var(--color-bg);
+  border-radius: 22px;
+  padding: 36px 24px 26px;
+  width: 100%;
+  max-width: 340px;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.22), 0 4px 16px rgba(0, 0, 0, 0.1);
+  animation: _ngcontent-ng-c3890182959_wpSlideUp 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.wp-header[_ngcontent-ng-c3890182959] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.wp-photo[_ngcontent-ng-c3890182959] {
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-lg);
+  object-fit: cover;
+  object-position: center top;
+  border: 2px solid var(--color-primary);
+  box-shadow: 0 0 0 3px rgba(244, 169, 34, 0.15);
+}
+.wp-hey[_ngcontent-ng-c3890182959] {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-primary);
+  letter-spacing: 0.01em;
+}
+.wp-title[_ngcontent-ng-c3890182959] {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--color-text-base);
+  letter-spacing: -0.4px;
+  line-height: 1.2;
+}
+.wp-sub[_ngcontent-ng-c3890182959] {
+  margin: 0 0 20px;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+.wp-ghost[_ngcontent-ng-c3890182959] {
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  padding: 6px 0;
+  transition: color var(--transition);
+}
+.wp-ghost[_ngcontent-ng-c3890182959]:hover {
+  color: var(--color-text-secondary);
+}
+@keyframes _ngcontent-ng-c3890182959_wpFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes _ngcontent-ng-c3890182959_wpSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+/*# sourceMappingURL=/test/welcome-popup.component.css.map */</style><style ng-app-id="ng">
+
+[_nghost-ng-c969885101] {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--map-bottom-inset, 0px) + 18px + env(safe-area-inset-bottom));
+  z-index: 9000;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+}
+.xp[_ngcontent-ng-c969885101], 
+.lvl[_ngcontent-ng-c969885101] {
+  pointer-events: auto;
+  animation: _ngcontent-ng-c969885101_pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+@keyframes _ngcontent-ng-c969885101_pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.xp[_ngcontent-ng-c969885101] {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px 7px 8px;
+  border-radius: 999px;
+  background: var(--color-charcoal);
+  color: #fff;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.22);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.xp__gain[_ngcontent-ng-c969885101] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: var(--color-charcoal);
+  font-weight: 800;
+  font-size: 12px;
+}
+.xp__reason[_ngcontent-ng-c969885101] {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lvl[_ngcontent-ng-c969885101] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 12px 18px 12px 12px;
+  border: none;
+  border-radius: 18px;
+  cursor: pointer;
+  background: var(--color-charcoal);
+  color: #fff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  font: inherit;
+}
+.lvl__icon[_ngcontent-ng-c969885101] {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: var(--color-charcoal);
+  flex-shrink: 0;
+  box-shadow: 0 0 0 4px rgba(244, 169, 34, 0.25);
+}
+.lvl__text[_ngcontent-ng-c969885101] {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.lvl__kicker[_ngcontent-ng-c969885101] {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+}
+.lvl__name[_ngcontent-ng-c969885101] {
+  font-size: 15px;
+  font-weight: 700;
+}
+.lvl__perk[_ngcontent-ng-c969885101] {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.72);
+}
+/*# sourceMappingURL=/test/xp-toast.component.css.map */</style><style ng-app-id="ng">
+
+.dev-about-wrap[_ngcontent-ng-c1544683102] {
+  position: absolute;
+  bottom: 30px;
+  right: 10px;
+  z-index: 200;
+}
+.dev-about-btn[_ngcontent-ng-c1544683102] {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--color-bg);
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
+  padding: 0;
+  position: relative;
+  transition: background var(--transition);
+}
+.dev-about-btn[_ngcontent-ng-c1544683102]:hover {
+  background: var(--color-bg-light);
+}
+.dev-about-btn[_ngcontent-ng-c1544683102]   img[_ngcontent-ng-c1544683102] {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+  opacity: 0.65;
+  transition: opacity var(--transition);
+}
+.dev-about-btn[_ngcontent-ng-c1544683102]:hover   img[_ngcontent-ng-c1544683102] {
+  opacity: 0.85;
+}
+.dev-about-btn[_ngcontent-ng-c1544683102]::after {
+  content: "i";
+  position: absolute;
+  bottom: 3px;
+  right: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 800;
+  font-style: italic;
+  font-family: Georgia, serif;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+.dev-popup[_ngcontent-ng-c1544683102] {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  width: 240px;
+  background: var(--color-bg);
+  border-radius: 14px;
+  padding: 24px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.14), 0 2px 8px rgba(0, 0, 0, 0.06);
+  border: 1px solid rgba(0, 0, 0, 0.07);
+  animation: _ngcontent-ng-c1544683102_devPopUp 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.dev-popup[_ngcontent-ng-c1544683102]::after {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  right: 18px;
+  width: 12px;
+  height: 12px;
+  background: var(--color-bg);
+  border-right: 1px solid rgba(0, 0, 0, 0.07);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.07);
+  transform: rotate(45deg);
+}
+.dev-popup__photo[_ngcontent-ng-c1544683102] {
+  width: 72px;
+  height: 72px;
+  border-radius: var(--radius-lg);
+  object-fit: cover;
+  object-position: center top;
+  border: 2px solid var(--color-primary);
+  box-shadow: 0 0 0 4px rgba(244, 169, 34, 0.1);
+  margin-bottom: 12px;
+}
+.dev-popup__name[_ngcontent-ng-c1544683102] {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-text-base);
+  letter-spacing: -0.3px;
+}
+.dev-popup__tags[_ngcontent-ng-c1544683102] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 10px;
+}
+.dev-popup__tags[_ngcontent-ng-c1544683102]   span[_ngcontent-ng-c1544683102] {
+  font-size: 10.5px;
+  color: var(--color-text-muted);
+  background: var(--color-bg-muted);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 3px 9px;
+  white-space: nowrap;
+}
+.dev-popup__divider[_ngcontent-ng-c1544683102] {
+  width: 100%;
+  height: 1px;
+  background: var(--color-border);
+  margin: 14px 0;
+}
+.dev-popup__links[_ngcontent-ng-c1544683102] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 10px;
+}
+.dev-popup__links[_ngcontent-ng-c1544683102]   a[_ngcontent-ng-c1544683102] {
+  display: block;
+  padding: 11px 16px;
+  background: var(--color-bg-muted);
+  border-radius: var(--radius-lg);
+  color: var(--color-text-base);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 13px;
+  transition: background var(--transition);
+}
+.dev-popup__links[_ngcontent-ng-c1544683102]   a[_ngcontent-ng-c1544683102]:hover, 
+.dev-popup__links[_ngcontent-ng-c1544683102]   a[_ngcontent-ng-c1544683102]:active {
+  background: var(--color-border);
+}
+.dev-popup__contact[_ngcontent-ng-c1544683102] {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  margin-bottom: 12px;
+}
+.dev-popup__contact[_ngcontent-ng-c1544683102]   a[_ngcontent-ng-c1544683102] {
+  color: var(--color-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+.dev-popup__contact[_ngcontent-ng-c1544683102]   a[_ngcontent-ng-c1544683102]:hover {
+  opacity: 0.8;
+}
+.dev-popup__socials[_ngcontent-ng-c1544683102] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+.dev-popup__social[_ngcontent-ng-c1544683102] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-primary);
+  text-decoration: none;
+  transition: opacity 0.2s;
+  padding: 2px 0;
+}
+.dev-popup__social[_ngcontent-ng-c1544683102]:hover {
+  opacity: 0.8;
+}
+.dev-popup__version[_ngcontent-ng-c1544683102] {
+  margin-top: 12px;
+  font-size: 10px;
+  color: var(--color-text-light);
+  font-family: monospace;
+}
+@keyframes _ngcontent-ng-c1544683102_devPopUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.floating-route-tabs[_ngcontent-ng-c1544683102] {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 200;
+  display: flex;
+  gap: 4px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: 20px;
+  padding: 4px 5px;
+  box-shadow: var(--shadow-md);
+  white-space: nowrap;
+}
+@media (max-width: 768px) {
+  .floating-route-tabs[_ngcontent-ng-c1544683102] {
+    bottom: 26px;
+  }
+}
+.route-tab[_ngcontent-ng-c1544683102] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 13px;
+  border-radius: 16px;
+  border: none;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  background: transparent;
+  color: var(--color-text-muted);
+  transition: background var(--transition), color var(--transition);
+}
+.route-tab.active[_ngcontent-ng-c1544683102] {
+  background: var(--tab-active-color, var(--color-primary));
+  color: #fff;
+}
+.route-tab[_ngcontent-ng-c1544683102]:hover:not(.active) {
+  background: var(--color-bg-muted);
+  color: var(--color-text-secondary);
+}
+app-filter-bar[_ngcontent-ng-c1544683102] {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  pointer-events: auto;
+  max-width: calc(100% - 24px);
+  width: max-content;
+}
+.offline-pill[_ngcontent-ng-c1544683102] {
+  position: absolute;
+  bottom: 25px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 210;
+  background: rgba(30, 30, 30, 0.88);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill, 20px);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+.floating-route-tabs[_ngcontent-ng-c1544683102]    ~ .offline-pill[_ngcontent-ng-c1544683102], 
+.floating-route-tabs[_ngcontent-ng-c1544683102]    ~ .floating-pick-hint[_ngcontent-ng-c1544683102] {
+  bottom: 64px;
+}
+@media (max-width: 768px) {
+  .floating-route-tabs[_ngcontent-ng-c1544683102]    ~ .offline-pill[_ngcontent-ng-c1544683102], 
+   .floating-route-tabs[_ngcontent-ng-c1544683102]    ~ .floating-pick-hint[_ngcontent-ng-c1544683102] {
+    bottom: 74px;
+  }
+}
+.offline-dot[_ngcontent-ng-c1544683102] {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f87171;
+  flex-shrink: 0;
+}
+.show-panel-btn--primary[_ngcontent-ng-c1544683102] {
+  color: var(--color-primary);
+  font-size: 16px;
+}
+.panel--hidden[_ngcontent-ng-c1544683102] {
+  display: none;
+}
+/*# sourceMappingURL=/test/map-shell.component.css.map */</style><style ng-app-id="ng">
+
+[_nghost-ng-c2090248434] {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+[_nghost-ng-c2090248434]   .map-container[_ngcontent-ng-c2090248434] {
+  display: flex;
+  flex: 1 1 auto;
+  position: relative;
+}
+.compass-btn[_ngcontent-ng-c2090248434] {
+  position: absolute;
+  bottom: 130px;
+  right: 10px;
+  width: 40px;
+  height: 40px;
+  background: var(--color-bg);
+  border: none;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 50%;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #555;
+  font-size: 18px;
+  z-index: 5;
+  transition: background var(--transition), color var(--transition);
+}
+.compass-btn[_ngcontent-ng-c2090248434]:hover {
+  background: #f5f5f5;
+}
+.compass-btn.active[_ngcontent-ng-c2090248434] {
+  color: #4285F4;
+}
+.locate-btn[_ngcontent-ng-c2090248434] {
+  position: absolute;
+  bottom: 80px;
+  right: 10px;
+  width: 40px;
+  height: 40px;
+  background: var(--color-bg);
+  border: none;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 50%;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #555;
+  font-size: 16px;
+  z-index: 5;
+  transition:
+    background var(--transition),
+    color var(--transition),
+    box-shadow var(--transition);
+}
+.locate-btn[_ngcontent-ng-c2090248434]:hover {
+  background: #f5f5f5;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+}
+.locate-btn.has-gps[_ngcontent-ng-c2090248434] {
+  color: #4285F4;
+}
+.location-toast[_ngcontent-ng-c2090248434] {
+  position: absolute;
+  bottom: 140px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(17, 24, 39, 0.88);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 8px 14px;
+  border-radius: var(--radius-lg);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 10;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+.marker-dot[_ngcontent-ng-c2090248434] {
+  padding: 0;
+  border-radius: 50% !important;
+  background: #ffffff;
+  border: 1px solid var(--color-blue, #F4A922);
+  object-fit: cover;
+  opacity: 0.9;
+  filter: none;
+}
+.marker-dot[_ngcontent-ng-c2090248434] {
+  content-visibility: auto;
+}
+.marker-image[_ngcontent-ng-c2090248434] {
+  border-radius: var(--radius-lg);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+/*# sourceMappingURL=/test/map.component.css.map */</style><style ng-app-id="ng">
+
+[_nghost-ng-c3889422879] {
+  display: block;
+  position: relative;
+  z-index: 400;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.is-fixed[_nghost-ng-c3889422879] {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+.tabs[_ngcontent-ng-c3889422879] {
+  display: flex;
+  max-width: 560px;
+  height: 60px;
+  margin: 0 auto;
+}
+.tab[_ngcontent-ng-c3889422879] {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--color-text-muted);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: color var(--transition);
+}
+.tab[_ngcontent-ng-c3889422879]:hover {
+  color: var(--color-text-base);
+}
+.tab.on[_ngcontent-ng-c3889422879] {
+  color: var(--color-charcoal);
+}
+.tab__icon[_ngcontent-ng-c3889422879] {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 26px;
+}
+.tab.on[_ngcontent-ng-c3889422879]   .tab__icon[_ngcontent-ng-c3889422879]::after {
+  content: "";
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  width: 22px;
+  height: 3px;
+  margin-left: -11px;
+  border-radius: 0 0 3px 3px;
+  background: var(--color-primary);
+}
+.tab__label[_ngcontent-ng-c3889422879] {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.tab.on[_ngcontent-ng-c3889422879]   .tab__label[_ngcontent-ng-c3889422879] {
+  font-weight: 700;
+}
+.tab__badge[_ngcontent-ng-c3889422879] {
+  position: absolute;
+  top: -4px;
+  right: -9px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #e5484d;
+  color: #fff;
+  border: 2px solid #fff;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 12px;
+  text-align: center;
+  box-sizing: border-box;
+}
+/*# sourceMappingURL=/test/tab-bar.component.css.map */</style><style ng-app-id="ng">
+
+.trip-count[_ngcontent-ng-c1719636831] {
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--color-primary);
+  border-radius: var(--radius-sm);
+  padding: 2px 10px;
+  flex-shrink: 0;
+}
+.trip[_ngcontent-ng-c1719636831] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 12px 80px;
+}
+.trip-lead[_ngcontent-ng-c1719636831] {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--color-text-muted);
+}
+.trip-list[_ngcontent-ng-c1719636831] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.trip-saved[_ngcontent-ng-c1719636831] {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  color: var(--color-primary-deep);
+}
+.trip-btn[_ngcontent-ng-c1719636831] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-bg);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-text-base);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.trip-btn--primary[_ngcontent-ng-c1719636831] {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-charcoal);
+  box-shadow: 0 2px 10px var(--color-primary-shadow);
+}
+.trip-btn--wide[_ngcontent-ng-c1719636831] {
+  width: 100%;
+}
+.trip-done[_ngcontent-ng-c1719636831] {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-xl);
+  background: #eef6ee;
+  color: #2f6b3a;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.trip-done[_ngcontent-ng-c1719636831]   app-icon[_ngcontent-ng-c1719636831] {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+.trip-done[_ngcontent-ng-c1719636831]   button[_ngcontent-ng-c1719636831] {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.trip-note[_ngcontent-ng-c1719636831] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  color: #2f6b3a;
+}
+.trip-empty[_ngcontent-ng-c1719636831] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 56px 28px;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--color-text-muted);
+}
+.trip-empty[_ngcontent-ng-c1719636831]   p[_ngcontent-ng-c1719636831] {
+  margin: 0;
+  max-width: 260px;
+  line-height: 1.5;
+}
+.trip-empty[_ngcontent-ng-c1719636831]   .trip-btn[_ngcontent-ng-c1719636831] {
+  margin-top: 10px;
+}
+.trip-empty__icon[_ngcontent-ng-c1719636831] {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: var(--color-bg-muted);
+  color: var(--color-primary-deep);
+}
+.trip-empty__title[_ngcontent-ng-c1719636831] {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-text-base);
+}
+/*# sourceMappingURL=/test/trip.component.css.map */</style><style ng-app-id="ng">
+
+[_nghost-ng-c1262857848] {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-surface, #fff);
+}
+.panel-header[_ngcontent-ng-c1262857848] {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--color-surface, #fff);
+  border-bottom: 1px solid var(--color-bg-muted, #f3f4f6);
+  flex-shrink: 0;
+}
+@media (max-width: 768px) {
+  .panel-header[_ngcontent-ng-c1262857848] {
+    touch-action: none;
+    cursor: grab;
+  }
+  .panel-header[_ngcontent-ng-c1262857848]:active {
+    cursor: grabbing;
+  }
+}
+.drag-bar[_ngcontent-ng-c1262857848] {
+  display: none;
+  width: 32px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--color-border, #e5e7eb);
+  margin: 10px auto 2px;
+}
+@media (max-width: 768px) {
+  .drag-bar[_ngcontent-ng-c1262857848] {
+    display: block;
+  }
+}
+.panel-header__row[_ngcontent-ng-c1262857848] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 16px;
+  height: 52px;
+}
+.close-btn[_ngcontent-ng-c1262857848] {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-bg-muted, #f3f4f6);
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--transition, 0.15s);
+  color: var(--color-text-muted, #6b7280);
+}
+.close-btn[_ngcontent-ng-c1262857848]:hover {
+  background: var(--color-border, #e5e7eb);
+}
+.close-btn[_ngcontent-ng-c1262857848]   i[_ngcontent-ng-c1262857848] {
+  font-size: 13px;
+}
+.panel-header__left[_ngcontent-ng-c1262857848] {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.panel-title[_ngcontent-ng-c1262857848] {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-base, #111827);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
+}
+.close-map-btn[_ngcontent-ng-c1262857848] {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-bg-muted, #f3f4f6);
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background var(--transition, 0.15s);
+  color: var(--color-text-muted, #6b7280);
+}
+.close-map-btn[_ngcontent-ng-c1262857848]:hover {
+  background: var(--color-border, #e5e7eb);
+}
+.close-map-btn[_ngcontent-ng-c1262857848]   i[_ngcontent-ng-c1262857848] {
+  font-size: 11px;
+}
+.panel-body[_ngcontent-ng-c1262857848] {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+/*# sourceMappingURL=/test/panel-shell.component.css.map */</style><meta name="description" content="Places in Malta and Gozo shared with you on the Malta Map. Open them on the map and save the ones you want to visit."><meta property="og:title" content="A Malta Trip List for You | Malta Map"><meta property="og:description" content="Places in Malta and Gozo shared with you on the Malta Map. Open them on the map and save the ones you want to visit."><meta property="og:url" content="https://johnfabiomb.com/malta/trip/"><meta property="og:image" content="https://johnfabiomb.com/assets/og-malta-passport.jpg"><meta property="og:image:alt" content="A list of places to visit in Malta on the Malta Map"><meta property="og:locale" content="en_US"><meta name="twitter:title" content="A Malta Trip List for You | Malta Map"><meta name="twitter:description" content="Places in Malta and Gozo shared with you on the Malta Map. Open them on the map and save the ones you want to visit."><meta name="twitter:image" content="https://johnfabiomb.com/assets/og-malta-passport.jpg"><meta name="twitter:image:alt" content="A list of places to visit in Malta on the Malta Map"><link rel="canonical" href="https://johnfabiomb.com/malta/trip/"><style ng-app-id="ng">
+
+[_nghost-ng-c2274668915] {
+  display: inline-flex;
+  flex-shrink: 0;
+  line-height: 0;
+}
+svg[_ngcontent-ng-c2274668915] {
+  display: block;
+}
+/*# sourceMappingURL=/test/icon.component.css.map */</style></head>
+
+<body>
+  <app-root ng-version="19.2.1" _nghost-ng-c3984273398="" ng-server-context="ssg"><router-outlet _ngcontent-ng-c3984273398=""></router-outlet><app-map-root><router-outlet></router-outlet><app-map-shell _nghost-ng-c1544683102=""><!--bindings={
+  "ng-reflect-ng-if": null
+}--><div _ngcontent-ng-c1544683102="" class="map-layout"><div _ngcontent-ng-c1544683102="" class="map-layout__main"><div _ngcontent-ng-c1544683102="" class="map-layout__map"><!--bindings={
+  "ng-reflect-ng-if": "false"
+}--><app-map _ngcontent-ng-c1544683102="" _nghost-ng-c2090248434="" ng-reflect-active-filters="" ng-reflect-show-gems="true" ng-reflect-cluster-pins="true" ng-reflect-provider-pins="" ng-reflect-experience-pins="" ng-reflect-event-pins="" ng-reflect-pick-mode-active="false" class=""><div _ngcontent-ng-c2090248434="" id="ol-map" class="map-container"><button _ngcontent-ng-c2090248434="" title="Compass mode" class="compass-btn"><i _ngcontent-ng-c2090248434="" class="fa fa-compass"></i></button><button _ngcontent-ng-c2090248434="" title="My location" class="locate-btn"><i _ngcontent-ng-c2090248434="" class="fa fa-location-arrow"></i></button><!--bindings={
+  "ng-reflect-ng-if": "false"
+}--></div></app-map><!--bindings={
+  "ng-reflect-ng-if": null
+}--><!--bindings={
+  "ng-reflect-ng-if": "false"
+}--><!--bindings={
+  "ng-reflect-ng-if": "false"
+}--><!--bindings={
+  "ng-reflect-ng-if": "false"
+}--><!--bindings={
+  "ng-reflect-ng-if": "false"
+}--><!--bindings={
+  "ng-reflect-ng-if": "false"
+}--><div _ngcontent-ng-c1544683102="" class="dev-about-wrap"><!--bindings={
+  "ng-reflect-ng-if": "false"
+}--><button _ngcontent-ng-c1544683102="" class="dev-about-btn"><img _ngcontent-ng-c1544683102="" src="/assets/images/profile.webp" alt="About" width="28" height="28"></button></div></div><div _ngcontent-ng-c1544683102="" class="map-layout__panel panel--hidden"><!--bindings={
+  "ng-reflect-ng-if": "false"
+}--><router-outlet _ngcontent-ng-c1544683102=""></router-outlet><app-trip _nghost-ng-c1719636831=""><app-panel-shell _ngcontent-ng-c1719636831="" _nghost-ng-c1262857848="" ng-reflect-title="A Malta list for you"><div _ngcontent-ng-c1262857848="" class="panel-header"><div _ngcontent-ng-c1262857848="" class="drag-bar"></div><div _ngcontent-ng-c1262857848="" class="panel-header__row"><button _ngcontent-ng-c1262857848="" title="Close" class="close-btn"><i _ngcontent-ng-c1262857848="" class="fa fa-arrow-left"></i></button><div _ngcontent-ng-c1262857848="" class="panel-header__left"><span _ngcontent-ng-c1262857848="" class="panel-title">A Malta list for you</span><span _ngcontent-ng-c1719636831="" panelactions="" class="trip-count">0</span></div><button _ngcontent-ng-c1262857848="" title="Close" class="close-map-btn"><i _ngcontent-ng-c1262857848="" class="fa fa-times"></i></button></div></div><div _ngcontent-ng-c1262857848="" class="panel-body"><div _ngcontent-ng-c1719636831="" class="trip-empty"><span _ngcontent-ng-c1719636831="" class="trip-empty__icon"><app-icon _ngcontent-ng-c1719636831="" name="map" _nghost-ng-c2274668915="" ng-reflect-name="map" ng-reflect-size="28"><svg _ngcontent-ng-c2274668915="" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="28" height="28" fill="none" stroke-width="2"><path _ngcontent-ng-c2274668915="" d="M1 6L1 22L8 18L16 22L23 18L23 2L16 6L8 2Z"></path><path _ngcontent-ng-c2274668915="" d="M8 2L8 18"></path><path _ngcontent-ng-c2274668915="" d="M16 6L16 22"></path><!--container--></svg></app-icon></span><p _ngcontent-ng-c1719636831="" class="trip-empty__title">This list is empty</p><p _ngcontent-ng-c1719636831="">The link may have been cut short. Ask for it again, or browse the places yourself.</p><button _ngcontent-ng-c1719636831="" type="button" class="trip-btn trip-btn--primary">Open the map</button></div><!--container--><!--container--></div></app-panel-shell></app-trip><!--container--></div></div><app-tab-bar _ngcontent-ng-c1544683102="" _nghost-ng-c3889422879="" class=""><nav _ngcontent-ng-c3889422879="" aria-label="Malta Map" class="tabs"><a _ngcontent-ng-c3889422879="" class="tab on" ng-reflect-router-link="/malta" aria-current="page" href="/test/malta"><span _ngcontent-ng-c3889422879="" class="tab__icon"><!--container--><app-icon _ngcontent-ng-c3889422879="" _nghost-ng-c2274668915="" ng-reflect-name="map" ng-reflect-size="22" ng-reflect-stroke="2.3"><svg _ngcontent-ng-c2274668915="" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="22" height="22" fill="none" stroke-width="2.3"><path _ngcontent-ng-c2274668915="" d="M1 6L1 22L8 18L16 22L23 18L23 2L16 6L8 2Z"></path><path _ngcontent-ng-c2274668915="" d="M8 2L8 18"></path><path _ngcontent-ng-c2274668915="" d="M16 6L16 22"></path><!--container--></svg></app-icon><!--container--><!--container--></span><span _ngcontent-ng-c3889422879="" class="tab__label">Map</span></a><a _ngcontent-ng-c3889422879="" class="tab" ng-reflect-router-link="/malta/list" href="/test/malta/list"><span _ngcontent-ng-c3889422879="" class="tab__icon"><!--container--><app-icon _ngcontent-ng-c3889422879="" _nghost-ng-c2274668915="" ng-reflect-name="list" ng-reflect-size="22" ng-reflect-stroke="1.8"><svg _ngcontent-ng-c2274668915="" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="22" height="22" fill="none" stroke-width="1.8"><path _ngcontent-ng-c2274668915="" d="M8 6L21 6"></path><path _ngcontent-ng-c2274668915="" d="M8 12L21 12"></path><path _ngcontent-ng-c2274668915="" d="M8 18L21 18"></path><path _ngcontent-ng-c2274668915="" d="M3 6L3.01 6"></path><path _ngcontent-ng-c2274668915="" d="M3 12L3.01 12"></path><path _ngcontent-ng-c2274668915="" d="M3 18L3.01 18"></path><!--container--></svg></app-icon><!--container--><!--container--></span><span _ngcontent-ng-c3889422879="" class="tab__label">Places</span></a><a _ngcontent-ng-c3889422879="" class="tab" ng-reflect-router-link="/malta/30-places-2026" href="/test/malta/30-places-2026"><span _ngcontent-ng-c3889422879="" class="tab__icon"><!--container--><app-icon _ngcontent-ng-c3889422879="" _nghost-ng-c2274668915="" ng-reflect-name="award" ng-reflect-size="22" ng-reflect-stroke="1.8"><svg _ngcontent-ng-c2274668915="" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="22" height="22" fill="none" stroke-width="1.8"><path _ngcontent-ng-c2274668915="" d="M5 8a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"></path><path _ngcontent-ng-c2274668915="" d="M8.21 13.89L7 23L12 20L17 23L15.79 13.88"></path><!--container--></svg></app-icon><!--container--><!--container--></span><span _ngcontent-ng-c3889422879="" class="tab__label">Top 30</span></a><a _ngcontent-ng-c3889422879="" class="tab" ng-reflect-router-link="/malta/explorers" href="/test/malta/explorers"><span _ngcontent-ng-c3889422879="" class="tab__icon"><!--container--><app-icon _ngcontent-ng-c3889422879="" _nghost-ng-c2274668915="" ng-reflect-name="users" ng-reflect-size="22" ng-reflect-stroke="1.8"><svg _ngcontent-ng-c2274668915="" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="22" height="22" fill="none" stroke-width="1.8"><path _ngcontent-ng-c2274668915="" d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><path _ngcontent-ng-c2274668915="" d="M5 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path><path _ngcontent-ng-c2274668915="" d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path _ngcontent-ng-c2274668915="" d="M16 3.13a4 4 0 0 1 0 7.75"></path><!--container--></svg></app-icon><!--container--><!--container--></span><span _ngcontent-ng-c3889422879="" class="tab__label">Explorers</span></a><a _ngcontent-ng-c3889422879="" class="tab" ng-reflect-router-link="/malta/me" href="/test/malta/me"><span _ngcontent-ng-c3889422879="" class="tab__icon"><!--container--><app-icon _ngcontent-ng-c3889422879="" _nghost-ng-c2274668915="" ng-reflect-name="user" ng-reflect-size="22" ng-reflect-stroke="1.8"><svg _ngcontent-ng-c2274668915="" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="22" height="22" fill="none" stroke-width="1.8"><path _ngcontent-ng-c2274668915="" d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><path _ngcontent-ng-c2274668915="" d="M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"></path><!--container--></svg></app-icon><!--container--><!--container--></span><span _ngcontent-ng-c3889422879="" class="tab__label">Me</span></a><!--container--></nav></app-tab-bar></div></app-map-shell><!--container--><app-pwa-prompt _nghost-ng-c2564036130=""><!--bindings={
+  "ng-reflect-ng-if": "false"
+}--></app-pwa-prompt><!--bindings={
+  "ng-reflect-ng-if": "false"
+}--><app-welcome-popup _nghost-ng-c3890182959=""><!--bindings={
+  "ng-reflect-ng-if": "false"
+}--></app-welcome-popup><app-xp-toast _nghost-ng-c969885101=""><!--container--><!--container--></app-xp-toast><!--container--><!--bindings={
+  "ng-reflect-ng-if": "false"
+}--><!--bindings={
+  "ng-reflect-ng-if": "false"
+}--></app-map-root><!--container--></app-root>
+  <script async="" src="https://js.stripe.com/v3/buy-button.js"></script>
+<link rel="modulepreload" href="chunk-YJWDBXXE.js"><link rel="modulepreload" href="chunk-AV3EOH24.js"><link rel="modulepreload" href="chunk-RGFBAFU4.js"><link rel="modulepreload" href="chunk-Y7GUUXL2.js"><link rel="modulepreload" href="chunk-LCEUBFXA.js"><link rel="modulepreload" href="chunk-IIM6DD7U.js"><link rel="modulepreload" href="chunk-C2IAR73M.js"><link rel="modulepreload" href="chunk-7RV5UTLD.js"><link rel="modulepreload" href="chunk-DSIKVVGE.js"><link rel="modulepreload" href="chunk-TWWAJFRB.js"><script src="polyfills.js" type="module"></script><script src="main.js" type="module"></script>
+
+
+</body></html>

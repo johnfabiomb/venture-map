@@ -1,0 +1,35 @@
+.trip-count {
+  font-size: 12px; font-weight: 600; color: #fff; background: var(--color-primary);
+  border-radius: var(--radius-sm); padding: 2px 10px; flex-shrink: 0;
+}
+
+.trip { display: flex; flex-direction: column; gap: 12px; padding: 12px 12px 80px; }
+.trip-lead { margin: 0; font-size: 13.5px; color: var(--color-text-muted); }
+.trip-list { display: flex; flex-direction: column; gap: 8px; }
+.trip-saved { display: grid; place-items: center; width: 28px; height: 28px; flex-shrink: 0; color: var(--color-primary-deep); }
+
+.trip-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 48px; padding: 0 18px;
+  border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-bg);
+  font: inherit; font-size: 14px; font-weight: 700; color: var(--color-text-base); cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.trip-btn--primary { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-charcoal); box-shadow: 0 2px 10px var(--color-primary-shadow); }
+.trip-btn--wide { width: 100%; }
+
+.trip-done {
+  display: flex; align-items: flex-start; gap: 8px; padding: 12px 14px; border-radius: var(--radius-xl);
+  background: #eef6ee; color: #2f6b3a; font-size: 13.5px; line-height: 1.45;
+  app-icon { margin-top: 2px; flex-shrink: 0; }
+  button { border: none; background: none; padding: 0; font: inherit; font-weight: 700; color: inherit; text-decoration: underline; cursor: pointer; }
+}
+.trip-note { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; color: #2f6b3a; }
+
+.trip-empty {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 56px 28px; text-align: center;
+  font-size: 13.5px; color: var(--color-text-muted);
+  p { margin: 0; max-width: 260px; line-height: 1.5; }
+  .trip-btn { margin-top: 10px; }
+}
+.trip-empty__icon { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; background: var(--color-bg-muted); color: var(--color-primary-deep); }
+.trip-empty__title { font-size: 16px; font-weight: 700; color: var(--color-text-base); }

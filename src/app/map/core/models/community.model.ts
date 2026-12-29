@@ -99,13 +99,34 @@ export interface XpResult {
   level: number;
 }
 
+/** A "been here" mark: verified once an admin approved a photo of it by the same person. */
+export interface PlaceVisit {
+  slug: string;
+  onsite: boolean;
+  verified: boolean;
+  at: string;
+}
+
 export interface MyCommunity {
-  visited: { slug: string; onsite: boolean; verified: boolean; at: string }[];
+  visited: PlaceVisit[];
   reviews: number;
   /** Approved photos; the waiting ones are photosPending. */
   photos: number;
   photosPending: number;
   likes: number;
+}
+
+/** One explorer's public footprint: the Malta Passport a shared link opens. */
+export interface ExplorerPassport {
+  author: CommunityAuthor;
+  /** Their invite code: every passport link is also their invitation. */
+  code: string | null;
+  xp: number;
+  since: string;
+  visited: PlaceVisit[];
+  photos: PlacePhoto[];
+  photoCount: number;
+  reviews: number;
 }
 
 export interface LeaderboardEntry {

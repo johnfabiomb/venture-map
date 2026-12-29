@@ -94,10 +94,12 @@
     "/test/malta/locations/wied-il-mielah-window": {},
     "/test/malta/locations/xlendi-bay": {},
     "/test/malta/locations/xlendi-tower-coastal-path": {},
+    "/test/malta/passport": {},
     "/test/malta/providers/block-hotel-gozo": {},
     "/test/malta/providers/gozo-kayak-tours": {},
     "/test/malta/providers/santa-maria-watersports": {},
     "/test/malta/providers/yippee-malta": {},
+    "/test/malta/trip": {},
     "/test/pay": {},
     "/test/privacy": {}
   }

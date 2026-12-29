@@ -80,6 +80,10 @@ export const mapRoutes: Routes = [
                                 loadComponent: () => import('@map/features/saved-places/saved-places.component').then(m => m.SavedPlacesComponent)
                             },
                             {
+                                path: 'trip',
+                                loadComponent: () => import('@map/features/trip/trip.component').then(m => m.TripComponent)
+                            },
+                            {
                                 path: 'me',
                                 loadComponent: () => import('@map/features/me/me-page.component').then(m => m.MePageComponent)
                             },
@@ -111,6 +115,10 @@ export const mapRoutes: Routes = [
                     {
                         path: 'explorers',
                         loadComponent: () => import('@map/features/explorers/explorers.component').then(m => m.ExplorersComponent)
+                    },
+                    {
+                        path: 'passport',
+                        loadComponent: () => import('@map/features/passport/passport.component').then(m => m.PassportComponent)
                     },
                     // The rankings moved into Explorers; old links and shares land on that tab.
                     {

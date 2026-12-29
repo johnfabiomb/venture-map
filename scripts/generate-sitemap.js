@@ -38,6 +38,7 @@ const staticUrls = [
   url('/malta/groups',        '0.6', 'weekly'),
   url('/malta/30-places-2026','0.6', 'monthly'),
   url('/malta/explorers',     '0.6', 'daily'),
+  url('/malta/passport',      '0.5', 'weekly'),
   url('/about',               '0.4', 'monthly'),
   url('/contact',             '0.4', 'monthly'),
   url('/privacy',             '0.4', 'monthly'),

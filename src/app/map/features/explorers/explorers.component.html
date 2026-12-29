@@ -106,7 +106,9 @@
         } @else {
           <ol class="ex-board">
             @for (e of board(); track e.userId) {
-              <li class="ex-row" [class.ex-row--me]="e.userId === myId()" [class.ex-row--top]="e.rank <= 3">
+              <li>
+               <a class="ex-row" [class.ex-row--me]="e.userId === myId()" [class.ex-row--top]="e.rank <= 3"
+                 routerLink="/malta/passport" [queryParams]="{ id: e.userId }">
                 <span class="ex-rank ex-rank--{{ e.rank <= 3 ? e.rank : 'n' }}">{{ e.rank }}</span>
                 <app-user-avatar [photoURL]="e.photoUrl ?? ''" [displayName]="e.displayName" [level]="e.level" size="md" />
                 <span class="ex-row__info">
@@ -114,6 +116,7 @@
                   <span class="ex-row__level"><app-icon [name]="levelOf(e.level).icon" [size]="11" [stroke]="2.4" /> {{ levelOf(e.level).name }}</span>
                 </span>
                 <span class="ex-row__xp"><strong>{{ e.xp | number }}</strong> XP</span>
+               </a>
               </li>
             }
           </ol>

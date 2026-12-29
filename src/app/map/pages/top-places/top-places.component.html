@@ -54,6 +54,26 @@
   </nav>
 
   <main id="places" class="tp-list">
+    @if (auth.isLoggedIn()) {
+      <a class="tp-progress" routerLink="/malta/passport">
+        <span class="tp-progress__icon"><app-icon name="award" [size]="22" /></span>
+        <span class="tp-progress__text">
+          <strong>You've been to {{ done() }} of {{ places.length }}</strong>
+          <span>{{ done() === places.length ? 'All of them. Share your Malta Passport.' : done() ? 'Each one is a stamp on your Malta Passport.' : 'Open a place you have been to and tap Been here.' }}</span>
+        </span>
+        <span class="tp-progress__bar" aria-hidden="true"><span [style.width.%]="done() / places.length * 100"></span></span>
+      </a>
+    } @else {
+      <div class="tp-progress tp-progress--guest">
+        <span class="tp-progress__icon"><app-icon name="award" [size]="22" /></span>
+        <span class="tp-progress__text">
+          <strong>How many of the 30 have you been to?</strong>
+          <span>Tick them off on your free Malta Passport.</span>
+        </span>
+        <button type="button" class="tp-progress__cta" (click)="signIn()">Start mine</button>
+      </div>
+    }
+
     <p class="tp-list__summary">
       @if (filter() === 'all') {
         All {{ visible().length }}, in the order of the 2026 series
@@ -74,6 +94,12 @@
               @if (p.hidden) {
                 <span class="tp-card__gem">Hidden gem</span>
               }
+              @if (visitOf(p); as v) {
+                <span class="tp-card__been" [class.is-verified]="v.verified"
+                  [attr.aria-label]="v.verified ? 'You have been here, photo approved' : 'You have been here'">
+                  <app-icon name="check" [size]="15" [stroke]="3" />
+                </span>
+              }
             </figure>
             <div class="tp-card__body">
               <h2 class="tp-card__name">{{ p.name }}</h2>
@@ -92,6 +118,11 @@
   <section class="tp-more" aria-labelledby="tp-more-title">
     <h2 id="tp-more-title" class="tp-section-title">Plan your day out</h2>
     <div class="tp-more__grid">
+      <a class="tp-tile" routerLink="/malta/passport">
+        <span class="tp-tile__icon"><app-icon name="award" [size]="20" /></span>
+        <span class="tp-tile__label">Your Malta Passport</span>
+        <span class="tp-tile__desc">A stamp for every place you have been to. Share it as a story and see how much of Malta your friends have explored.</span>
+      </a>
       <a class="tp-tile" routerLink="/malta/explorers">
         <span class="tp-tile__icon"><app-icon name="camera" [size]="20" /></span>
         <span class="tp-tile__label">Explorers' photos</span>

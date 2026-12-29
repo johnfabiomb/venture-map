@@ -16,72 +16,6 @@
   gap: 8px;
 }
 
-.loc-card {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  background: var(--color-bg);
-  border-radius: var(--radius-lg);
-  padding: 10px;
-  cursor: pointer;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  transition: box-shadow var(--transition), transform var(--transition);
-
-  &:active { transform: scale(0.99); }
-
-  @media (hover: hover) {
-    &:hover {
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
-      transform: translateY(-1px);
-    }
-  }
-}
-
-.loc-thumb {
-  width: 72px;
-  height: 72px;
-  border-radius: var(--radius-md);
-  object-fit: cover;
-  flex-shrink: 0;
-  background: var(--color-border);
-}
-
-.loc-info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.loc-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.loc-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-text-base);
-  line-height: 1.3;
-}
-
-.loc-rating {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-text-secondary);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.loc-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-
 // ── Empty / unauthenticated states ────────────────────────
 .empty-state {
   display: flex;
@@ -130,7 +64,6 @@
   &:hover { background: var(--color-primary-hover); }
 }
 
-.loc-card { color: inherit; text-decoration: none; }
 
 .saved-note {
   display: flex; align-items: center; gap: 8px; width: calc(100% - 32px); margin: 12px 16px 0;
@@ -139,3 +72,12 @@
   app-icon { color: var(--color-primary-deep); flex-shrink: 0; }
   strong { color: var(--color-primary-deep); }
 }
+
+.saved-share {
+  display: flex; align-items: center; gap: 12px; width: calc(100% - 24px); margin: 12px 12px 0;
+  padding: 12px 14px; border: none; border-radius: var(--radius-xl); background: var(--color-charcoal); color: #fff;
+  font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.saved-share__icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; background: rgba(255, 255, 255, 0.1); color: var(--color-primary); }
+.saved-share__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: rgba(255, 255, 255, 0.72); strong { font-size: 14px; color: #fff; } }
+.saved-share__cta { padding: 6px 12px; border-radius: 999px; background: var(--color-primary); color: var(--color-charcoal); font-size: 12.5px; font-weight: 700; }

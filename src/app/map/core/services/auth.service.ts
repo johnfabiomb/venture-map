@@ -2,6 +2,7 @@ import { Injectable, PLATFORM_ID, computed, inject, signal } from '@angular/core
 import { isPlatformBrowser } from '@angular/common';
 import { User } from '@supabase/supabase-js';
 import { supabase } from '@map/core/config/supabase.config';
+import { takeReferral } from '@map/core/utils/referral.util';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -111,9 +112,8 @@ export class AuthService {
    * ever paid. Only an account made in the last 7 days can be referred, once.
    */
   private async processReferral(_uid: string): Promise<void> {
-    const ref = sessionStorage.getItem('vm_ref');
+    const ref = takeReferral();
     if (!ref) return;
-    sessionStorage.removeItem('vm_ref');
     await supabase.rpc('process_referral', { p_code: ref });
   }
 }

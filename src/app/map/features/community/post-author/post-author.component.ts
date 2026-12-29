@@ -1,21 +1,22 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { CommunityAuthor } from '@map/core/models';
+import { RouterLink } from '@angular/router';
 import { UserAvatarComponent } from '@map/ui/user-avatar/user-avatar.component';
 import { IconComponent } from '@map/ui/icon/icon.component';
 import { getLevel } from '@map/core/utils/level.utils';
 import { timeAgo } from '@map/core/utils/time.utils';
 
-/** Who posted it: avatar, name, level badge (the perk levels give) and when. */
+/** Who posted it: avatar, name (a link to their Malta Passport), level badge (the perk levels give) and when. */
 @Component({
   selector: 'app-post-author',
   standalone: true,
-  imports: [UserAvatarComponent, IconComponent],
+  imports: [RouterLink, UserAvatarComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-user-avatar [photoURL]="author().photo ?? ''" [displayName]="author().name"
       [level]="author().level" [isAdmin]="author().admin" size="sm" [clickable]="false" />
     <span class="pa__text">
-      <span class="pa__name">{{ author().name }}</span>
+      <a class="pa__name" routerLink="/malta/passport" [queryParams]="{ id: author().id }">{{ author().name }}</a>
       <span class="pa__meta">
         <span class="pa__badge" [class]="'pa__badge pa__badge--' + (author().admin ? 'creator' : 'l' + author().level)">
           <app-icon [name]="author().admin ? 'pin' : level().icon" [size]="10" [stroke]="2.4" />
@@ -28,7 +29,8 @@ import { timeAgo } from '@map/core/utils/time.utils';
   styles: [`
     :host { display: flex; align-items: center; gap: 9px; min-width: 0; }
     .pa__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-    .pa__name { font-size: 13px; font-weight: 600; color: var(--color-text-base); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pa__name { font-size: 13px; font-weight: 600; color: var(--color-text-base); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pa__name:hover { text-decoration: underline; }
     .pa__meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--color-text-muted); }
     .pa__badge {
       display: inline-flex; align-items: center; gap: 3px;
