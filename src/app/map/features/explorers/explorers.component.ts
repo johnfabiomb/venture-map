@@ -21,6 +21,8 @@ import { TabBarComponent } from '@map/layout/tab-bar/tab-bar.component';
 
 type View = 'latest' | 'rankings';
 type Period = 'month' | 'all';
+/** Whose posts Latest shows: everyone's, or only your Malta Mates'. */
+type Who = 'all' | 'mates';
 
 const TITLES = new Map((locations as Location[]).map(l => [l.slug, l.title]));
 
@@ -50,6 +52,9 @@ export class ExplorersComponent implements OnInit {
 
   readonly view   = signal<View>('latest');
   readonly period = signal<Period>('month');
+  readonly who    = signal<Who>('all');
+  /** Which list the feed holds, so a switch reloads it and coming back to the tab does not. */
+  private feedWho: Who | null = null;
 
   readonly feed        = signal<FeedItem[]>([]);
   readonly feedState   = signal<'loading' | 'ready' | 'error'>('loading');
@@ -71,9 +76,10 @@ export class ExplorersComponent implements OnInit {
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(q => {
       this.view.set(q.get('tab') === 'rankings' ? 'rankings' : 'latest');
       this.period.set(q.get('period') === 'all' ? 'all' : 'month');
+      this.who.set(q.get('who') === 'mates' ? 'mates' : 'all');
       if (!isPlatformBrowser(this.platformId)) return;
       if (this.view() === 'rankings') void this.loadBoard();
-      else if (!this.feed().length) void this.loadFeed();
+      else if (this.feedWho !== this.who()) void this.loadFeed();
     });
   }
 
@@ -81,19 +87,31 @@ export class ExplorersComponent implements OnInit {
     void this.router.navigate([], { queryParams: { tab: view === 'rankings' ? 'rankings' : null, period: null }, replaceUrl: true });
   }
 
+  /** The Mates list needs an account (it is your mates); a guest is asked to join instead. */
+  setWho(who: Who): void {
+    if (who === 'mates' && !this.auth.isLoggedIn()) {
+      this.auth.openLoginModal('Sign in to add explorers as Malta Mates and see what they find');
+      return;
+    }
+    void this.router.navigate([], { queryParams: { who: who === 'mates' ? 'mates' : null }, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
   setPeriod(period: Period): void {
     void this.router.navigate([], { queryParams: { tab: 'rankings', period: period === 'all' ? 'all' : null }, replaceUrl: true });
   }
 
   async loadFeed(): Promise<void> {
+    const who = this.who();
+    this.feedWho = who;
     this.feedState.set('loading');
     try {
-      const items = await this.community.feed();
+      const items = await this.community.feed(undefined, who === 'mates');
+      if (this.feedWho !== who) return;
       this.feed.set(items);
       this.feedMore.set(items.length >= 30);
       this.feedState.set('ready');
     } catch {
-      this.feedState.set('error');
+      if (this.feedWho === who) this.feedState.set('error');
     }
   }
 
@@ -102,7 +120,7 @@ export class ExplorersComponent implements OnInit {
     if (!last || this.loadingMore()) return;
     this.loadingMore.set(true);
     try {
-      const items = await this.community.feed(last.createdAt);
+      const items = await this.community.feed(last.createdAt, this.feedWho === 'mates');
       this.feed.update(f => [...f, ...items.filter(i => !f.some(x => x.type === i.type && x.id === i.id))]);
       this.feedMore.set(items.length >= 30);
     } catch {
@@ -131,7 +149,10 @@ export class ExplorersComponent implements OnInit {
   }
 
   async toggleLike(item: FeedItem | PlacePhoto, type: PostType): Promise<void> {
-    if (!this.auth.isLoggedIn()) { this.auth.openLoginModal('Sign in to like posts'); return; }
+    if (!this.auth.isLoggedIn()) {
+      this.auth.openLoginModal(type === 'spot' ? 'Sign in to recommend the spots explorers find' : 'Sign in to like posts');
+      return;
+    }
     if (item.author.id === this.myId()) { this.say("That's your own post."); return; }
     const before = { liked: item.liked, likeCount: item.likeCount };
     this.patch(type, item.id, { liked: !before.liked, likeCount: before.likeCount + (before.liked ? -1 : 1) });
@@ -156,7 +177,7 @@ export class ExplorersComponent implements OnInit {
     try {
       await this.community.deletePost(m.type, m.id);
       this.feed.update(f => f.filter(i => !(i.type === m.type && i.id === m.id)));
-      this.say(m.type === 'photo' ? 'Photo deleted.' : 'Review deleted.');
+      this.say(m.type === 'review' ? 'Review deleted.' : m.type === 'spot' ? 'Spot deleted.' : 'Photo deleted.');
     } catch (e) {
       this.say(e instanceof CommunityError ? e.message : 'Something went wrong.');
     }

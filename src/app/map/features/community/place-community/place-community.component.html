@@ -50,6 +50,10 @@
           <span>Verified visit <span class="pc__visited-sub">Your photo was approved</span></span>
         </div>
       } @else if (mine()?.visited) {
+        @if (tips.current() === 'rate-after-visit') {
+          <app-tip-bubble icon="star" text="How was it? Rate it for the next explorer."
+            action="Rate it" (acted)="rateFromTip()" (dismissed)="tips.dismiss('rate-after-visit')" />
+        }
         <div class="pc__visited">
           <app-icon name="checkCircle" [size]="18" />
           <span>{{ mine()!.onsite ? 'Checked in here' : "You've been here" }}</span>

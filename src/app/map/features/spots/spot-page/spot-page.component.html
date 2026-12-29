@@ -1,0 +1,187 @@
+<app-panel-shell
+  [title]="spot()?.title ?? 'A spot in Malta'"
+  (closeRequested)="close()"
+  (dragStart)="bridge.panel.onDragStart($event)"
+  (dragMove)="bridge.panel.onDragMove($event)"
+  (dragEnd)="bridge.panel.onDragEnd($event)"
+  (bodyDragStart)="bridge.panel.startDrag($event)"
+  (bodyDragMove)="bridge.panel.onDragMove($event)"
+  (bodyDragEnd)="bridge.panel.onDragEnd($event)">
+
+  @switch (state()) {
+    @case ('loading') {
+      <div class="sp-skel" aria-hidden="true"><span class="sp-skel__photo"></span><span></span><span></span></div>
+    }
+    @case ('missing') {
+      <div class="sp-state">
+        <span class="sp-state__icon"><app-icon name="camera" [size]="26" /></span>
+        <p class="sp-state__title">This spot is not on the map</p>
+        <p>It may have been removed, or it is still waiting for approval.</p>
+        <button type="button" class="sp-btn sp-btn--primary" (click)="close()">Open the map</button>
+      </div>
+    }
+    @case ('error') {
+      <div class="sp-state">
+        <p>Couldn't load this spot.</p>
+        <button type="button" class="sp-btn" (click)="load(spot()?.id ?? null)">Try again</button>
+      </div>
+    }
+    @default {
+      @if (spot(); as s) {
+        @let g = gallery();
+        <app-image-gallery [src]="g.src" [credits]="g.credits" />
+
+        <div class="sp">
+          @if (s.pending) {
+            <div class="sp-banner" role="status">
+              <app-icon name="clock" [size]="16" />
+              <span>
+                @if (isMine()) { Waiting for approval. Only you see it on the map for now, and it pays +60 XP once approved. }
+                @else { Waiting for approval. <a routerLink="/malta/admin">Review it in Admin</a>. }
+              </span>
+            </div>
+          } @else if (s.hidden) {
+            <div class="sp-banner sp-banner--warn" role="status">
+              <app-icon name="flag" [size]="16" />
+              <span>Taken off the map after reports. Only {{ isMine() ? 'you' : 'its author' }} and admins can open it.</span>
+            </div>
+          }
+
+          <div class="sp-head">
+            <h1 class="sp-title">{{ s.title }}</h1>
+            <button type="button" class="sp-icon" (click)="openSpotMenu()" aria-label="More"><app-icon name="more" [size]="18" /></button>
+          </div>
+          <div class="sp-found">
+            <span class="sp-found__label">Found by</span>
+            <app-post-author [author]="s.author" [at]="s.createdAt" />
+          </div>
+
+          @if (s.likeCount && open()) {
+            <p class="sp-recs"><app-icon name="thumbsUp" [size]="14" /> Recommended by {{ s.likeCount }} {{ s.likeCount === 1 ? 'explorer' : 'explorers' }}</p>
+          }
+
+          @if (s.note) { <p class="sp-note text-multiline">{{ s.note }}</p> }
+
+          @if (s.near; as n) {
+            <a class="sp-near" [routerLink]="['/malta/locations', n.slug]">
+              <app-icon name="pin" [size]="14" /> {{ formatKm(n.m / 1000) }} from {{ n.title }}
+              <app-icon class="sp-near__chev" name="forward" [size]="13" />
+            </a>
+          }
+
+          <div class="sp-actions">
+            @if (open() && !isMine()) {
+              <button type="button" class="sp-pill" [class.on]="s.liked" (click)="toggleLike()" [attr.aria-pressed]="s.liked">
+                <app-icon name="thumbsUp" [size]="16" [filled]="s.liked" /> {{ s.liked ? 'Recommended' : 'Recommend' }}
+              </button>
+            }
+            <a class="sp-pill" [href]="mapsUrl()" target="_blank" rel="noopener" (click)="onMapsOpened()">
+              <app-icon name="navigation" [size]="15" /> Google Maps
+            </a>
+            @if (open()) {
+              <app-share-btn class="sp-share" [url]="shareUrl()" [shareTitle]="s.title + ' in Malta'" label="Share" (shared)="onShared()" />
+            }
+          </div>
+
+          @if (s.photos.length) {
+            <section class="sp-shots" aria-label="Photos from explorers">
+              <h2 class="sp-talk__title">
+                <app-icon name="camera" [size]="15" /> {{ s.photos.length === 1 ? '1 more photo' : s.photos.length + ' more photos' }} from explorers
+              </h2>
+              <ul class="sp-shots__list">
+                @for (p of s.photos; track p.id) {
+                  <li class="sp-shot" [class.sp-shot--waiting]="p.pending">
+                    <img class="sp-shot__img" [src]="p.thumbUrl" [alt]="'Photo by ' + p.author.name" width="84" height="84" loading="lazy">
+                    <span class="sp-shot__by">{{ p.pending ? 'Waiting' : p.author.name }}</span>
+                    <button type="button" class="sp-shot__more" (click)="openPhotoMenu(p)" aria-label="More"><app-icon name="more" [size]="14" /></button>
+                  </li>
+                }
+              </ul>
+            </section>
+          }
+
+          @if (open()) {
+            <section class="sp-add" aria-label="Add your photo">
+              @if (photoPreview(); as src) {
+                <img class="sp-add__preview" [src]="src" alt="Your photo">
+                <input class="sp-add__caption" type="text" maxlength="200" placeholder="A few words about it (optional)" aria-label="A few words about your photo"
+                  [value]="photoCaption()" (input)="photoCaption.set($any($event.target).value)">
+                <div class="sp-add__row">
+                  <button type="button" class="sp-btn" (click)="clearPhoto()" [disabled]="photoSending()">Cancel</button>
+                  <button type="button" class="sp-btn sp-btn--primary" (click)="sendPhoto()" [disabled]="photoSending()">
+                    {{ photoSending() ? 'Sending...' : 'Add my photo' }}
+                  </button>
+                </div>
+                @if (!auth.isLoggedIn()) { <p class="sp-add__fine">You sign in first, so the photo carries your name.</p> }
+              } @else {
+                <label class="sp-add__pick">
+                  <input type="file" accept="image/*" (change)="onPhotoPicked($event)" aria-label="Add your photo of this spot">
+                  <span class="sp-add__icon"><app-icon name="camera" [size]="18" /></span>
+                  <span class="sp-add__text">
+                    <strong>{{ isMine() ? 'Add another photo' : 'Been here too? Add your photo' }}</strong>
+                    <span>
+                      @if (isMine()) { Another angle helps explorers find it. }
+                      @else if (photoXp()) { It shows here with your name, +{{ photoXp() }} XP once approved. }
+                      @else { It shows here with your name. }
+                    </span>
+                  </span>
+                  <app-icon class="sp-add__go" name="plus" [size]="16" [stroke]="2.4" />
+                </label>
+              }
+            </section>
+          }
+
+          <section class="sp-talk" aria-label="Comments">
+            <h2 class="sp-talk__title">
+              <app-icon name="message" [size]="15" /> {{ s.comments.length ? s.comments.length + (s.comments.length === 1 ? ' comment' : ' comments') : 'Comments' }}
+            </h2>
+
+            @if (!open()) {
+              <p class="sp-talk__empty">Comments open once the spot is on the map.</p>
+            } @else {
+              @if (!s.comments.length) {
+                <p class="sp-talk__empty">Been here too? Say what it's like, the best time to go, how to get there.</p>
+              }
+              <ul class="sp-comments">
+                @for (c of s.comments; track c.id) {
+                  <li class="sp-comment">
+                    <div class="sp-comment__top">
+                      <app-post-author [author]="c.author" [at]="c.createdAt" />
+                      <button type="button" class="sp-icon" (click)="openCommentMenu(c)" aria-label="More"><app-icon name="more" [size]="16" /></button>
+                    </div>
+                    <p class="sp-comment__body text-multiline">{{ c.body }}</p>
+                  </li>
+                }
+              </ul>
+
+              @if (tips.current() === 'spot-comment') {
+                <app-tip-bubble icon="message" arrow="down" arrowSide="start" text="Been here too? Leave a comment, it means a lot to whoever found it."
+                  action="Write one" (acted)="commentFromTip()" (dismissed)="tips.dismiss('spot-comment')" />
+              }
+              @if (auth.isLoggedIn()) {
+                <form class="sp-composer" (submit)="$event.preventDefault(); send()">
+                  <textarea #composer rows="2" maxlength="500" placeholder="Write a comment" aria-label="Write a comment"
+                    [value]="draft()" (input)="draft.set($any($event.target).value)"></textarea>
+                  <button type="submit" class="sp-btn sp-btn--primary" [disabled]="!draft().trim() || sending()">
+                    {{ sending() ? 'Sending...' : 'Send' }}
+                  </button>
+                </form>
+              } @else {
+                <button type="button" class="sp-btn sp-btn--wide" (click)="signInToComment()">
+                  <app-icon name="message" [size]="15" /> Sign in to comment
+                </button>
+              }
+            }
+          </section>
+        </div>
+      }
+    }
+  }
+
+  @if (notice()) { <p class="sp-notice" role="status">{{ notice() }}</p> }
+</app-panel-shell>
+
+@if (menu(); as m) {
+  <app-post-menu [noun]="m.type" [canDelete]="m.canDelete" [canReport]="!m.own"
+    (deleted)="deletePost()" (reported)="reportPost($event)" (closed)="menu.set(null)" />
+}

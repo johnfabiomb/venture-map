@@ -3,11 +3,12 @@ import { DecimalPipe, isPlatformBrowser } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { locations } from '@assets/locations.json';
-import { Location, MyCommunity } from '@map/core/models';
+import { CommunityError, Location, Mate, MyCommunity, MyMates } from '@map/core/models';
 import { PanelShellComponent } from '@map/ui/panel-shell/panel-shell.component';
 import { UserAvatarComponent } from '@map/ui/user-avatar/user-avatar.component';
 import { IconComponent } from '@map/ui/icon/icon.component';
 import { BenefitsListComponent } from '@map/ui/benefits-list/benefits-list.component';
+import { ExplorerFacesComponent } from '@map/ui/explorer-faces/explorer-faces.component';
 import { AppModalComponent } from '@map/ui/modal/app-modal.component';
 import { MapBridgeService } from '@map/core/services/map-bridge.service';
 import { AuthService } from '@map/core/services/auth.service';
@@ -34,7 +35,7 @@ const FACEBOOK_GROUP = 'https://www.facebook.com/groups/880861094358776';
 @Component({
   selector: 'app-me-page',
   standalone: true,
-  imports: [DecimalPipe, RouterLink, PanelShellComponent, UserAvatarComponent, IconComponent, BenefitsListComponent, AppModalComponent],
+  imports: [DecimalPipe, RouterLink, PanelShellComponent, UserAvatarComponent, IconComponent, BenefitsListComponent, AppModalComponent, ExplorerFacesComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './me-page.component.html',
   styleUrl: './me-page.component.scss',
@@ -61,6 +62,9 @@ export class MePageComponent implements OnInit {
   readonly stats = signal<MyCommunity | null>(null);
   /** The counts could not load: the row is hidden rather than showing zeros that are not true. */
   readonly statsFailed = signal(false);
+  /** My Malta Mates and who added me; null until loaded, and left out if it fails. */
+  readonly mates = signal<MyMates | null>(null);
+  readonly mateBusy = signal<string | null>(null);
   readonly copied = signal(false);
   readonly signOutState = signal<'idle' | 'busy' | 'done'>('idle');
 
@@ -80,7 +84,9 @@ export class MePageComponent implements OnInit {
     // Signing in (or out) on this page swaps the guest view for yours without a reload.
     effect(() => {
       const signedIn = this.auth.isLoggedIn();
-      untracked(() => signedIn ? void this.loadStats() : (this.stats.set(null), this.statsFailed.set(false)));
+      untracked(() => signedIn
+        ? (void this.loadStats(), void this.loadMates())
+        : (this.stats.set(null), this.statsFailed.set(false), this.mates.set(null)));
     });
   }
 
@@ -96,6 +102,43 @@ export class MePageComponent implements OnInit {
   private async loadStats(): Promise<void> {
     this.statsFailed.set(false);
     try { this.stats.set(await this.community.myCommunity()); } catch { this.statsFailed.set(true); /* the rest of the page works without them */ }
+  }
+
+  private async loadMates(): Promise<void> {
+    try { this.mates.set(await this.community.myMates()); } catch { this.mates.set(null); }
+  }
+
+  firstOf(name: string): string {
+    return name.split(/\s+/)[0];
+  }
+
+  async addBack(m: Mate): Promise<void> {
+    this.mateBusy.set(m.id);
+    try {
+      const status = await this.community.addMate(m.id);
+      this.mates.update(mm => mm && ({
+        ...mm,
+        addedYou: mm.addedYou.filter(x => x.id !== m.id),
+        mates: status === 'mates' ? [...mm.mates, { ...m, since: new Date().toISOString() }] : mm.mates,
+      }));
+    } catch (e) {
+      if (!(e instanceof CommunityError)) void this.loadMates();
+    } finally {
+      this.mateBusy.set(null);
+    }
+  }
+
+  /** Turns the add down quietly: they are not told, and can add you again later. */
+  async notNow(m: Mate): Promise<void> {
+    this.mateBusy.set(m.id);
+    try {
+      await this.community.removeMate(m.id);
+      this.mates.update(mm => mm && ({ ...mm, addedYou: mm.addedYou.filter(x => x.id !== m.id) }));
+    } catch {
+      void this.loadMates();
+    } finally {
+      this.mateBusy.set(null);
+    }
   }
 
   openPlace(loc: Location): void {

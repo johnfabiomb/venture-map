@@ -36,6 +36,7 @@ import { providers } from '@assets/providers.json';
         [userLat]="userLat"
         [userLon]="userLon"
         [activeRouteIndex]="bridge.activeRouteIndex()"
+        [askBeenHere]="askBeenHere"
         (close)="onClose()"
         (experienceSelected)="openExperience($event)"
         (eventSelected)="openEvent($event)">
@@ -49,6 +50,8 @@ export class LocationPageComponent implements OnInit {
   location: AppLocation | null = null;
   userLat: number | null = null;
   userLon: number | null = null;
+  /** Opened with ?been=1 ("Photo of this place" on the map's tap card): ask "Been here?" at once. */
+  askBeenHere = false;
 
   private readonly route      = inject(ActivatedRoute);
   private readonly router     = inject(Router);
@@ -114,6 +117,12 @@ export class LocationPageComponent implements OnInit {
     this.seo.updateMetaData(this.location);
 
     if (!isPlatformBrowser(this.platformId)) return;
+
+    // Read once, then dropped from the address so a reload or a shared link opens the plain page.
+    this.askBeenHere = this.route.snapshot.queryParamMap.get('been') === '1';
+    if (this.askBeenHere) {
+      this.router.navigate([], { relativeTo: this.route, queryParams: { been: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    }
 
     void this.userData.awardXp('location_viewed', this.location.slug);
     this.tracking.trackLocation(this.location.slug, 'viewed');

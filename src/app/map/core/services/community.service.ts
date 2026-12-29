@@ -6,29 +6,16 @@ import { AuthService } from '@map/core/services/auth.service';
 import { UserDataService } from '@map/core/services/user-data.service';
 import { AnalyticsService } from '@map/core/services/analytics.service';
 import {
-  CommunityAuthor, CommunityError, ExplorerPassport, FeedItem, LeaderboardEntry, MyCommunity, PlaceCommunity,
-  PlacePhoto, PlaceRating, PlaceReview, PlaceVisit, PostType, WeeklyQuest, WrappedYear, XpResult, XpRule,
+  CommunityAuthor, CommunityError, ExplorerFace, ExplorerPassport, FeedItem, FeedSpot, FeedSpotPhoto, LeaderboardEntry, MapSpot, Mate,
+  MateStatus, ModerationItem, MyCommunity, MyMates, PlaceCommunity, PlacePhoto, PlaceRating, PlaceReview, PlaceVisit, PostType,
+  SpotComment, SpotDetail, SpotPhoto, WeeklyQuest, WrappedYear, XpResult, XpRule,
 } from '@map/core/models';
 
 type Row = Record<string, unknown>;
 
-/** Long edge of an uploaded photo (full screen on a phone), and of its grid thumbnail (sharp at 3x). */
-const PHOTO_EDGE = 2048;
-const THUMB_EDGE = 640;
-/**
- * libwebp quality. Measured on 24 MP iPhone shots: 85 looks like the original at screen size and
- * averages ~430 KB (the 4-7 MB original, 92% lighter); a very busy scene over PHOTO_CEILING is
- * re-encoded at 80. Thumbnails ~30 KB.
- */
-const PHOTO_QUALITY = 85;
-const PHOTO_QUALITY_BUSY = 80;
-const PHOTO_CEILING = 700 * 1024;
-const THUMB_QUALITY = 75;
-/** Refused before decoding: a 48 MP iPhone photo is well under this, a RAW file or a video is not. */
-const MAX_ORIGINAL_BYTES = 50 * 1024 * 1024;
 const RATINGS_TTL = 10 * 60 * 1000;
-
-type WebpEncode = (data: ImageData, options: { quality: number; use_sharp_yuv: number }) => Promise<ArrayBuffer>;
+const SPOTS_TTL = 5 * 60 * 1000;
+const FACES = 5;
 
 /** Server refusal codes → what the visitor reads (the photo server's own come from PHOTO_MESSAGES). */
 const MESSAGES: Record<string, string> = {
@@ -38,10 +25,14 @@ const MESSAGES: Record<string, string> = {
   not_uploaded:    'The photo did not finish uploading. Try again.',
   own_post:        "You can't like your own post.",
   not_found:       'That post is gone.',
-  unsupported:     "This photo format can't be read here. Try a JPG or PNG.",
+  outside_malta:   'Spots need to be in Malta, Gozo or Comino. Move the pin onto the islands.',
+  invalid_path:    'The photo did not finish uploading. Try again.',
+  empty:           'Write something first.',
   already_approved: 'That photo is already approved. Remove it instead.',
   not_approved:    'Approve the photo before adding it to the gallery.',
   hidden:          'A hidden photo cannot go in the gallery.',
+  others_photos:   'Other explorers have added their photos to this spot, so it stays on the map for them. You can still remove your own photos.',
+  invalid_mate:    "That's you!",
 };
 
 /**
@@ -68,9 +59,17 @@ export class CommunityService {
   readonly myVisits = signal<ReadonlyMap<string, PlaceVisit>>(new Map());
   private visitsOwner: string | null = null;
 
+  /** Spots on the map: everyone's approved ones and the signed-in explorer's own waiting ones. */
+  readonly mapSpots = signal<MapSpot[]>([]);
+  private spotsAt = 0;
+  private spotsOwner: string | null | undefined;
+
+  /** A few real explorers with a profile photo, the community's face on sign-in prompts. */
+  readonly faces = signal<ExplorerFace[]>([]);
+  private facesLoading?: Promise<void>;
+
   private rulesLoaded = false;
   private ratingsAt = 0;
-  private webpEncode?: Promise<WebpEncode>;
 
   // ── Reads ──────────────────────────────────────────────────────────────────
 
@@ -124,14 +123,14 @@ export class CommunityService {
       photos: ((data['photos'] as Row[]) ?? []).map(r => this.toPhoto(r, slug)),
       featured: ((data['featured'] as Row[]) ?? []).map(r => this.toPhoto(r, slug)),
       reviews: ((data['reviews'] as Row[]) ?? []).map(r => this.toReview(r, slug)),
+      foundBy: data['found_by'] ? this.toAuthor(data['found_by'] as Row) : null,
     };
   }
 
-  async feed(before?: string): Promise<FeedItem[]> {
-    const rows = await this.call<Row[]>('community_feed', { p_limit: 30, p_before: before ?? null });
-    return (rows ?? []).map(r => r['type'] === 'photo'
-      ? { type: 'photo' as const, ...this.toPhoto(r, r['slug'] as string) }
-      : { type: 'review' as const, ...this.toReview(r, r['slug'] as string) });
+  /** The Explorers feed; `mates`: only what my Malta Mates posted. */
+  async feed(before?: string, mates = false): Promise<FeedItem[]> {
+    const rows = await this.call<Row[]>('community_feed', { p_limit: 30, p_before: before ?? null, p_mates: mates });
+    return (rows ?? []).map(r => this.toFeedItem(r));
   }
 
   async myCommunity(): Promise<MyCommunity | null> {
@@ -144,6 +143,16 @@ export class CommunityService {
       photos:  Number(data['photos'] ?? 0),
       photosPending: Number(data['photos_pending'] ?? 0),
       likes:   Number(data['likes'] ?? 0),
+      spots:   ((data['spots'] as Row[]) ?? []).map(r => ({
+        id: r['id'] as string,
+        thumbUrl: this.photoStore.thumbUrl(r['path'] as string),
+        title: r['title'] as string,
+        pending: !!r['pending'],
+        hidden: !!r['hidden'],
+        likeCount: Number(r['like_count'] ?? 0),
+        commentCount: Number(r['comment_count'] ?? 0),
+        createdAt: r['created_at'] as string,
+      })),
     };
   }
 
@@ -214,7 +223,50 @@ export class CommunityService {
       photos: ((data['photos'] as Row[]) ?? []).map(r => this.toPhoto(r, r['slug'] as string)),
       photoCount: Number(data['photo_count'] ?? 0),
       reviews: Number(data['reviews'] ?? 0),
+      spots: ((data['spots'] as Row[]) ?? []).map(r => ({
+        id: r['id'] as string, thumbUrl: this.photoStore.thumbUrl(r['path'] as string),
+        title: r['title'] as string, likeCount: Number(r['like_count'] ?? 0),
+      })),
+      spotCount: Number(data['spot_count'] ?? 0),
+      placesFound: Number(data['places_found'] ?? 0),
+      mateStatus: (data['mate_status'] as MateStatus | undefined) ?? 'none',
+      mateCount: Number(data['mate_count'] ?? 0),
+      topMates: ((data['top_mates'] as Row[]) ?? []).map(a => this.toAuthor(a)),
     };
+  }
+
+  // ── Malta Mates ────────────────────────────────────────────────────────────
+
+  async myMates(): Promise<MyMates> {
+    const r = await this.call<Row | null>('my_mates', {});
+    const list = (k: string): Mate[] => ((r?.[k] as Row[]) ?? []).map(a => ({ ...this.toAuthor(a), since: a['since'] as string }));
+    return { mates: list('mates'), addedYou: list('added_you'), added: list('added') };
+  }
+
+  /** Resolves where the two of you stand now: `mates` when they had already added you. */
+  async addMate(userId: string): Promise<MateStatus> {
+    const r = await this.call<Row>('add_mate', { p_user: userId });
+    const status = r['status'] as MateStatus;
+    this.analytics.event('mate_added', { mutual: status === 'mates' });
+    return status;
+  }
+
+  /** Removes a mate, or turns down someone who added me: no link either way afterwards. */
+  async removeMate(userId: string): Promise<void> {
+    await this.call('remove_mate', { p_user: userId });
+    this.analytics.event('mate_removed', {});
+  }
+
+  /** The most active explorers who have a photo, read once per visit (a sign-in prompt never waits on it). */
+  loadFaces(): Promise<void> {
+    if (!isPlatformBrowser(this.platformId)) return Promise.resolve();
+    this.facesLoading ??= this.leaderboard('all')
+      .then(rows => this.faces.set(rows
+        .filter(r => r.photoUrl)
+        .slice(0, FACES)
+        .map(r => ({ uid: r.userId, displayName: r.displayName, photoURL: r.photoUrl! }))))
+      .catch(() => { this.facesLoading = undefined; });
+    return this.facesLoading;
   }
 
   async leaderboard(period: 'all' | 'month'): Promise<LeaderboardEntry[]> {
@@ -245,25 +297,10 @@ export class CommunityService {
    */
   async uploadPhoto(slug: string, file: File, caption: string): Promise<{ pending: boolean }> {
     if (!this.auth.user()) throw new CommunityError('unauthenticated', MESSAGES['unauthenticated']);
-    if (file.size > MAX_ORIGINAL_BYTES) throw new CommunityError('too_big', MESSAGES['too_big']);
-
-    // Shrunk on the device: a 5 MB iPhone photo leaves as ~430 KB, so it uploads in seconds on mobile data.
-    const image = await this.decode(file);
-    const big   = this.resize(image, PHOTO_EDGE);
-    const small = this.resize(big, THUMB_EDGE);
-    const full  = await this.encode(big, PHOTO_QUALITY, PHOTO_QUALITY_BUSY, PHOTO_CEILING);
-    const thumb = await this.encode(small, THUMB_QUALITY);
-    [big, small].forEach(c => { c.width = 0; c.height = 0; });  // hand iOS its canvas memory back now
-    if (full.ext !== thumb.ext) throw new CommunityError('invalid_upload', MESSAGES['invalid_upload']);
-
-    const form = new FormData();
-    form.append('photo', full.blob, `photo.${full.ext}`);
-    form.append('thumb', thumb.blob, `thumb.${thumb.ext}`);
-    const { path, proof } = (await this.photoStore.request<{ path: string; proof: string }>('POST', 'photos', form))!;
-
+    const { path, proof, width, height } = await this.photoStore.uploadPhoto(file);
     try {
       const r = await this.call<Row>('add_place_photo', {
-        p_slug: slug, p_path: path, p_width: full.width, p_height: full.height, p_caption: caption, p_proof: proof,
+        p_slug: slug, p_path: path, p_width: width, p_height: height, p_caption: caption, p_proof: proof,
       });
       const pending = !!r['pending'];
       if (!pending) this.userData.applyXpResult(this.toXp(r), 'Photo posted');
@@ -278,9 +315,10 @@ export class CommunityService {
 
   async deletePost(type: PostType, id: string): Promise<void> {
     const r = await this.call<Row>('delete_post', { p_type: type, p_id: id });
-    const path = r['path'] as string | null;
+    // A spot hands back its own file and its photos' (an admin may delete them all).
+    const paths = (r['paths'] as string[] | undefined) ?? (r['path'] ? [r['path'] as string] : []);
     // The post is already gone from the map; a file left behind is only unreachable clutter.
-    if (path) await this.photoStore.request('DELETE', path).catch(() => undefined);
+    await Promise.all(paths.map(path => this.photoStore.request('DELETE', path).catch(() => undefined)));
     void this.loadRatings(true);
   }
 
@@ -313,17 +351,127 @@ export class CommunityService {
     return { verified };
   }
 
+  // ── Spots ──────────────────────────────────────────────────────────────────
+
+  /** Reloaded when the account changes (a waiting spot is only its author's) or after `SPOTS_TTL`. */
+  async loadMapSpots(force = false): Promise<void> {
+    if (!isPlatformBrowser(this.platformId)) return;
+    const uid = this.auth.user()?.id ?? null;
+    if (!force && uid === this.spotsOwner && Date.now() - this.spotsAt < SPOTS_TTL) return;
+    this.spotsOwner = uid;
+    this.spotsAt = Date.now();
+    try {
+      const rows = await this.call<Row[]>('map_spots', {});
+      if ((this.auth.user()?.id ?? null) !== uid) return;
+      this.mapSpots.set((rows ?? []).map(r => this.toSpot(r)));
+    } catch {
+      this.spotsAt = 0;  // try again next time
+    }
+  }
+
+  /** A spot's page; null when it is gone, or waiting and not the caller's. */
+  async spot(id: string): Promise<SpotDetail | null> {
+    const r = await this.call<Row | null>('spot_detail', { p_id: id });
+    if (!r) return null;
+    const near = r['near'] as Row | null;
+    return {
+      ...this.toSpot(r),
+      url: this.photoUrl(r['path'] as string),
+      width: (r['width'] as number | null) ?? null,
+      height: (r['height'] as number | null) ?? null,
+      note: (r['note'] as string) ?? '',
+      createdAt: r['created_at'] as string,
+      hidden: !!r['hidden'],
+      liked: !!r['liked'],
+      author: this.toAuthor(r['author'] as Row),
+      near: near ? { slug: near['slug'] as string, title: near['title'] as string, m: Number(near['m'] ?? 0) } : null,
+      photos: ((r['photos'] as Row[]) ?? []).map(f => this.toSpotPhoto(f)),
+      comments: ((r['comments'] as Row[]) ?? []).map(c => this.toComment(c)),
+    };
+  }
+
+  /**
+   * Adds a spot: the photo goes to the photo server, then the spot to the map. Resolves
+   * `pending: true` when it waits for an admin (anyone but an admin): it pays once approved.
+   */
+  async addSpot(file: File, at: { lat: number; lon: number }, name: string, note: string): Promise<{ id: string; pending: boolean }> {
+    if (!this.auth.user()) throw new CommunityError('unauthenticated', MESSAGES['unauthenticated']);
+    const { path, proof, width, height } = await this.photoStore.uploadPhoto(file);
+    try {
+      const r = await this.call<Row>('add_spot', {
+        p_lat: at.lat, p_lon: at.lon, p_path: path, p_width: width, p_height: height, p_proof: proof,
+        p_name: name.trim() || null, p_note: note.trim(),
+      });
+      const pending = !!r['pending'];
+      if (!pending) this.userData.applyXpResult(this.toXp(r), 'Spot added');
+      this.analytics.event('spot_added', { pending, named: !!name.trim(), with_note: !!note.trim() });
+      void this.loadMapSpots(true);
+      return { id: r['id'] as string, pending };
+    } catch (e) {
+      await this.photoStore.request('DELETE', path).catch(() => undefined);
+      throw e;
+    }
+  }
+
+  /**
+   * Adds my photo to a spot that is already on the map, credited to me. Resolves `pending: true`
+   * when it waits for an admin (anyone but an admin); it pays once approved, once per spot.
+   */
+  async addSpotPhoto(spotId: string, file: File, caption: string): Promise<{ id: string; pending: boolean }> {
+    if (!this.auth.user()) throw new CommunityError('unauthenticated', MESSAGES['unauthenticated']);
+    const { path, proof, width, height } = await this.photoStore.uploadPhoto(file);
+    try {
+      const r = await this.call<Row>('add_spot_photo', {
+        p_spot: spotId, p_path: path, p_width: width, p_height: height, p_proof: proof, p_caption: caption.trim(),
+      });
+      const pending = !!r['pending'];
+      if (!pending) this.userData.applyXpResult(this.toXp(r), 'Photo added');
+      this.analytics.event('spot_photo_added', { spot_id: spotId, pending });
+      return { id: r['id'] as string, pending };
+    } catch (e) {
+      await this.photoStore.request('DELETE', path).catch(() => undefined);
+      throw e;
+    }
+  }
+
+  async commentOnSpot(spotId: string, body: string): Promise<SpotComment> {
+    const r = await this.call<Row>('add_spot_comment', { p_spot: spotId, p_body: body });
+    this.analytics.event('spot_comment', { spot_id: spotId });
+    return this.toComment(r['comment'] as Row);
+  }
+
+  /** Removing a spot also takes it off the map at once. */
+  async deleteSpot(id: string): Promise<void> {
+    await this.deletePost('spot', id);
+    this.mapSpots.update(list => list.filter(s => s.id !== id));
+  }
+
   // ── Moderation (admin) ─────────────────────────────────────────────────────
 
-  async adminQueue(): Promise<(FeedItem & { hidden: boolean; reports: number })[]> {
+  async adminQueue(): Promise<ModerationItem[]> {
     const rows = await this.call<Row[]>('admin_community_queue', { p_limit: 100 });
-    return (rows ?? []).map(r => ({
-      ...(r['type'] === 'photo'
-        ? { type: 'photo' as const, ...this.toPhoto(r, r['slug'] as string) }
-        : { type: 'review' as const, ...this.toReview(r, r['slug'] as string) }),
-      hidden: !!r['hidden'],
-      reports: Number(r['reports'] ?? 0),
-    }));
+    return (rows ?? []).map(r => {
+      const flags = { hidden: !!r['hidden'], reports: Number(r['reports'] ?? 0) };
+      if (r['type'] === 'comment') {
+        return {
+          type: 'comment' as const, ...flags,
+          id: r['id'] as string, spotId: r['spot_id'] as string, body: (r['body'] as string) ?? '',
+          title: (r['title'] as string) ?? 'A spot', createdAt: r['created_at'] as string,
+          author: this.toAuthor(r['author'] as Row),
+        };
+      }
+      if (r['type'] === 'spot') {
+        const nearSpot = r['near_spot'] as Row | null;
+        const atPlace = r['at_place'] as Row | null;
+        return {
+          ...(this.toFeedItem(r) as FeedItem & { type: 'spot' }), ...flags,
+          name: (r['name'] as string | null) ?? null, lat: Number(r['lat']), lon: Number(r['lon']),
+          nearSpot: nearSpot ? { id: nearSpot['id'] as string, title: nearSpot['title'] as string, m: Number(nearSpot['m'] ?? 0) } : null,
+          atPlace: atPlace ? { slug: atPlace['slug'] as string, title: atPlace['title'] as string, m: Number(atPlace['m'] ?? 0) } : null,
+        };
+      }
+      return { ...this.toFeedItem(r), ...flags } as ModerationItem;
+    });
   }
 
   async adminSetHidden(type: PostType, id: string, hidden: boolean): Promise<void> {
@@ -347,14 +495,32 @@ export class CommunityService {
     await this.call('admin_feature_photo', { p_id: id, p_featured: featured });
   }
 
+  /**
+   * An admin's decision on a waiting spot. Approved: on everyone's map with its author's name, and
+   * their XP (`name` names or renames it). Not approved: removed, the author told why, the files deleted.
+   */
+  async adminReviewSpot(id: string, approve: boolean, note = '', name = ''): Promise<{ title?: string }> {
+    const r = await this.call<Row>('admin_review_spot', { p_id: id, p_approve: approve, p_note: note, p_name: name.trim() || null });
+    const path = r['path'] as string | undefined;
+    if (path) await this.photoStore.request('DELETE', path).catch(() => undefined);
+    void this.loadMapSpots(true);
+    return { title: r['title'] as string | undefined };
+  }
+
+  /**
+   * An admin's decision on a waiting photo of a spot. Approved: public, credited, its author paid
+   * (once per spot) and told. Not approved: removed, its author told why, the files deleted.
+   */
+  async adminReviewSpotPhoto(id: string, approve: boolean, note = ''): Promise<void> {
+    const r = await this.call<Row>('admin_review_spot_photo', { p_id: id, p_approve: approve, p_note: note });
+    const path = r['path'] as string | undefined;
+    if (path) await this.photoStore.request('DELETE', path).catch(() => undefined);
+  }
+
   // ── Helpers ────────────────────────────────────────────────────────────────
 
   photoUrl(path: string): string {
     return this.photoStore.url(path);
-  }
-
-  private thumbPath(path: string): string {
-    return path.replace(/(\.\w+)$/, '_t$1');
   }
 
   /** One RPC call; a refusal in the JSON (`{error}`) and a transport error both throw. */
@@ -389,7 +555,7 @@ export class CommunityService {
     return {
       id: r['id'] as string, slug, path,
       url: this.photoUrl(path),
-      thumbUrl: this.photoUrl(this.thumbPath(path)),
+      thumbUrl: this.photoStore.thumbUrl(path),
       width: (r['width'] as number | null) ?? null,
       height: (r['height'] as number | null) ?? null,
       caption: (r['caption'] as string) ?? '',
@@ -399,6 +565,63 @@ export class CommunityService {
       pending: !!r['pending'],
       featured: !!r['featured'],
       author: this.toAuthor(r['author'] as Row),
+    };
+  }
+
+  private toFeedItem(r: Row): FeedItem {
+    const slug = r['slug'] as string;
+    if (r['type'] === 'photo') return { type: 'photo', ...this.toPhoto(r, slug) };
+    if (r['type'] === 'spot') {
+      const spot: FeedSpot = { ...this.toPhoto(r, slug), title: r['title'] as string, commentCount: Number(r['comment_count'] ?? 0) };
+      return { type: 'spot', ...spot };
+    }
+    if (r['type'] === 'spot_photo') {
+      const photo: FeedSpotPhoto = { ...this.toPhoto(r, slug), spotId: r['spot_id'] as string, title: r['title'] as string };
+      return { type: 'spot_photo', ...photo };
+    }
+    return { type: 'review', ...this.toReview(r, slug) };
+  }
+
+  private toSpot(r: Row): MapSpot {
+    const path = r['path'] as string;
+    return {
+      id: r['id'] as string,
+      lat: Number(r['lat']),
+      lon: Number(r['lon']),
+      path,
+      thumbUrl: this.photoStore.thumbUrl(path),
+      name: (r['name'] as string | null) ?? null,
+      title: r['title'] as string,
+      nearSlug: (r['near_slug'] as string | null) ?? null,
+      likeCount: Number(r['like_count'] ?? 0),
+      pending: !!r['pending'],
+      mine: !!r['mine'],
+    };
+  }
+
+  private toSpotPhoto(f: Row): SpotPhoto {
+    const path = f['path'] as string;
+    return {
+      id: f['id'] as string,
+      url: this.photoUrl(path),
+      thumbUrl: this.photoStore.thumbUrl(path),
+      width: (f['width'] as number | null) ?? null,
+      height: (f['height'] as number | null) ?? null,
+      caption: (f['caption'] as string) ?? '',
+      createdAt: f['created_at'] as string,
+      pending: !!f['pending'],
+      mine: !!f['mine'],
+      author: this.toAuthor(f['author'] as Row),
+    };
+  }
+
+  private toComment(c: Row): SpotComment {
+    return {
+      id: c['id'] as string,
+      body: (c['body'] as string) ?? '',
+      createdAt: c['created_at'] as string,
+      mine: !!c['mine'],
+      author: this.toAuthor(c['author'] as Row),
     };
   }
 
@@ -415,88 +638,5 @@ export class CommunityService {
       verified: !!r['verified'],
       author: this.toAuthor(r['author'] as Row),
     };
-  }
-
-  private decode(file: File): Promise<HTMLImageElement> {
-    return new Promise((resolve, reject) => {
-      const url = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
-      img.onerror = () => { URL.revokeObjectURL(url); reject(new CommunityError('unsupported', MESSAGES['unsupported'])); };
-      img.src = url;
-    });
-  }
-
-  /**
-   * Down to `edge` on the long side, halving first while the picture is more than twice
-   * the target. One big drawImage skips pixels (Safari ignores imageSmoothingQuality), which
-   * broke fine detail into jaggies: SSIM 0.86 one-step vs 0.96 halved on 24 MP iPhone
-   * shots in WebKit. Halving also keeps every canvas far under iOS's 16.7 MP limit.
-   */
-  private resize(src: HTMLImageElement | HTMLCanvasElement, edge: number): HTMLCanvasElement {
-    const sw = src instanceof HTMLImageElement ? src.naturalWidth : src.width;
-    const sh = src instanceof HTMLImageElement ? src.naturalHeight : src.height;
-    const scale = Math.min(1, edge / Math.max(sw, sh));
-    const width = Math.round(sw * scale);
-    const height = Math.round(sh * scale);
-    let from: HTMLImageElement | HTMLCanvasElement = src;
-    let w = sw;
-    let h = sh;
-    while (w / 2 >= width && h / 2 >= height) {
-      w = Math.round(w / 2);
-      h = Math.round(h / 2);
-      const step = this.draw(from, w, h);
-      if (from !== src && from instanceof HTMLCanvasElement) { from.width = 0; from.height = 0; }
-      from = step;
-    }
-    const out = this.draw(from, width, height);
-    if (from !== src && from instanceof HTMLCanvasElement) { from.width = 0; from.height = 0; }
-    return out;
-  }
-
-  private draw(src: CanvasImageSource, width: number, height: number): HTMLCanvasElement {
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const g = canvas.getContext('2d')!;
-    g.imageSmoothingQuality = 'high';
-    g.drawImage(src, 0, 0, width, height);
-    return canvas;
-  }
-
-  /**
-   * Re-encoded on the device, which also strips the phone's EXIF (GPS of their home, camera
-   * serial) before anything leaves it. WebP by libwebp in every browser: Safari cannot encode
-   * WebP from a canvas, so every iPhone photo used to leave as a JPEG twice the size. If the
-   * encoder cannot load, the browser's own: WebP where it can, else JPEG (Safari answers a
-   * WebP request with PNG, so the type is checked).
-   */
-  private async encode(canvas: HTMLCanvasElement, quality: number, busyQuality = quality, ceiling = Infinity):
-      Promise<{ blob: Blob; ext: string; width: number; height: number }> {
-    const { width, height } = canvas;
-    try {
-      const encode = await this.webpEncoder();
-      const data = canvas.getContext('2d')!.getImageData(0, 0, width, height);
-      let buf = await encode(data, { quality, use_sharp_yuv: 1 });
-      if (buf.byteLength > ceiling) buf = await encode(data, { quality: busyQuality, use_sharp_yuv: 1 });
-      return { blob: new Blob([buf], { type: 'image/webp' }), ext: 'webp', width, height };
-    } catch {
-      const toBlob = (type: string, q: number) => new Promise<Blob | null>(r => canvas.toBlob(r, type, q));
-      const webp = await toBlob('image/webp', quality / 100);
-      if (webp?.type === 'image/webp') return { blob: webp, ext: 'webp', width, height };
-      const jpeg = await toBlob('image/jpeg', quality / 100);
-      if (!jpeg) throw new CommunityError('unsupported', MESSAGES['unsupported']);
-      return { blob: jpeg, ext: 'jpg', width, height };
-    }
-  }
-
-  /** libwebp as WebAssembly (~115 KB gzipped), fetched on the first upload only; the wasm ships in /wasm. */
-  private webpEncoder(): Promise<WebpEncode> {
-    this.webpEncode ??= import('@jsquash/webp/encode').then(async m => {
-      await m.init({ locateFile: (file: string) => new URL(`wasm/${file}`, document.baseURI).href });
-      return m.default as WebpEncode;
-    });
-    this.webpEncode.catch(() => { this.webpEncode = undefined; });  // a failed fetch may work next time
-    return this.webpEncode;
   }
 }

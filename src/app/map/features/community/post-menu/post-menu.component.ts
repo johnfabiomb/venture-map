@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { IconComponent } from '@map/ui/icon/icon.component';
 import { OnTopDirective } from '@map/ui/on-top/on-top.directive';
+import { PostType } from '@map/core/models';
 
 /** The "..." sheet on a post: delete your own (or any, as admin), report someone else's. */
 @Component({
@@ -14,14 +15,14 @@ import { OnTopDirective } from '@map/ui/on-top/on-top.directive';
         @switch (step()) {
           @case ('menu') {
             @if (canDelete()) {
-              <button class="pm__item pm__item--danger" (click)="step.set('delete')"><app-icon name="trash" [size]="17" /> Delete {{ noun() }}</button>
+              <button class="pm__item pm__item--danger" (click)="step.set('delete')"><app-icon name="trash" [size]="17" /> Delete {{ word() }}</button>
             }
             @if (canReport()) {
-              <button class="pm__item" (click)="step.set('report')"><app-icon name="flag" [size]="17" /> Report {{ noun() }}</button>
+              <button class="pm__item" (click)="step.set('report')"><app-icon name="flag" [size]="17" /> Report {{ word() }}</button>
             }
           }
           @case ('delete') {
-            <p class="pm__q">Delete this {{ noun() }} for good?</p>
+            <p class="pm__q">Delete this {{ word() }} for good?</p>
             <button class="pm__item pm__item--danger" (click)="deleted.emit()">Delete</button>
           }
           @case ('report') {
@@ -54,7 +55,9 @@ import { OnTopDirective } from '@map/ui/on-top/on-top.directive';
   `],
 })
 export class PostMenuComponent {
-  readonly noun = input<'photo' | 'review'>('photo');
+  readonly noun = input<PostType>('photo');
+  /** What the post is called on the menu: a photo of a spot is just a photo there. */
+  readonly word = computed(() => (this.noun() === 'spot_photo' ? 'photo' : this.noun()));
   readonly canDelete = input(false);
   readonly canReport = input(false);
 

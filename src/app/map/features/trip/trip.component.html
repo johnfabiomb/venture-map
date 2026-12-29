@@ -38,6 +38,8 @@
         <p class="trip-note"><app-icon name="check" [size]="14" [stroke]="2.6" /> All of these are in your saved places.</p>
       }
 
+      <app-share-btn class="trip-share" [url]="shareUrl()" shareTitle="A Malta list for you" label="Send this list to a friend" (shared)="onShared()" />
+
       <div class="trip-list">
         @for (loc of places(); track loc.slug) {
           <app-place-row [location]="loc">

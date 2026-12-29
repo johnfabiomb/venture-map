@@ -8,14 +8,16 @@ import { Point } from 'ol/geom';
 import { Style, Icon, Circle as CircleStyle, Fill, Stroke } from 'ol/style';
 import VectorSource from 'ol/source/Vector';
 import VectorLayer from 'ol/layer/Vector';
-import { boundingExtent } from 'ol/extent';
+import { boundingExtent, containsCoordinate } from 'ol/extent';
 
 import { createMap, getCoordinatesfromLonLat, getCoordinatesfromPixel } from '@map/features/map/map/map-functions';
 import { buildRouteFeatures, makePinCanvas, makePinStyle, ROUTE_COLORS } from '@map/core/utils/route-drawing';
+import { PhotoPins } from '@map/core/utils/photo-pins';
+import { NEARBY_FRAME_COUNT, NEARBY_FRAME_KM, NearbyPlace } from '@map/core/utils/nearby.util';
 import { LocationTracker } from '@map/core/utils/location-tracker';
 import { locations } from '@assets/locations.json';
 import { Router } from '@angular/router';
-import { Experience, EventVenuePin, Location, MapPoint, MapPointType, Provider } from '@map/core/models';
+import { Experience, EventVenuePin, Location, MapPoint, MapPointType, MapSpot, Provider } from '@map/core/models';
 import { matchesFilter, FilterId } from '@map/core/utils/location-filter.util';
 import { resolveProviderColor, activeDiscount } from '@map/core/utils/provider.utils';
 import {
@@ -25,6 +27,7 @@ import {
   resolveExperienceDiscount,
 } from '@map/core/utils/experience.utils';
 import { EVENTS_ACCENT } from '@map/core/utils/event.utils';
+import type { SpotsShown } from '@map/core/services/map-bridge.service';
 import { FEATURES } from '../../../feature-flags';
 
 const ICON_CANVAS_SIZE = 80;
@@ -51,6 +54,32 @@ const PIN_FIT_PADDING = [150, 60, 80, 60];
 // Base z-offset so promo (experience/event) pins + clusters always sit ABOVE the location
 // pins/clusters in the shared cluster layer, while keeping their own latitude ordering.
 const PROMO_Z_BASE = 1_000_000;
+/** On-screen height of the open place's own photo pin (no route), in px. */
+const HERO_PIN_PX = 56;
+/** How far the photo pin and its name stand above the place's point, in px, so framing keeps them in view. */
+const HERO_HEADROOM_PX = 100;
+/** Half the width of its name label, which can reach past the pin's sides. */
+const HERO_HALF_WIDTH_PX = 60;
+// [top, right, bottom, left] when a place is framed with its neighbours: the top clears the Back
+// button and the Nearby chip, the right the round map buttons, the bottom the panel, which overlaps
+// the map by 20px on a phone. The place's own pin gets HERO_HEADROOM_PX on top of this.
+const NEARBY_FRAME_PADDING = [60, 76, 50, 50];
+// The Nearby view: small centred pins with names under them, the panel lowered on a phone.
+const NEARBY_EXPLORE_PADDING = [70, 76, 60, 50];
+/**
+ * Room the preview card takes at the bottom of the map (its offset, its height and the tapped pin's
+ * own size above its point): a tapped pin lower than this is brought up so the card never hides it.
+ * Route tabs push the card up by another 44px.
+ */
+const NEARBY_PREVIEW_CLEARANCE_PX = 150;
+const ROUTE_TABS_PX = 44;
+/** From this map width (a desktop or tablet beside the panel) every close neighbour fits, so all are framed. */
+const WIDE_MAP_PX = 700;
+/** How close the map comes to a spot when its page opens. */
+const SPOT_FOCUS_ZOOM = 16;
+/** A press held this long without moving is a long press: "found something here?". */
+const LONG_PRESS_MS = 550;
+const LONG_PRESS_SLOP_PX = 8;
 
 @Component({
   selector: 'app-map',
@@ -93,6 +122,26 @@ export class MapComponent implements AfterViewInit, OnDestroy {
 
   private routeSource = new VectorSource();
   private routeLabelSource = new VectorSource();
+  private heroCanvasCache = new Map<number, HTMLCanvasElement>();
+  // Drawn on first use, never at construction: the map component is also built while pages are
+  // prerendered, where there is no canvas to draw on.
+  private fallbackStyle?: Style;
+  private get fallbackPinStyle(): Style {
+    return this.fallbackStyle ??= makePinStyle('#F4A922');
+  }
+  private routeLayer?: VectorLayer<VectorSource>;
+  private routeLabelLayer?: VectorLayer<VectorSource>;
+  private nearbyPins?: PhotoPins<NearbyPlace>;
+  private spotPins?: PhotoPins<MapSpot>;
+  private spotImages = new Map<string, HTMLImageElement>();
+  private spotList: MapSpot[] = [];
+  private spotsMode: SpotsShown = 'off';
+  private focusedSpot: { id: string; lat: number; lon: number } | null = null;
+  private draftSource = new VectorSource();
+  private draftPoint: { lat: number; lon: number } | null = null;
+  private nearby: NearbyPlace[] = [];
+  private nearbyHighlightId: number | null = null;
+  private nearbyExplore = false;
   private meetingSource = new VectorSource();
   private currentLocation: Location | null = null;
   private hasRouteFeatures = false;
@@ -155,14 +204,29 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   private _clusterPins = true;
 
   @Input() set activeFilters(filters: string[]) {
+    this._filters = filters;
+    this.applyFilters();
+  }
+  private _filters: string[] = [];
+
+  /** Only these places on the map (a shared list), or null for all of them. */
+  @Input() set onlyPlaces(slugs: string[] | null) {
+    this._onlyPlaces = slugs ? new Set(slugs) : null;
+    this.applyFilters();
+  }
+  private _onlyPlaces: Set<string> | null = null;
+
+  private applyFilters(): void {
+    const filters = this._filters;
+    const only = this._onlyPlaces;
     if (filters.length === 1 && filters[0] === 'deals') {
       this.filteredFeatures = [];
     } else {
-      this.filteredFeatures = filters.length === 0
-        ? this.allFeatures
-        : this.allFeatures.filter(f =>
-            filters.some(flt => matchesFilter(f.get('location') as Location, flt as FilterId))
-          );
+      this.filteredFeatures = this.allFeatures.filter(f => {
+        const location = f.get('location') as Location;
+        return (!only || only.has(location.slug))
+          && (!filters.length || filters.some(flt => matchesFilter(location, flt as FilterId)));
+      });
     }
     this.localityIconCache.clear();
     this.refreshLayer(true);
@@ -170,8 +234,8 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     // filter chip — so we don't fight the zoom-to-location animation during navigation.
   }
 
-  /** Fits the view to whatever pins are currently visible (gems + experiences + events). */
-  fitVisiblePins(): void {
+  /** Fits the view to whatever pins are currently visible (gems + experiences + events, and spots when they show at every zoom). */
+  fitVisiblePins(padding = PIN_FIT_PADDING): void {
     if (!this.map) return;
     const coords: number[][] = [];
     if (this._showGems) {
@@ -179,12 +243,62 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     }
     for (const p of this._experiencePins) coords.push(getCoordinatesfromLonLat(p.spot.lon, p.spot.lat));
     for (const pin of this._eventPins) coords.push(getCoordinatesfromLonLat(pin.lon, pin.lat));
+    if (this.spotsMode === 'always') for (const s of this.spotList) coords.push(getCoordinatesfromLonLat(s.lon, s.lat));
     if (coords.length === 0) return;
     this.map.getView().fit(boundingExtent(coords), {
-      padding: PIN_FIT_PADDING,
+      padding,
       duration: 500,
       maxZoom: 15,
     });
+  }
+
+  /** The open place's neighbours, nearest first (the bridge's list, shared with the Nearby chip). */
+  @Input() set nearbyPlaces(places: NearbyPlace[]) {
+    this.nearby = places ?? [];
+    this.nearbyPins?.setItems(this.nearby);
+  }
+
+  /** The neighbour previewed in the card over the map. */
+  @Input() set nearbyHighlight(id: number | null) {
+    this.nearbyHighlightId = id;
+    this.nearbyPins?.setHighlight(id === null ? null : String(id));
+  }
+
+  /** Zoomed out to the place and all its neighbours, with their names. */
+  @Input() set exploreNearby(on: boolean) {
+    if (on === this.nearbyExplore) return;
+    this.nearbyExplore = on;
+    if (!this.map) return;
+    this.nearbyPins?.setNamed(on);
+    this.refitRoute();
+  }
+
+  /** Explorer spots, most important first (a clash keeps the earlier one). */
+  @Input() set spots(list: MapSpot[]) {
+    this.spotList = list ?? [];
+    this.spotPins?.setItems(this.spotList);
+  }
+
+  @Input() set spotsShown(mode: SpotsShown) {
+    this.spotsMode = mode;
+    this.updateSpotPins();
+  }
+
+  /** The spot whose page is open: brought into view, highlighted and named. */
+  @Input() set focusSpot(spot: { id: string; lat: number; lon: number } | null) {
+    const changed = spot?.id !== this.focusedSpot?.id;
+    this.focusedSpot = spot;
+    this.spotPins?.setHighlight(spot?.id ?? null);
+    if (spot && changed && this.map) this.focusOn(spot);
+  }
+
+  /** Where a new spot is about to be added (the tapped point, or the pin being placed). */
+  /** Where a new spot will go. Brought into view when it lands off screen (from a photo's location or the phone's GPS). */
+  @Input() set draftPin(p: { lat: number; lon: number } | null) {
+    this.draftPoint = p;
+    if (!this.map) return;
+    this.drawDraftPin();
+    if (p && !containsCoordinate(this.map.getView().calculateExtent(), getCoordinatesfromLonLat(p.lon, p.lat))) this.focusOn(p);
   }
 
   @Input() set pickModeActive(v: boolean) {
@@ -201,7 +315,11 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   private _meetingPoint: { lat: number; lon: number } | null = null;
 
   @Output() locationSelected = new EventEmitter<Location | null>();
-  @Output() mapTapped = new EventEmitter<void>();
+  /** An empty part of the map was tapped, here. */
+  @Output() mapTapped = new EventEmitter<{ lat: number; lon: number }>();
+  /** Held down (or right-clicked) on the map, here. */
+  @Output() mapLongPress = new EventEmitter<{ lat: number; lon: number }>();
+  @Output() spotSelected = new EventEmitter<MapSpot>();
   @Output() gpsCoord = new EventEmitter<{ lat: number; lon: number }>();
   @Output() providerPinSelected = new EventEmitter<Provider>();
   @Output() experienceSelected = new EventEmitter<Experience>();
@@ -209,6 +327,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   @Output() controlTapped = new EventEmitter<void>();
   @Output() coordPicked        = new EventEmitter<{ lat: number; lon: number }>();
   @Output() meetingPointTapped = new EventEmitter<{ lat: number; lon: number }>();
+  @Output() nearbySelected     = new EventEmitter<NearbyPlace>();
 
   private readonly platformId = inject(PLATFORM_ID);
   private readonly ngZone = inject(NgZone);
@@ -230,11 +349,19 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     this.setupExperienceLayer();
     this.setupLocationLayer();
     this.setupRouteLayer();
+    this.setupNearbyPins();
+    this.setupSpotPins();
+    this.map.addLayer(new VectorLayer({ source: this.draftSource, zIndex: 45 }));
     this.setupMeetingLayer();
+    this.setupLongPress();
     this.preloadIcons();
     requestAnimationFrame(() => this.map.updateSize());
 
-    this.map.on('moveend', () => this.refreshLayer());
+    this.map.on('moveend', () => {
+      this.refreshLayer();
+      this.nearbyPins?.layout();
+      this.updateSpotPins();
+    });
     this.map.getView().on('change:rotation', () => {
       const rotated = Math.abs(this.map.getView().getRotation()) > 0.001;
       if (rotated !== this.isRotated) {
@@ -244,7 +371,6 @@ export class MapComponent implements AfterViewInit, OnDestroy {
 
     this.map.on('click', (evt: MapBrowserEvent<UIEvent>) => {
       const [lon, lat] = getCoordinatesfromPixel(evt.coordinate);
-      console.log(`📍 lat: ${lat}, lon: ${lon}`);
 
       if (this._pickModeActive) {
         this.coordPicked.emit({ lat, lon });
@@ -254,8 +380,22 @@ export class MapComponent implements AfterViewInit, OnDestroy {
       // hitTolerance gives taps a few px of slop so a click near a pin (or on a
       // transparent part of a cluster's photo/count canvas) still registers — the promo
       // clusters used to silently miss on their transparent areas.
-      const feature = this.map.forEachFeatureAtPixel(evt.pixel, (f: FeatureLike) => f, { hitTolerance: 8 });
-      if (!feature) { this.mapTapped.emit(); return; }
+      // A pin a layout pass hid is not drawn, so it must not catch the tap either.
+      const feature = this.map.forEachFeatureAtPixel(evt.pixel, (f: FeatureLike) => f, {
+        hitTolerance: 8, layerFilter: l => l.getVisible(),
+      });
+      if (!feature || feature.get('type') === 'draft-pin') { this.mapTapped.emit({ lat, lon }); return; }
+
+      if (feature.get('type') === 'nearby-pin') {
+        this.keepAbovePreview((feature.getGeometry() as Point).getCoordinates());
+        this.nearbySelected.emit(feature.get('item'));
+        return;
+      }
+
+      if (feature.get('type') === 'spot-pin') {
+        this.spotSelected.emit(feature.get('item'));
+        return;
+      }
 
       if (feature.get('type') === 'meeting-point') {
         this.meetingPointTapped.emit(feature.get('meetingPoint'));
@@ -290,7 +430,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
 
       const location = feature.get('location');
       if (location) this.clickon(location);
-      else this.mapTapped.emit();
+      else this.mapTapped.emit({ lat, lon });
     });
 
     this.map.on('pointermove', (evt: MapBrowserEvent<UIEvent>) => {
@@ -300,6 +440,8 @@ export class MapComponent implements AfterViewInit, OnDestroy {
 
     // If selectedLocation was set before the map finished initializing, show it now.
     if (this._selectedLocation) this.showLocation(this._selectedLocation);
+    if (this.focusedSpot) this.focusOn(this.focusedSpot);
+    this.drawDraftPin();
   }
 
   private showLocation(location: Location): void {
@@ -307,6 +449,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     this.currentLocation = location;
     this.clusterLayer.setVisible(false);
     this.drawRoute(location);
+    this.nearbyPins?.layout();
   }
 
   closeLocation(): void {
@@ -348,6 +491,9 @@ export class MapComponent implements AfterViewInit, OnDestroy {
         this.iconCache.delete(String(location.id)); // force rebuild from the ready bitmap
         this.localityIconCache.clear();
         this.clusterLayer.changed();
+        this.heroCanvasCache.delete(location.id);
+        this.routeSource.changed();
+        this.nearbyPins?.refresh();
       });
     });
   }
@@ -1319,9 +1465,119 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   // ── Route layer ───────────────────────────────────────────
 
   private setupRouteLayer(): void {
-    this.map.addLayer(new VectorLayer({ source: this.routeSource, zIndex: 50 }));
+    this.routeLayer = new VectorLayer({ source: this.routeSource, zIndex: 50 });
     // Labels on a separate decluttered layer — OL auto-hides overlapping text while icons always show
-    this.map.addLayer(new VectorLayer({ source: this.routeLabelSource, zIndex: 51, declutter: true }));
+    this.routeLabelLayer = new VectorLayer({ source: this.routeLabelSource, zIndex: 51, declutter: true });
+    this.map.addLayer(this.routeLayer);
+    this.map.addLayer(this.routeLabelLayer);
+  }
+
+  /** The open place's neighbours: under the route (zIndex 50), which their layout keeps clear anyway. */
+  private setupNearbyPins(): void {
+    this.nearbyPins = new PhotoPins<NearbyPlace>(this.map, {
+      type: 'nearby-pin',
+      zIndex: 40,
+      key: n => String(n.location.id),
+      lonLat: n => [n.location.lon, n.location.lat],
+      name: n => n.location.title,
+      image: n => {
+        const img = this.rawImageCache.get(n.location.img);
+        return img?.complete && img.naturalWidth ? img : undefined;
+      },
+      obstacles: () => [this.routeLayer!, this.routeLabelLayer!],
+    });
+    this.nearbyPins.setNamed(this.nearbyExplore);
+    this.nearbyPins.setHighlight(this.nearbyHighlightId === null ? null : String(this.nearbyHighlightId));
+    this.nearbyPins.setItems(this.nearby);
+  }
+
+  /**
+   * Explorer spots: under the place pins (zIndex 10) and laid out to stay clear of them, so the
+   * map's own places stay the heroes. A spot still waiting for approval (only its author sees
+   * it) has a dashed grey ring and a clock.
+   */
+  private setupSpotPins(): void {
+    this.spotPins = new PhotoPins<MapSpot>(this.map, {
+      type: 'spot-pin',
+      zIndex: 8,
+      key: s => s.id,
+      lonLat: s => [s.lon, s.lat],
+      name: s => s.title,
+      image: s => this.spotImage(s),
+      look: s => (s.pending ? { ring: '#9ca3af', waiting: true } : { ring: '#fff' }),
+      obstacles: () => [this.clusterLayer],
+    });
+    this.spotPins.setHighlight(this.focusedSpot?.id ?? null);
+    this.spotPins.setItems(this.spotList);
+    this.updateSpotPins();
+  }
+
+  /** A spot's thumbnail from the photo server, loaded once; the pin redraws when it arrives. */
+  private spotImage(spot: MapSpot): HTMLImageElement | undefined {
+    let img = this.spotImages.get(spot.id);
+    if (!img) {
+      img = new Image();
+      img.crossOrigin = 'anonymous';  // the photo server allows any origin; keeps the map canvas clean
+      img.onload = () => this.spotPins?.refresh();
+      img.src = spot.thumbUrl;
+      this.spotImages.set(spot.id, img);
+    }
+    return img.complete && img.naturalWidth ? img : undefined;
+  }
+
+  private updateSpotPins(): void {
+    if (!this.spotPins || !this.map) return;
+    const zoom = this.map.getView().getZoom() ?? 10;
+    const visible = this.spotsMode === 'always'
+      || (this.spotsMode === 'zoomed' && zoom >= (this.wholeMaltaZoom() ?? FALLBACK_START_ZOOM) + PROMO_ZOOM_STEP);
+    this.spotPins.setVisible(visible);
+    if (visible) this.spotPins.layout();
+  }
+
+  private focusOn(spot: { lat: number; lon: number }): void {
+    const view = this.map.getView();
+    view.animate({ center: getCoordinatesfromLonLat(spot.lon, spot.lat), zoom: Math.max(view.getZoom() ?? 0, SPOT_FOCUS_ZOOM), duration: 500 });
+  }
+
+  /** The point a new spot will go: an orange pin, above everything but the route. */
+  private drawDraftPin(): void {
+    this.draftSource.clear();
+    if (!this.draftPoint) return;
+    const pin = new Feature({ geometry: new Point(getCoordinatesfromLonLat(this.draftPoint.lon, this.draftPoint.lat)), type: 'draft-pin' });
+    pin.setStyle(this.fallbackPinStyle);
+    this.draftSource.addFeature(pin);
+  }
+
+  /**
+   * A press held still on the map (a phone) or a right click (a computer): "found something
+   * here?". OpenLayers has no long press of its own; a move or a second finger cancels it.
+   */
+  private setupLongPress(): void {
+    const viewport = this.map.getViewport();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let start: { x: number; y: number } | null = null;
+    const cancel = () => { clearTimeout(timer); timer = undefined; start = null; };
+    const fire = (clientX: number, clientY: number) => {
+      const rect = viewport.getBoundingClientRect();
+      const coord = this.map.getCoordinateFromPixel([clientX - rect.left, clientY - rect.top]);
+      if (!coord) return;
+      const [lon, lat] = getCoordinatesfromPixel(coord);
+      this.ngZone.run(() => this.mapLongPress.emit({ lat, lon }));
+    };
+    viewport.addEventListener('pointerdown', (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' || !e.isPrimary || this._pickModeActive) { cancel(); return; }
+      cancel();
+      start = { x: e.clientX, y: e.clientY };
+      timer = setTimeout(() => { if (start) fire(start.x, start.y); cancel(); }, LONG_PRESS_MS);
+    });
+    viewport.addEventListener('pointermove', (e: PointerEvent) => {
+      if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > LONG_PRESS_SLOP_PX) cancel();
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => viewport.addEventListener(t, cancel));
+    viewport.addEventListener('contextmenu', (e: MouseEvent) => {
+      e.preventDefault();
+      if (!this._pickModeActive) fire(e.clientX, e.clientY);
+    });
   }
 
   private setupMeetingLayer(): void {
@@ -1365,9 +1621,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
         this.routeSource.addFeatures(graphics);
         this.routeLabelSource.addFeatures(labels);
       } else {
-        const pin = new Feature({ geometry: new Point(getCoordinatesfromLonLat(location.lon, location.lat)) });
-        pin.setStyle(makePinStyle('#F4A922'));
-        this.routeSource.addFeature(pin);
+        this.routeSource.addFeature(this.heroPin(location));
       }
     }
   }
@@ -1392,9 +1646,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     });
     this.hasRouteFeatures = anyFeatures;
     if (!anyFeatures) {
-      const pin = new Feature({ geometry: new Point(getCoordinatesfromLonLat(location.lon, location.lat)) });
-      pin.setStyle(makePinStyle('#F4A922'));
-      this.routeSource.addFeature(pin);
+      this.routeSource.addFeature(this.heroPin(location));
     }
   }
 
@@ -1403,6 +1655,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     this.routeSource.clear();
     this.routeLabelSource.clear();
     this.drawAllRoutesForLocation(this.currentLocation);
+    this.nearbyPins?.layout();
     if (this.hasRouteFeatures) {
       this.map.getView().fit(this.routeSource.getExtent(), {
         padding: [90, 70, 80, 40], duration: 450, maxZoom: 15,
@@ -1433,12 +1686,9 @@ export class MapComponent implements AfterViewInit, OnDestroy {
         padding: [90, 70, 80, 40], duration: 450, maxZoom: 15,
       });
     } else if (this.currentLocation) {
-      const pin = new Feature({
-        geometry: new Point(getCoordinatesfromLonLat(this.currentLocation.lon, this.currentLocation.lat)),
-      });
-      pin.setStyle(makePinStyle('#F4A922'));
-      this.routeSource.addFeature(pin);
+      this.routeSource.addFeature(this.heroPin(this.currentLocation));
     }
+    this.nearbyPins?.layout();
   }
 
   refitRoute(): void {
@@ -1449,16 +1699,107 @@ export class MapComponent implements AfterViewInit, OnDestroy {
       this.fitRouteAndPoint(p.lat, p.lon);
       return;
     }
+    if (this.nearbyExplore && this.nearby.length) {
+      this.fitWithNeighbours(this.nearby, NEARBY_EXPLORE_PADDING);
+      return;
+    }
     if (this.hasRouteFeatures) {
+      // The route is the hero: framed on its own, neighbours show where they fall around it.
       this.map.getView().fit(this.routeSource.getExtent(), {
         padding: [90, 70, 80, 40],
         duration: 450,
         maxZoom: 15,
       });
-    } else {
-      const flatCoords = this.getLocationMapCoordinates(this.currentLocation);
-      this.map.getView().animate({ center: flatCoords, zoom: 14, duration: 450 });
+      return;
     }
+    // A place with no route is framed with its closest neighbours, so it never sits alone on an
+    // empty map: the nearest two on a phone, every one that close where the map is wide. With
+    // none close by it is centred, a little low so its pin and name clear the Back button.
+    const wide = (this.map.getSize()?.[0] ?? 0) >= WIDE_MAP_PX;
+    const near = this.nearby.filter(n => n.km <= NEARBY_FRAME_KM);
+    const close = wide ? near : near.slice(0, NEARBY_FRAME_COUNT);
+    if (close.length) {
+      this.fitWithNeighbours(close, NEARBY_FRAME_PADDING);
+    } else {
+      const [x, y] = this.getLocationMapCoordinates(this.currentLocation);
+      const view = this.map.getView();
+      const lift = (HERO_HEADROOM_PX / 2) * (view.getResolutionForZoom(14) ?? 0);
+      view.animate({ center: [x, y + lift], zoom: 14, duration: 450 });
+    }
+  }
+
+  /** Brings a tapped pin up out of the way of the preview card that is about to open over the map's bottom. */
+  private keepAbovePreview(coord: number[]): void {
+    const size = this.map.getSize();
+    const view = this.map.getView();
+    const pixel = this.map.getPixelFromCoordinate(coord);
+    const center = view.getCenter();
+    const res = view.getResolution();
+    if (!size || !pixel || !center || !res) return;
+    const tabs = (this.currentLocation?.routes?.length ?? 0) >= 2 ? ROUTE_TABS_PX : 0;
+    const lowest = size[1] - NEARBY_PREVIEW_CLEARANCE_PX - tabs;
+    if (pixel[1] <= lowest) return;
+    view.animate({ center: [center[0], center[1] - (pixel[1] - lowest) * res], duration: 300 });
+  }
+
+  /** Frames the open place (its route, or its pin) together with these neighbours. */
+  private fitWithNeighbours(neighbours: NearbyPlace[], padding: number[]): void {
+    const view = this.map.getView();
+    const coords = neighbours.map(n => getCoordinatesfromLonLat(n.location.lon, n.location.lat));
+    let hero: number[] | null = null;
+    if (this.hasRouteFeatures) {
+      const [x1, y1, x2, y2] = this.routeSource.getExtent();
+      coords.push([x1, y1], [x2, y2]);
+    } else if (this.currentLocation) {
+      hero = this.getLocationMapCoordinates(this.currentLocation);
+      coords.push(hero);
+    }
+    let extent = boundingExtent(coords);
+    // The photo pin and its name stand ~100px above the point and reach ~60px to each side:
+    // pixels, whose size on the map depends on the zoom the fit picks. Reserve them at the
+    // resolution the fit lands on (two passes, since the reserve itself widens the frame a little).
+    const size = this.map.getSize();
+    if (hero && size) {
+      const [top, right, bottom, left] = padding;
+      const box = [size[0] - left - right, size[1] - top - bottom];
+      const floor = view.getResolutionForZoom(15);
+      for (let i = 0; i < 2; i++) {
+        const res = Math.max(view.getResolutionForExtent(extent, box), floor);
+        const up = hero[1] + HERO_HEADROOM_PX * res, half = HERO_HALF_WIDTH_PX * res;
+        extent = boundingExtent([...coords, [hero[0] - half, up], [hero[0] + half, up]]);
+      }
+    }
+    view.fit(extent, { padding, duration: 450, maxZoom: 15 });
+  }
+
+  /**
+   * The open place's own pin when it has no route: its photo in a gold ring with its name, the
+   * same pin the map uses everywhere but larger, so it reads as the place against its neighbours.
+   * The plain orange pin stands in until the photo is decoded.
+   */
+  private heroPin(location: Location): Feature {
+    const pin = new Feature({ geometry: new Point(this.getLocationMapCoordinates(location)), type: 'hero-pin' });
+    pin.setStyle(() => {
+      let canvas = this.heroCanvasCache.get(location.id);
+      if (!canvas) {
+        const img = this.rawImageCache.get(location.img);
+        if (!img?.complete || !img.naturalWidth) return this.fallbackPinStyle;
+        canvas = this.buildPillPin(this.buildTeardropPin(img, ICON_CANVAS_SIZE, '#F4A922'), location.title, true);
+        this.heroCanvasCache.set(location.id, canvas);
+      }
+      return new Style({
+        image: new Icon({
+          img: canvas,
+          size: [canvas.width, canvas.height],
+          scale: HERO_PIN_PX / ICON_CANVAS_SIZE,
+          anchor: [0.5, 1.0],
+          anchorXUnits: 'fraction',
+          anchorYUnits: 'fraction',
+        }),
+        zIndex: 10,
+      });
+    });
+    return pin;
   }
 
   fitRouteAndPoint(lat: number, lon: number): void {

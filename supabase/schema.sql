@@ -905,8 +905,11 @@ CREATE TABLE IF NOT EXISTS public.places (
   slug  TEXT PRIMARY KEY,
   title TEXT NOT NULL,
   lat   DOUBLE PRECISION NOT NULL,
-  lon   DOUBLE PRECISION NOT NULL
+  lon   DOUBLE PRECISION NOT NULL,
+  found_by UUID REFERENCES public.users(id) ON DELETE SET NULL
 );
+COMMENT ON COLUMN public.places.found_by IS
+  'Who found this place. NULL = the map''s creator (_creator()), who found every place the map started with';
 ALTER TABLE public.places ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "places: public read" ON public.places;
 CREATE POLICY "places: public read" ON public.places FOR SELECT USING (true);
@@ -941,10 +944,12 @@ INSERT INTO public.xp_rules (action, xp, once_per_ref, per_ref_cap, daily_cap, c
   ('place_visit_verified', 30, TRUE,  NULL, 300, FALSE, 12, 'Your photo is approved: verified visit (bonus)'),
   ('photo_posted',         25, FALSE, 3,    200, FALSE, 20, 'Post a photo, once approved (3 per place)'),
   ('photo_featured',       50, TRUE,  NULL, 500, FALSE, 21, 'Your photo is picked for the place''s gallery'),
+  ('spot_added',           60, TRUE,  NULL, 300, FALSE, 22, 'Add a new spot to the map, once approved'),
+  ('spot_photo_added',     20, TRUE,  NULL, 100, FALSE, 23, 'Add your photo to a spot someone found, once approved'),
   ('quest_completed',      50, TRUE,  NULL, NULL, FALSE, 25, 'Weekly quest: your photo from one of its places is approved'),
   ('place_reviewed',       30, TRUE,  NULL, NULL, FALSE, 30, 'Write a review (40+ characters)'),
   ('place_rated',          10, TRUE,  NULL, NULL, FALSE, 31, 'Rate a place'),
-  ('like_received',         5, TRUE,  NULL, 50,  FALSE, 40, 'Someone likes your photo or review'),
+  ('like_received',         5, TRUE,  NULL, 50,  FALSE, 40, 'Someone likes your photo or review, or recommends your spot'),
   ('friend_referred',     120, TRUE,  NULL, NULL, FALSE, 50, 'A friend joins with your link'),
   ('joined_via_referral',  30, TRUE,  NULL, NULL, FALSE, 51, ''),
   ('group_created',        80, TRUE,  NULL, NULL, TRUE,  60, 'Start an Explore Together group'),
@@ -970,7 +975,7 @@ CREATE UNIQUE INDEX xp_events_once ON public.xp_events (user_id, action, ref_id)
   WHERE action IN ('location_viewed','location_saved','place_shared','group_joined','group_created',
                    'group_completed','daily_active','friend_referred','joined_via_referral',
                    'place_visited','place_visited_onsite','place_visit_verified','photo_featured','place_rated','place_reviewed','like_received',
-                   'quest_completed');
+                   'quest_completed','spot_added','spot_photo_added');
 CREATE INDEX IF NOT EXISTS xp_events_month ON public.xp_events (earned_at, user_id);
 
 -- Every XP change goes through here: the ledger row and users.xp move together,
@@ -1147,7 +1152,7 @@ CREATE INDEX IF NOT EXISTS place_visits_user ON public.place_visits (user_id);
 
 CREATE TABLE IF NOT EXISTS public.community_likes (
   user_id     UUID        NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
-  target_type TEXT        NOT NULL CHECK (target_type IN ('review', 'photo')),
+  target_type TEXT        NOT NULL CHECK (target_type IN ('review', 'photo', 'spot')),
   target_id   UUID        NOT NULL,
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, target_type, target_id)
@@ -1156,7 +1161,7 @@ CREATE TABLE IF NOT EXISTS public.community_likes (
 CREATE TABLE IF NOT EXISTS public.community_reports (
   id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
   reporter_id UUID        NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
-  target_type TEXT        NOT NULL CHECK (target_type IN ('review', 'photo')),
+  target_type TEXT        NOT NULL CHECK (target_type IN ('review', 'photo', 'spot', 'spot_photo', 'comment')),
   target_id   UUID        NOT NULL,
   reason      TEXT        NOT NULL DEFAULT '' CHECK (char_length(reason) <= 300),
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -1193,6 +1198,99 @@ GRANT SELECT ON public.place_visits, public.community_likes, public.community_re
 COMMENT ON COLUMN public.place_photos.path IS
   'R2 key in the malta-map-place-photos bucket: {user_id}/{yyyymmdd}-{uuid}.webp (thumbnail: _t before the extension)';
 
+-- Spots (2026-12-29-explorer-spots.sql): a photo of somewhere in Malta that is not one of the
+-- map's places, pinned where it was taken by the explorer who found it, with an optional name
+-- and note. Waits for an admin like a place photo; then on everyone's map with its author's name.
+CREATE TABLE IF NOT EXISTS public.spots (
+  id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     UUID        NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  name        TEXT        CHECK (name IS NULL OR char_length(name) BETWEEN 2 AND 60),
+  note        TEXT        NOT NULL DEFAULT '' CHECK (char_length(note) <= 500),
+  lat         DOUBLE PRECISION NOT NULL CHECK (lat BETWEEN 35.77 AND 36.10),   -- Malta, Gozo and Comino
+  lon         DOUBLE PRECISION NOT NULL CHECK (lon BETWEEN 14.15 AND 14.60),
+  near_slug   TEXT,                                 -- the closest map place within 3 km, worked out here
+  path        TEXT        NOT NULL UNIQUE,          -- R2 key, the same shape as a place photo's
+  width       INTEGER,
+  height      INTEGER,
+  like_count  INTEGER     NOT NULL DEFAULT 0,
+  hidden_at   TIMESTAMPTZ,
+  approved_at TIMESTAMPTZ,                          -- NULL = waiting for an admin; only approved spots are public
+  approved_by UUID        REFERENCES public.users(id) ON DELETE SET NULL,
+  xp_paid     INTEGER     NOT NULL DEFAULT 0,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS spots_user    ON public.spots (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS spots_recent  ON public.spots (created_at DESC);
+CREATE INDEX IF NOT EXISTS spots_waiting ON public.spots (created_at) WHERE approved_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS public.spot_comments (
+  id         UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  spot_id    UUID        NOT NULL REFERENCES public.spots(id) ON DELETE CASCADE,
+  user_id    UUID        NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  body       TEXT        NOT NULL CHECK (char_length(body) BETWEEN 1 AND 500),
+  hidden_at  TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS spot_comments_spot ON public.spot_comments (spot_id, created_at);
+CREATE INDEX IF NOT EXISTS spot_comments_user ON public.spot_comments (user_id, created_at DESC);
+
+ALTER TABLE public.spots         ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.spot_comments ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "spots: visible, own or admin" ON public.spots;
+CREATE POLICY "spots: visible, own or admin" ON public.spots FOR SELECT
+  USING ((hidden_at IS NULL AND approved_at IS NOT NULL) OR user_id = auth.uid() OR public.is_admin());
+DROP POLICY IF EXISTS "spot_comments: visible, own or admin" ON public.spot_comments;
+CREATE POLICY "spot_comments: visible, own or admin" ON public.spot_comments FOR SELECT
+  USING (hidden_at IS NULL OR user_id = auth.uid() OR public.is_admin());
+REVOKE ALL ON public.spots, public.spot_comments FROM anon, authenticated;
+GRANT SELECT ON public.spots, public.spot_comments TO anon, authenticated;
+
+COMMENT ON COLUMN public.spots.path IS
+  'R2 key in the malta-map-place-photos bucket: {user_id}/{yyyymmdd}-{uuid}.webp (thumbnail: _t before the extension)';
+
+-- More photos of the same spot, by anyone who has been there. A second explorer at a spot adds
+-- their photo to it instead of pinning a copy of it; each photo is credited to its author and
+-- waits for an admin, as the spot did.
+CREATE TABLE IF NOT EXISTS public.spot_photos (
+  id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  spot_id     UUID        NOT NULL REFERENCES public.spots(id) ON DELETE CASCADE,
+  user_id     UUID        NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  path        TEXT        NOT NULL UNIQUE,          -- R2 key, the same shape as a spot's own photo
+  width       INTEGER,
+  height      INTEGER,
+  caption     TEXT        NOT NULL DEFAULT '' CHECK (char_length(caption) <= 200),
+  hidden_at   TIMESTAMPTZ,
+  approved_at TIMESTAMPTZ,                          -- NULL = waiting for an admin
+  approved_by UUID        REFERENCES public.users(id) ON DELETE SET NULL,
+  xp_paid     INTEGER     NOT NULL DEFAULT 0,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS spot_photos_spot    ON public.spot_photos (spot_id, created_at);
+CREATE INDEX IF NOT EXISTS spot_photos_user    ON public.spot_photos (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS spot_photos_waiting ON public.spot_photos (created_at) WHERE approved_at IS NULL;
+ALTER TABLE public.spot_photos ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "spot_photos: visible, own or admin" ON public.spot_photos;
+CREATE POLICY "spot_photos: visible, own or admin" ON public.spot_photos FOR SELECT
+  USING ((hidden_at IS NULL AND approved_at IS NOT NULL) OR user_id = auth.uid() OR public.is_admin());
+REVOKE ALL ON public.spot_photos FROM anon, authenticated;
+GRANT SELECT ON public.spot_photos TO anon, authenticated;
+
+-- Malta Mates (2026-12-29-malta-mates.sql). One row per "add": user_id added mate_id. Two
+-- rows, one each way, make them mates. Written only through add_mate / remove_mate.
+CREATE TABLE IF NOT EXISTS public.mates (
+  user_id    UUID        NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  mate_id    UUID        NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, mate_id),
+  CHECK (user_id <> mate_id)
+);
+CREATE INDEX IF NOT EXISTS mates_of ON public.mates (mate_id, created_at);
+ALTER TABLE public.mates ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "mates: own" ON public.mates;
+CREATE POLICY "mates: own" ON public.mates FOR SELECT USING (user_id = auth.uid() OR mate_id = auth.uid());
+REVOKE ALL ON public.mates FROM anon, authenticated;
+GRANT SELECT ON public.mates TO authenticated;
+
 
 -- ── 6. Community RPCs ────────────────────────────────────────
 
@@ -1205,14 +1303,48 @@ RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
 $$;
 REVOKE ALL ON FUNCTION public._author(UUID) FROM PUBLIC, anon, authenticated;
 
+-- The map's creator: its first admin. Found every place so far, and is everyone's first mate.
+CREATE OR REPLACE FUNCTION public._creator()
+RETURNS UUID LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT id FROM users WHERE role = 'admin' ORDER BY created_at, id LIMIT 1;
+$$;
+REVOKE ALL ON FUNCTION public._creator() FROM PUBLIC, anon, authenticated;
+
+-- Where two explorers stand: 'mates' (both added), 'added' (a added b), 'added_you' (b added a),
+-- 'self' or 'none'. Since when two mates are mates: the later of the two adds.
+CREATE OR REPLACE FUNCTION public._mate_status(p_a UUID, p_b UUID)
+RETURNS TEXT LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT CASE
+    WHEN p_a IS NULL OR p_b IS NULL THEN 'none'
+    WHEN p_a = p_b THEN 'self'
+    ELSE CASE (EXISTS (SELECT 1 FROM mates WHERE user_id = p_a AND mate_id = p_b))::int * 2
+            + (EXISTS (SELECT 1 FROM mates WHERE user_id = p_b AND mate_id = p_a))::int
+      WHEN 3 THEN 'mates' WHEN 2 THEN 'added' WHEN 1 THEN 'added_you' ELSE 'none' END
+  END;
+$$;
+REVOKE ALL ON FUNCTION public._mate_status(UUID, UUID) FROM PUBLIC, anon, authenticated;
+
+-- Someone's mates (both ways), oldest friendship first: the creator leads everyone's list.
+CREATE OR REPLACE FUNCTION public._mates_of(p_uid UUID)
+RETURNS TABLE (mate_id UUID, since TIMESTAMPTZ) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT a.mate_id, GREATEST(a.created_at, b.created_at)
+  FROM mates a JOIN mates b ON b.user_id = a.mate_id AND b.mate_id = a.user_id
+  WHERE a.user_id = p_uid
+  ORDER BY GREATEST(a.created_at, b.created_at), a.mate_id;
+$$;
+REVOKE ALL ON FUNCTION public._mates_of(UUID) FROM PUBLIC, anon, authenticated;
+
 -- How many of today's writes of one kind a person has made (anti-spam limits).
 CREATE OR REPLACE FUNCTION public._writes_today(p_uid UUID, p_kind TEXT)
 RETURNS INTEGER LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT CASE p_kind
-    WHEN 'review' THEN (SELECT count(*) FROM place_reviews WHERE user_id = p_uid AND updated_at > now() - INTERVAL '1 day')
-    WHEN 'photo'  THEN (SELECT count(*) FROM place_photos  WHERE user_id = p_uid AND created_at > now() - INTERVAL '1 day')
-    WHEN 'report' THEN (SELECT count(*) FROM community_reports WHERE reporter_id = p_uid AND created_at > now() - INTERVAL '1 day')
-    WHEN 'like'   THEN (SELECT count(*) FROM community_likes WHERE user_id = p_uid AND created_at > now() - INTERVAL '1 day')
+    WHEN 'review'     THEN (SELECT count(*) FROM place_reviews WHERE user_id = p_uid AND updated_at > now() - INTERVAL '1 day')
+    WHEN 'photo'      THEN (SELECT count(*) FROM place_photos  WHERE user_id = p_uid AND created_at > now() - INTERVAL '1 day')
+    WHEN 'spot'       THEN (SELECT count(*) FROM spots         WHERE user_id = p_uid AND created_at > now() - INTERVAL '1 day')
+    WHEN 'spot_photo' THEN (SELECT count(*) FROM spot_photos   WHERE user_id = p_uid AND created_at > now() - INTERVAL '1 day')
+    WHEN 'comment'    THEN (SELECT count(*) FROM spot_comments WHERE user_id = p_uid AND created_at > now() - INTERVAL '1 day')
+    WHEN 'report'     THEN (SELECT count(*) FROM community_reports WHERE reporter_id = p_uid AND created_at > now() - INTERVAL '1 day')
+    WHEN 'like'       THEN (SELECT count(*) FROM community_likes WHERE user_id = p_uid AND created_at > now() - INTERVAL '1 day')
     ELSE 0 END::INTEGER;
 $$;
 REVOKE ALL ON FUNCTION public._writes_today(UUID, TEXT) FROM PUBLIC, anon, authenticated;
@@ -1277,10 +1409,84 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public._feature_photo(UUID, UUID) FROM PUBLIC, anon, authenticated;
 
--- Everything one place page needs, in one call.
+-- Metres between two points (haversine), for "the closest place to this spot".
+CREATE OR REPLACE FUNCTION public._metres(p_lat1 DOUBLE PRECISION, p_lon1 DOUBLE PRECISION,
+                                          p_lat2 DOUBLE PRECISION, p_lon2 DOUBLE PRECISION)
+RETURNS DOUBLE PRECISION LANGUAGE sql IMMUTABLE AS $$
+  SELECT 2 * 6371000 * asin(sqrt(
+      power(sin(radians(p_lat2 - p_lat1) / 2), 2)
+    + cos(radians(p_lat1)) * cos(radians(p_lat2)) * power(sin(radians(p_lon2 - p_lon1) / 2), 2)));
+$$;
+REVOKE ALL ON FUNCTION public._metres(DOUBLE PRECISION, DOUBLE PRECISION, DOUBLE PRECISION, DOUBLE PRECISION) FROM PUBLIC, anon, authenticated;
+
+-- What a spot is called on screen when its author gave it no name.
+CREATE OR REPLACE FUNCTION public._spot_title(p_name TEXT, p_near TEXT)
+RETURNS TEXT LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT COALESCE(p_name, 'A spot near ' || (SELECT title FROM places WHERE slug = p_near), 'A spot in Malta');
+$$;
+REVOKE ALL ON FUNCTION public._spot_title(TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+
+-- Approve one waiting spot: on everyone's map, and its author is paid. 0 if it was already approved.
+CREATE OR REPLACE FUNCTION public._approve_spot(p_id UUID, p_by UUID)
+RETURNS INTEGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_uid  UUID;
+  v_gain INTEGER;
+BEGIN
+  UPDATE spots SET approved_at = now(), approved_by = p_by
+  WHERE id = p_id AND approved_at IS NULL
+  RETURNING user_id INTO v_uid;
+  IF NOT FOUND THEN RETURN 0; END IF;
+  v_gain := _grant_xp(v_uid, 'spot_added', p_id::text);
+  UPDATE spots SET xp_paid = v_gain WHERE id = p_id;
+  RETURN v_gain;
+END $$;
+REVOKE ALL ON FUNCTION public._approve_spot(UUID, UUID) FROM PUBLIC, anon, authenticated;
+
+-- Approve one waiting photo of a spot: public, credited to its author, who is paid once per
+-- spot (never for more photos of their own spot), and the spot's author hears about it.
+CREATE OR REPLACE FUNCTION public._approve_spot_photo(p_id UUID, p_by UUID)
+RETURNS INTEGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_uid   UUID;
+  v_spot  UUID;
+  v_host  UUID;
+  v_title TEXT;
+  v_gain  INTEGER := 0;
+BEGIN
+  UPDATE spot_photos SET approved_at = now(), approved_by = p_by
+  WHERE id = p_id AND approved_at IS NULL
+  RETURNING user_id, spot_id INTO v_uid, v_spot;
+  IF NOT FOUND THEN RETURN 0; END IF;
+  SELECT user_id, _spot_title(name, near_slug) INTO v_host, v_title FROM spots WHERE id = v_spot;
+  IF v_host IS DISTINCT FROM v_uid THEN
+    v_gain := _grant_xp(v_uid, 'spot_photo_added', v_spot::text);
+    UPDATE spot_photos SET xp_paid = v_gain WHERE id = p_id;
+    PERFORM _notify(v_host, 'info', 'A new photo of your spot',
+      format('<p><strong>%s</strong> added a photo to %s.</p>',
+             _html(COALESCE(NULLIF(trim(u.display_name), ''), 'An explorer')), _html(v_title)),
+      '/malta/spot?id=' || v_spot, 'See it')
+    FROM users u WHERE u.id = v_uid;
+  END IF;
+  RETURN v_gain;
+END $$;
+REVOKE ALL ON FUNCTION public._approve_spot_photo(UUID, UUID) FROM PUBLIC, anon, authenticated;
+
+-- The photo Worker asks this before deleting a file: one the map still shows stays.
+CREATE OR REPLACE FUNCTION public.photo_in_use(p_path TEXT)
+RETURNS BOOLEAN LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT EXISTS (SELECT 1 FROM place_photos WHERE path = p_path)
+      OR EXISTS (SELECT 1 FROM spots WHERE path = p_path)
+      OR EXISTS (SELECT 1 FROM spot_photos WHERE path = p_path);
+$$;
+REVOKE EXECUTE ON FUNCTION public.photo_in_use(TEXT) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.photo_in_use(TEXT) TO authenticated;
+
+-- One place's community block: who found it, the summary, my state, photos, the gallery picks, reviews.
 CREATE OR REPLACE FUNCTION public.place_community(p_slug TEXT, p_limit INTEGER DEFAULT 30)
 RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT jsonb_build_object(
+    'found_by', (SELECT _author(COALESCE(pl.found_by, _creator())) FROM places pl WHERE pl.slug = p_slug),
     'summary', jsonb_build_object(
       'rating_avg',   (SELECT round(avg(rating)::numeric, 1) FROM place_reviews WHERE slug = p_slug AND hidden_at IS NULL),
       'rating_count', (SELECT count(*) FROM place_reviews WHERE slug = p_slug AND hidden_at IS NULL),
@@ -1343,32 +1549,55 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.place_ratings() FROM PUBLIC;
 GRANT  EXECUTE ON FUNCTION public.place_ratings() TO anon, authenticated;
 
--- The newest photos and reviews across Malta (the Explorers feed).
-CREATE OR REPLACE FUNCTION public.community_feed(p_limit INTEGER DEFAULT 30, p_before TIMESTAMPTZ DEFAULT NULL)
+-- The feed gained a third argument; the two-argument one would make every call ambiguous.
+DROP FUNCTION IF EXISTS public.community_feed(INTEGER, TIMESTAMPTZ);
+-- The newest photos, reviews, spots and photos added to spots across Malta (the Explorers feed);
+-- `p_mates`: only what the caller's mates posted.
+CREATE OR REPLACE FUNCTION public.community_feed(p_limit INTEGER DEFAULT 30, p_before TIMESTAMPTZ DEFAULT NULL,
+                                                 p_mates BOOLEAN DEFAULT FALSE)
 RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT COALESCE(jsonb_agg(x ORDER BY x->>'created_at' DESC), '[]'::jsonb) FROM (
-    SELECT * FROM (
+    SELECT x FROM (
       SELECT jsonb_build_object('type', 'photo', 'id', p.id, 'slug', p.slug, 'path', p.path,
                'width', p.width, 'height', p.height, 'caption', p.caption, 'like_count', p.like_count,
                'created_at', p.created_at,
                'liked', EXISTS (SELECT 1 FROM community_likes l WHERE l.user_id = auth.uid() AND l.target_type = 'photo' AND l.target_id = p.id),
-               'author', _author(p.user_id)) AS x, p.created_at AS at
+               'author', _author(p.user_id)) AS x, p.created_at AS at, p.user_id AS uid
       FROM place_photos p
       WHERE p.hidden_at IS NULL AND p.approved_at IS NOT NULL AND (p_before IS NULL OR p.created_at < p_before)
       UNION ALL
       SELECT jsonb_build_object('type', 'review', 'id', r.id, 'slug', r.slug, 'rating', r.rating,
                'body', r.body, 'like_count', r.like_count, 'created_at', r.created_at,
                'liked', EXISTS (SELECT 1 FROM community_likes l WHERE l.user_id = auth.uid() AND l.target_type = 'review' AND l.target_id = r.id),
-               'author', _author(r.user_id)), r.created_at
+               'author', _author(r.user_id)), r.created_at, r.user_id
       FROM place_reviews r
       WHERE r.hidden_at IS NULL AND (p_before IS NULL OR r.created_at < p_before)
-    ) u ORDER BY at DESC LIMIT LEAST(p_limit, 60)
+      UNION ALL
+      SELECT jsonb_build_object('type', 'spot', 'id', s.id, 'slug', s.near_slug, 'path', s.path,
+               'width', s.width, 'height', s.height, 'title', _spot_title(s.name, s.near_slug), 'caption', s.note,
+               'like_count', s.like_count, 'created_at', s.created_at,
+               'comment_count', (SELECT count(*) FROM spot_comments c WHERE c.spot_id = s.id AND c.hidden_at IS NULL),
+               'liked', EXISTS (SELECT 1 FROM community_likes l WHERE l.user_id = auth.uid() AND l.target_type = 'spot' AND l.target_id = s.id),
+               'author', _author(s.user_id)), s.created_at, s.user_id
+      FROM spots s
+      WHERE s.hidden_at IS NULL AND s.approved_at IS NOT NULL AND (p_before IS NULL OR s.created_at < p_before)
+      UNION ALL
+      SELECT jsonb_build_object('type', 'spot_photo', 'id', f.id, 'spot_id', f.spot_id, 'slug', s.near_slug,
+               'path', f.path, 'width', f.width, 'height', f.height, 'title', _spot_title(s.name, s.near_slug),
+               'caption', f.caption, 'like_count', 0, 'created_at', f.created_at, 'liked', false,
+               'author', _author(f.user_id)), f.created_at, f.user_id
+      FROM spot_photos f JOIN spots s ON s.id = f.spot_id
+      WHERE f.hidden_at IS NULL AND f.approved_at IS NOT NULL AND s.hidden_at IS NULL AND s.approved_at IS NOT NULL
+        AND (p_before IS NULL OR f.created_at < p_before)
+    ) u
+    WHERE NOT p_mates OR u.uid IN (SELECT mate_id FROM _mates_of(auth.uid()))
+    ORDER BY at DESC LIMIT LEAST(p_limit, 60)
   ) t;
 $$;
-REVOKE EXECUTE ON FUNCTION public.community_feed(INTEGER, TIMESTAMPTZ) FROM PUBLIC;
-GRANT  EXECUTE ON FUNCTION public.community_feed(INTEGER, TIMESTAMPTZ) TO anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.community_feed(INTEGER, TIMESTAMPTZ, BOOLEAN) FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION public.community_feed(INTEGER, TIMESTAMPTZ, BOOLEAN) TO anon, authenticated;
 
--- One person's own footprint: visited places and what they posted (the Me page).
+-- One person's own footprint: visited places, what they posted and the spots they added (the Me page).
 CREATE OR REPLACE FUNCTION public.my_community()
 RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT jsonb_build_object(
@@ -1378,9 +1607,16 @@ RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
     'reviews', (SELECT count(*) FROM place_reviews WHERE user_id = auth.uid()),
     'photos',  (SELECT count(*) FROM place_photos  WHERE user_id = auth.uid() AND approved_at IS NOT NULL),
     'photos_pending', (SELECT count(*) FROM place_photos WHERE user_id = auth.uid() AND approved_at IS NULL),
+    'spots',   COALESCE((SELECT jsonb_agg(jsonb_build_object('id', s.id, 'path', s.path,
+                                 'title', _spot_title(s.name, s.near_slug), 'pending', s.approved_at IS NULL,
+                                 'hidden', s.hidden_at IS NOT NULL, 'like_count', s.like_count,
+                                 'comment_count', (SELECT count(*) FROM spot_comments c WHERE c.spot_id = s.id AND c.hidden_at IS NULL),
+                                 'created_at', s.created_at) ORDER BY s.created_at DESC)
+                         FROM spots s WHERE s.user_id = auth.uid()), '[]'::jsonb),
     'likes',   (SELECT COALESCE(sum(like_count), 0) FROM (
                   SELECT like_count FROM place_reviews WHERE user_id = auth.uid()
-                  UNION ALL SELECT like_count FROM place_photos WHERE user_id = auth.uid()) t)
+                  UNION ALL SELECT like_count FROM place_photos WHERE user_id = auth.uid()
+                  UNION ALL SELECT like_count FROM spots WHERE user_id = auth.uid()) t)
   ) WHERE auth.uid() IS NOT NULL;
 $$;
 REVOKE EXECUTE ON FUNCTION public.my_community() FROM PUBLIC, anon;
@@ -1388,6 +1624,8 @@ GRANT  EXECUTE ON FUNCTION public.my_community() TO authenticated;
 
 -- One explorer's public footprint (the Malta Passport a shared link opens), by account id or invite code.
 -- A visit's date is only its month: an exact time beside "on the spot" tells a stranger where someone was.
+-- The spots they added are public anyway (each is on the map with their name), and so are their
+-- mates, the way a Top 8 always was; who added whom without being added back is not.
 CREATE OR REPLACE FUNCTION public.explorer_passport(p_user UUID DEFAULT NULL, p_code TEXT DEFAULT NULL)
 RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   WITH u AS (
@@ -1414,7 +1652,19 @@ RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
       WHERE p.user_id = u.id AND p.approved_at IS NOT NULL AND p.hidden_at IS NULL
       ORDER BY p.created_at DESC LIMIT 24) t), '[]'::jsonb),
     'photo_count', (SELECT count(*) FROM place_photos p WHERE p.user_id = u.id AND p.approved_at IS NOT NULL AND p.hidden_at IS NULL),
-    'reviews',     (SELECT count(*) FROM place_reviews r WHERE r.user_id = u.id AND r.hidden_at IS NULL)
+    'reviews',     (SELECT count(*) FROM place_reviews r WHERE r.user_id = u.id AND r.hidden_at IS NULL),
+    'spots', COALESCE((SELECT jsonb_agg(x ORDER BY x->>'created_at' DESC) FROM (
+      SELECT jsonb_build_object('id', s.id, 'path', s.path, 'title', _spot_title(s.name, s.near_slug),
+               'like_count', s.like_count, 'created_at', s.created_at) AS x
+      FROM spots s
+      WHERE s.user_id = u.id AND s.approved_at IS NOT NULL AND s.hidden_at IS NULL
+      ORDER BY s.created_at DESC LIMIT 24) t), '[]'::jsonb),
+    'spot_count', (SELECT count(*) FROM spots s WHERE s.user_id = u.id AND s.approved_at IS NOT NULL AND s.hidden_at IS NULL),
+    'places_found', (SELECT count(*) FROM places pl WHERE COALESCE(pl.found_by, _creator()) = u.id),
+    'mate_status', _mate_status(auth.uid(), u.id),
+    'mate_count', (SELECT count(*) FROM _mates_of(u.id)),
+    'top_mates', COALESCE((SELECT jsonb_agg(_author(m.mate_id) ORDER BY m.since, m.mate_id)
+                           FROM (SELECT * FROM _mates_of(u.id) LIMIT 8) m), '[]'::jsonb)
   ) FROM u;
 $$;
 REVOKE EXECUTE ON FUNCTION public.explorer_passport(UUID, TEXT) FROM PUBLIC;
@@ -1599,9 +1849,7 @@ END $$;
 REVOKE EXECUTE ON FUNCTION public.post_review(TEXT, INTEGER, TEXT) FROM PUBLIC, anon;
 GRANT  EXECUTE ON FUNCTION public.post_review(TEXT, INTEGER, TEXT) TO authenticated;
 
--- Register a photo the place-photos Worker stored in R2. The database cannot see R2, so the
--- Worker hands back `proof`, an HMAC of the path under Vault's `place_photo_proof`; a path
--- without a valid proof was never uploaded and must not pay photo XP.
+-- A file registered as a spot or a photo of a spot cannot also be a place photo (same rule, the other way round).
 CREATE OR REPLACE FUNCTION public.add_place_photo(p_slug TEXT, p_path TEXT, p_width INTEGER, p_height INTEGER,
                                                   p_caption TEXT DEFAULT '', p_proof TEXT DEFAULT '')
 RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
@@ -1617,7 +1865,9 @@ BEGIN
   SELECT title INTO v_title FROM places WHERE slug = p_slug;
   IF NOT FOUND THEN RETURN '{"error":"unknown_place"}'; END IF;
   IF p_path IS NULL OR split_part(p_path, '/', 1) <> v_uid::text
-     OR p_path !~ '^[0-9a-f-]{36}/[0-9]{8}-[0-9a-f-]{36}\.(webp|jpg)$' THEN
+     OR p_path !~ '^[0-9a-f-]{36}/[0-9]{8}-[0-9a-f-]{36}\.(webp|jpg)$'
+     OR EXISTS (SELECT 1 FROM spots WHERE path = p_path)
+     OR EXISTS (SELECT 1 FROM spot_photos WHERE path = p_path) THEN
     RETURN '{"error":"invalid_path"}';
   END IF;
   SELECT decrypted_secret INTO v_secret FROM vault.decrypted_secrets WHERE name = 'place_photo_proof';
@@ -1647,16 +1897,227 @@ END $$;
 REVOKE EXECUTE ON FUNCTION public.add_place_photo(TEXT, TEXT, INTEGER, INTEGER, TEXT, TEXT) FROM PUBLIC, anon;
 GRANT  EXECUTE ON FUNCTION public.add_place_photo(TEXT, TEXT, INTEGER, INTEGER, TEXT, TEXT) TO authenticated;
 
--- Remove a review or a photo: its author, or an admin. An admin removal takes the
--- XP it earned back, so posting junk to farm XP costs what it paid. Returns the
--- storage path of a removed photo so the caller can delete the file.
+-- Add your photo to a spot someone found (or more of your own): the same proof and checks as
+-- any photo, on an approved spot only, up to 5 per person per spot. It waits for an admin like
+-- the spot did; an admin's own photo is approved at once.
+CREATE OR REPLACE FUNCTION public.add_spot_photo(p_spot UUID, p_path TEXT, p_width INTEGER, p_height INTEGER,
+                                                 p_proof TEXT, p_caption TEXT DEFAULT '')
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_uid    UUID := auth.uid();
+  v_secret TEXT;
+  v_title  TEXT;
+  v_id     UUID;
+  v_admin  BOOLEAN := is_admin();
+  v_gain   INTEGER := 0;
+BEGIN
+  IF v_uid IS NULL THEN RETURN '{"error":"unauthenticated"}'; END IF;
+  SELECT _spot_title(name, near_slug) INTO v_title FROM spots
+  WHERE id = p_spot AND approved_at IS NOT NULL AND hidden_at IS NULL;
+  IF NOT FOUND THEN RETURN '{"error":"not_found"}'; END IF;
+  IF p_path IS NULL OR split_part(p_path, '/', 1) <> v_uid::text
+     OR p_path !~ '^[0-9a-f-]{36}/[0-9]{8}-[0-9a-f-]{36}\.(webp|jpg)$'
+     OR EXISTS (SELECT 1 FROM place_photos WHERE path = p_path)
+     OR EXISTS (SELECT 1 FROM spots WHERE path = p_path)
+     OR EXISTS (SELECT 1 FROM spot_photos WHERE path = p_path) THEN
+    RETURN '{"error":"invalid_path"}';
+  END IF;
+  SELECT decrypted_secret INTO v_secret FROM vault.decrypted_secrets WHERE name = 'place_photo_proof';
+  IF v_secret IS NULL OR p_proof IS NULL
+     OR encode(extensions.hmac(p_path, v_secret, 'sha256'), 'hex') <> lower(p_proof) THEN
+    RETURN '{"error":"not_uploaded"}';
+  END IF;
+  IF _writes_today(v_uid, 'spot_photo') >= 20
+     OR (SELECT count(*) FROM spot_photos WHERE spot_id = p_spot AND user_id = v_uid) >= 5 THEN
+    RETURN '{"error":"too_many"}';
+  END IF;
+
+  INSERT INTO spot_photos (spot_id, user_id, path, width, height, caption)
+  VALUES (p_spot, v_uid, p_path, p_width, p_height, left(trim(COALESCE(p_caption, '')), 200))
+  RETURNING id INTO v_id;
+
+  IF v_admin THEN
+    v_gain := _approve_spot_photo(v_id, v_uid);
+  ELSE
+    INSERT INTO notifications (target_user, type, title, body, action_url, action_label, created_by)
+    SELECT u.id, 'info', 'A photo of a spot is waiting for your approval',
+           format('<p><strong>%s</strong> added a photo to %s.</p>',
+                  _html(COALESCE(NULLIF(trim(me.display_name), ''), 'An explorer')), _html(v_title)),
+           '/malta/admin', 'Review it', v_uid
+    FROM users u, users me
+    WHERE u.role = 'admin' AND me.id = v_uid;
+  END IF;
+  RETURN _xp_result(v_uid, v_gain) || jsonb_build_object('id', v_id, 'pending', NOT v_admin);
+END $$;
+REVOKE EXECUTE ON FUNCTION public.add_spot_photo(UUID, TEXT, INTEGER, INTEGER, TEXT, TEXT) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.add_spot_photo(UUID, TEXT, INTEGER, INTEGER, TEXT, TEXT) TO authenticated;
+
+-- ── 4. Adding a spot ─────────────────────────────────────────
+-- The same proof as a place photo: the Worker signed the path it stored. One uploaded
+-- file is a place photo, a spot or a photo of a spot, never two of them (it would pay twice).
+CREATE OR REPLACE FUNCTION public.add_spot(p_lat DOUBLE PRECISION, p_lon DOUBLE PRECISION, p_path TEXT,
+                                           p_width INTEGER, p_height INTEGER, p_proof TEXT,
+                                           p_name TEXT DEFAULT NULL, p_note TEXT DEFAULT '')
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_uid    UUID := auth.uid();
+  v_secret TEXT;
+  v_name   TEXT := NULLIF(left(regexp_replace(trim(COALESCE(p_name, '')), '\s+', ' ', 'g'), 60), '');
+  v_near   TEXT;
+  v_id     UUID;
+  v_admin  BOOLEAN := is_admin();
+  v_gain   INTEGER := 0;
+BEGIN
+  IF v_uid IS NULL THEN RETURN '{"error":"unauthenticated"}'; END IF;
+  IF p_lat IS NULL OR p_lon IS NULL OR p_lat NOT BETWEEN 35.77 AND 36.10 OR p_lon NOT BETWEEN 14.15 AND 14.60 THEN
+    RETURN '{"error":"outside_malta"}';
+  END IF;
+  IF p_path IS NULL OR split_part(p_path, '/', 1) <> v_uid::text
+     OR p_path !~ '^[0-9a-f-]{36}/[0-9]{8}-[0-9a-f-]{36}\.(webp|jpg)$'
+     OR EXISTS (SELECT 1 FROM place_photos WHERE path = p_path)
+     OR EXISTS (SELECT 1 FROM spot_photos WHERE path = p_path) THEN
+    RETURN '{"error":"invalid_path"}';
+  END IF;
+  SELECT decrypted_secret INTO v_secret FROM vault.decrypted_secrets WHERE name = 'place_photo_proof';
+  IF v_secret IS NULL OR p_proof IS NULL
+     OR encode(extensions.hmac(p_path, v_secret, 'sha256'), 'hex') <> lower(p_proof) THEN
+    RETURN '{"error":"not_uploaded"}';
+  END IF;
+  IF _writes_today(v_uid, 'spot') >= 10 THEN RETURN '{"error":"too_many"}'; END IF;
+  IF char_length(v_name) < 2 THEN v_name := NULL; END IF;
+
+  SELECT slug INTO v_near FROM places
+  WHERE _metres(p_lat, p_lon, lat, lon) <= 3000
+  ORDER BY _metres(p_lat, p_lon, lat, lon) LIMIT 1;
+
+  INSERT INTO spots (user_id, name, note, lat, lon, near_slug, path, width, height)
+  VALUES (v_uid, v_name, left(trim(COALESCE(p_note, '')), 500), p_lat, p_lon, v_near, p_path, p_width, p_height)
+  RETURNING id INTO v_id;
+
+  IF v_admin THEN
+    v_gain := _approve_spot(v_id, v_uid);
+  ELSE
+    INSERT INTO notifications (target_user, type, title, body, action_url, action_label, created_by)
+    SELECT u.id, 'info', 'A new spot is waiting for your approval',
+           format('<p><strong>%s</strong> added %s.</p>',
+                  _html(COALESCE(NULLIF(trim(me.display_name), ''), 'An explorer')), _html(_spot_title(v_name, v_near))),
+           '/malta/admin', 'Review it', v_uid
+    FROM users u, users me
+    WHERE u.role = 'admin' AND me.id = v_uid;
+  END IF;
+  RETURN _xp_result(v_uid, v_gain) || jsonb_build_object('id', v_id, 'pending', NOT v_admin);
+END $$;
+REVOKE EXECUTE ON FUNCTION public.add_spot(DOUBLE PRECISION, DOUBLE PRECISION, TEXT, INTEGER, INTEGER, TEXT, TEXT, TEXT) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.add_spot(DOUBLE PRECISION, DOUBLE PRECISION, TEXT, INTEGER, INTEGER, TEXT, TEXT, TEXT) TO authenticated;
+
+-- ── 5. Reading spots ─────────────────────────────────────────
+-- Every spot on the map: everyone's approved ones, and the caller's own waiting ones.
+CREATE OR REPLACE FUNCTION public.map_spots()
+RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+           'id', s.id, 'lat', s.lat, 'lon', s.lon, 'path', s.path, 'name', s.name,
+           'title', _spot_title(s.name, s.near_slug), 'near_slug', s.near_slug,
+           'like_count', s.like_count, 'pending', s.approved_at IS NULL, 'mine', s.user_id = auth.uid())
+         ORDER BY s.created_at DESC), '[]'::jsonb)
+  FROM (SELECT * FROM spots
+        WHERE hidden_at IS NULL AND (approved_at IS NOT NULL OR user_id = auth.uid())
+        ORDER BY created_at DESC LIMIT 1000) s;
+$$;
+REVOKE EXECUTE ON FUNCTION public.map_spots() FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION public.map_spots() TO anon, authenticated;
+
+-- One spot's page: the spot, who found it, the place it is near, the photos other explorers
+-- added (and the caller's own waiting ones), and its comments.
+-- NULL when the caller may not see it (waiting or hidden, and not theirs).
+CREATE OR REPLACE FUNCTION public.spot_detail(p_id UUID)
+RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT jsonb_build_object(
+    'id', s.id, 'lat', s.lat, 'lon', s.lon, 'path', s.path, 'width', s.width, 'height', s.height,
+    'name', s.name, 'title', _spot_title(s.name, s.near_slug), 'note', s.note,
+    'like_count', s.like_count, 'created_at', s.created_at,
+    'pending', s.approved_at IS NULL, 'hidden', s.hidden_at IS NOT NULL, 'mine', s.user_id = auth.uid(),
+    'liked', EXISTS (SELECT 1 FROM community_likes l WHERE l.user_id = auth.uid() AND l.target_type = 'spot' AND l.target_id = s.id),
+    'author', _author(s.user_id),
+    'near', (SELECT jsonb_build_object('slug', p.slug, 'title', p.title, 'm', round(_metres(s.lat, s.lon, p.lat, p.lon)))
+             FROM places p WHERE p.slug = s.near_slug),
+    'photos', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                   'id', f.id, 'path', f.path, 'width', f.width, 'height', f.height, 'caption', f.caption,
+                   'created_at', f.created_at, 'pending', f.approved_at IS NULL,
+                   'mine', f.user_id = auth.uid(), 'author', _author(f.user_id)) ORDER BY f.created_at)
+                 FROM spot_photos f
+                 WHERE f.spot_id = s.id AND f.hidden_at IS NULL
+                   AND (f.approved_at IS NOT NULL OR f.user_id = auth.uid())), '[]'::jsonb),
+    'comments', COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                   'id', c.id, 'body', c.body, 'created_at', c.created_at,
+                   'mine', c.user_id = auth.uid(), 'author', _author(c.user_id)) ORDER BY c.created_at)
+                 FROM (SELECT * FROM spot_comments c
+                       WHERE c.spot_id = s.id AND (c.hidden_at IS NULL OR c.user_id = auth.uid())
+                       ORDER BY c.created_at DESC LIMIT 200) c), '[]'::jsonb)
+  )
+  FROM spots s
+  WHERE s.id = p_id
+    AND ((s.approved_at IS NOT NULL AND s.hidden_at IS NULL) OR s.user_id = auth.uid() OR is_admin());
+$$;
+REVOKE EXECUTE ON FUNCTION public.spot_detail(UUID) FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION public.spot_detail(UUID) TO anon, authenticated;
+
+-- ── 6. Comments ──────────────────────────────────────────────
+-- Comment on an approved spot. Its author and everyone who commented before are told
+-- (never the person writing), so a conversation brings people back.
+CREATE OR REPLACE FUNCTION public.add_spot_comment(p_spot UUID, p_body TEXT)
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_uid   UUID := auth.uid();
+  v_body  TEXT := left(trim(COALESCE(p_body, '')), 500);
+  v_spot  public.spots;
+  v_id    UUID;
+  v_me    TEXT;
+  v_title TEXT;
+BEGIN
+  IF v_uid IS NULL THEN RETURN '{"error":"unauthenticated"}'; END IF;
+  IF v_body = '' THEN RETURN '{"error":"empty"}'; END IF;
+  SELECT * INTO v_spot FROM spots WHERE id = p_spot AND approved_at IS NOT NULL AND hidden_at IS NULL;
+  IF NOT FOUND THEN RETURN '{"error":"not_found"}'; END IF;
+  IF _writes_today(v_uid, 'comment') >= 50 THEN RETURN '{"error":"too_many"}'; END IF;
+
+  INSERT INTO spot_comments (spot_id, user_id, body) VALUES (p_spot, v_uid, v_body) RETURNING id INTO v_id;
+
+  SELECT COALESCE(NULLIF(trim(display_name), ''), 'An explorer') INTO v_me FROM users WHERE id = v_uid;
+  v_title := _spot_title(v_spot.name, v_spot.near_slug);
+  INSERT INTO notifications (target_user, type, title, body, action_url, action_label, created_by)
+  SELECT t.uid, 'info',
+         CASE WHEN t.uid = v_spot.user_id THEN format('%s commented on your spot', v_me)
+              ELSE format('%s also commented on %s', v_me, v_title) END,
+         format('<p><strong>%s</strong>: %s</p>', _html(v_me),
+                _html(CASE WHEN char_length(v_body) > 140 THEN left(v_body, 139) || '…' ELSE v_body END)),
+         '/malta/spot?id=' || p_spot, 'Reply', v_uid
+  FROM (SELECT v_spot.user_id AS uid
+        UNION
+        SELECT c.user_id FROM spot_comments c
+        WHERE c.spot_id = p_spot AND c.hidden_at IS NULL
+        GROUP BY c.user_id ORDER BY 1 LIMIT 20) t
+  WHERE t.uid <> v_uid;
+
+  RETURN jsonb_build_object('ok', true, 'comment', jsonb_build_object(
+    'id', v_id, 'body', v_body, 'created_at', now(), 'mine', true, 'author', _author(v_uid)));
+END $$;
+REVOKE EXECUTE ON FUNCTION public.add_spot_comment(UUID, TEXT) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.add_spot_comment(UUID, TEXT) TO authenticated;
+
+-- Remove a review, a photo, a spot, a photo of a spot or a comment: its author, or an admin
+-- (and for a comment, the author of the spot it is on). An admin removal takes back the XP
+-- the post earned. Other explorers' photos of a spot are theirs, so its author cannot take
+-- them down with it (an admin can, for a spot that should not be on the map). Returns the
+-- storage paths of the removed files (`paths`; `path` is the first) for the caller to delete.
 CREATE OR REPLACE FUNCTION public.delete_post(p_type TEXT, p_id UUID)
 RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
   v_uid   UUID := auth.uid();
   v_owner UUID;
+  v_host  UUID;
   v_slug  TEXT;
   v_path  TEXT;
+  v_paths TEXT[] := '{}';
   v_paid  INTEGER := 0;
   v_back  INTEGER := 0;
 BEGIN
@@ -1665,11 +2126,21 @@ BEGIN
     SELECT user_id, slug INTO v_owner, v_slug FROM place_reviews WHERE id = p_id;
   ELSIF p_type = 'photo' THEN
     SELECT user_id, slug, path, xp_paid INTO v_owner, v_slug, v_path, v_paid FROM place_photos WHERE id = p_id;
+  ELSIF p_type = 'spot' THEN
+    SELECT user_id, path, xp_paid INTO v_owner, v_path, v_paid FROM spots WHERE id = p_id;
+  ELSIF p_type = 'spot_photo' THEN
+    SELECT user_id, path, xp_paid INTO v_owner, v_path, v_paid FROM spot_photos WHERE id = p_id;
+  ELSIF p_type = 'comment' THEN
+    SELECT c.user_id, s.user_id INTO v_owner, v_host FROM spot_comments c JOIN spots s ON s.id = c.spot_id WHERE c.id = p_id;
   ELSE RETURN '{"error":"invalid_type"}'; END IF;
   IF v_owner IS NULL THEN RETURN '{"error":"not_found"}'; END IF;
-  IF v_owner <> v_uid AND NOT is_admin() THEN RETURN '{"error":"forbidden"}'; END IF;
+  IF v_owner <> v_uid AND v_host IS DISTINCT FROM v_uid AND NOT is_admin() THEN RETURN '{"error":"forbidden"}'; END IF;
+  IF p_type = 'spot' AND NOT is_admin()
+     AND EXISTS (SELECT 1 FROM spot_photos f WHERE f.spot_id = p_id AND f.user_id <> v_uid) THEN
+    RETURN '{"error":"others_photos"}';
+  END IF;
 
-  IF v_owner <> v_uid THEN
+  IF v_owner <> v_uid AND p_type <> 'comment' AND is_admin() THEN
     v_back := CASE p_type
       WHEN 'review' THEN COALESCE((SELECT sum(xp_gained) FROM xp_events
                           WHERE user_id = v_owner AND action IN ('place_rated', 'place_reviewed') AND ref_id = v_slug), 0)
@@ -1683,16 +2154,25 @@ BEGIN
     END IF;
   END IF;
 
+  IF v_path IS NOT NULL THEN v_paths := ARRAY[v_path]; END IF;
+  IF p_type = 'spot' THEN
+    v_paths := v_paths || ARRAY(SELECT path FROM spot_photos WHERE spot_id = p_id ORDER BY created_at);
+    DELETE FROM community_reports WHERE target_type = 'comment' AND target_id IN (SELECT id FROM spot_comments WHERE spot_id = p_id);
+    DELETE FROM community_reports WHERE target_type = 'spot_photo' AND target_id IN (SELECT id FROM spot_photos WHERE spot_id = p_id);
+  END IF;
   DELETE FROM community_likes   WHERE target_type = p_type AND target_id = p_id;
   DELETE FROM community_reports WHERE target_type = p_type AND target_id = p_id;
   IF p_type = 'review' THEN DELETE FROM place_reviews WHERE id = p_id;
-  ELSE DELETE FROM place_photos WHERE id = p_id; END IF;
-  RETURN jsonb_build_object('ok', true, 'path', v_path);
+  ELSIF p_type = 'photo' THEN DELETE FROM place_photos WHERE id = p_id;
+  ELSIF p_type = 'spot' THEN DELETE FROM spots WHERE id = p_id;       -- its photos and comments go with it
+  ELSIF p_type = 'spot_photo' THEN DELETE FROM spot_photos WHERE id = p_id;
+  ELSE DELETE FROM spot_comments WHERE id = p_id; END IF;
+  RETURN jsonb_build_object('ok', true, 'path', v_path, 'paths', to_jsonb(v_paths));
 END $$;
 REVOKE EXECUTE ON FUNCTION public.delete_post(TEXT, UUID) FROM PUBLIC, anon;
 GRANT  EXECUTE ON FUNCTION public.delete_post(TEXT, UUID) TO authenticated;
 
--- Like or unlike. The author earns XP the first time each person likes a post;
+-- Like or unlike a review, a photo or a spot. The author earns XP the first time each person likes a post;
 -- liking your own does nothing, and unlike + like again pays nothing new.
 CREATE OR REPLACE FUNCTION public.toggle_like(p_type TEXT, p_id UUID)
 RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
@@ -1705,6 +2185,7 @@ BEGIN
   IF v_uid IS NULL THEN RETURN '{"error":"unauthenticated"}'; END IF;
   IF p_type = 'review' THEN SELECT user_id INTO v_author FROM place_reviews WHERE id = p_id AND hidden_at IS NULL;
   ELSIF p_type = 'photo' THEN SELECT user_id INTO v_author FROM place_photos WHERE id = p_id AND hidden_at IS NULL AND approved_at IS NOT NULL;
+  ELSIF p_type = 'spot' THEN SELECT user_id INTO v_author FROM spots WHERE id = p_id AND hidden_at IS NULL AND approved_at IS NOT NULL;
   ELSE RETURN '{"error":"invalid_type"}'; END IF;
   IF v_author IS NULL THEN RETURN '{"error":"not_found"}'; END IF;
   IF v_author = v_uid THEN RETURN '{"error":"own_post"}'; END IF;
@@ -1719,13 +2200,10 @@ BEGIN
     PERFORM _grant_xp(v_author, 'like_received', v_uid::text || ':' || p_id::text);
   END IF;
 
-  IF p_type = 'review' THEN
-    UPDATE place_reviews SET like_count = (SELECT count(*) FROM community_likes WHERE target_type = 'review' AND target_id = p_id)
-    WHERE id = p_id RETURNING like_count INTO v_count;
-  ELSE
-    UPDATE place_photos SET like_count = (SELECT count(*) FROM community_likes WHERE target_type = 'photo' AND target_id = p_id)
-    WHERE id = p_id RETURNING like_count INTO v_count;
-  END IF;
+  SELECT count(*) INTO v_count FROM community_likes WHERE target_type = p_type AND target_id = p_id;
+  IF p_type = 'review' THEN UPDATE place_reviews SET like_count = v_count WHERE id = p_id;
+  ELSIF p_type = 'photo' THEN UPDATE place_photos SET like_count = v_count WHERE id = p_id;
+  ELSE UPDATE spots SET like_count = v_count WHERE id = p_id; END IF;
   RETURN jsonb_build_object('liked', v_liked, 'like_count', v_count);
 END $$;
 REVOKE EXECUTE ON FUNCTION public.toggle_like(TEXT, UUID) FROM PUBLIC, anon;
@@ -1739,7 +2217,7 @@ DECLARE
   v_n   INTEGER;
 BEGIN
   IF v_uid IS NULL THEN RETURN '{"error":"unauthenticated"}'; END IF;
-  IF p_type NOT IN ('review', 'photo') THEN RETURN '{"error":"invalid_type"}'; END IF;
+  IF p_type NOT IN ('review', 'photo', 'spot', 'spot_photo', 'comment') THEN RETURN '{"error":"invalid_type"}'; END IF;
   IF _writes_today(v_uid, 'report') >= 30 THEN RETURN '{"error":"too_many"}'; END IF;
   INSERT INTO community_reports (reporter_id, target_type, target_id, reason)
   VALUES (v_uid, p_type, p_id, left(trim(COALESCE(p_reason, '')), 300))
@@ -1748,7 +2226,10 @@ BEGIN
   SELECT count(*) INTO v_n FROM community_reports WHERE target_type = p_type AND target_id = p_id;
   IF v_n >= 3 THEN
     IF p_type = 'review' THEN UPDATE place_reviews SET hidden_at = COALESCE(hidden_at, now()) WHERE id = p_id;
-    ELSE UPDATE place_photos SET hidden_at = COALESCE(hidden_at, now()) WHERE id = p_id; END IF;
+    ELSIF p_type = 'photo' THEN UPDATE place_photos SET hidden_at = COALESCE(hidden_at, now()) WHERE id = p_id;
+    ELSIF p_type = 'spot' THEN UPDATE spots SET hidden_at = COALESCE(hidden_at, now()) WHERE id = p_id;
+    ELSIF p_type = 'spot_photo' THEN UPDATE spot_photos SET hidden_at = COALESCE(hidden_at, now()) WHERE id = p_id;
+    ELSE UPDATE spot_comments SET hidden_at = COALESCE(hidden_at, now()) WHERE id = p_id; END IF;
   END IF;
   RETURN jsonb_build_object('ok', true, 'hidden', v_n >= 3);
 END $$;
@@ -1764,6 +2245,12 @@ BEGIN
     UPDATE place_reviews SET hidden_at = CASE WHEN p_hidden THEN COALESCE(hidden_at, now()) END WHERE id = p_id;
   ELSIF p_type = 'photo' THEN
     UPDATE place_photos SET hidden_at = CASE WHEN p_hidden THEN COALESCE(hidden_at, now()) END WHERE id = p_id;
+  ELSIF p_type = 'spot' THEN
+    UPDATE spots SET hidden_at = CASE WHEN p_hidden THEN COALESCE(hidden_at, now()) END WHERE id = p_id;
+  ELSIF p_type = 'spot_photo' THEN
+    UPDATE spot_photos SET hidden_at = CASE WHEN p_hidden THEN COALESCE(hidden_at, now()) END WHERE id = p_id;
+  ELSIF p_type = 'comment' THEN
+    UPDATE spot_comments SET hidden_at = CASE WHEN p_hidden THEN COALESCE(hidden_at, now()) END WHERE id = p_id;
   ELSE RETURN '{"error":"invalid_type"}'; END IF;
   IF NOT p_hidden THEN DELETE FROM community_reports WHERE target_type = p_type AND target_id = p_id; END IF;
   RETURN '{"ok":true}';
@@ -1856,7 +2343,98 @@ END $$;
 REVOKE EXECUTE ON FUNCTION public.admin_feature_photo(UUID, BOOLEAN) FROM PUBLIC, anon;
 GRANT  EXECUTE ON FUNCTION public.admin_feature_photo(UUID, BOOLEAN) TO authenticated;
 
--- Admin: the moderation queue, newest first, reported and hidden posts on top.
+-- ── 8. Admin review ──────────────────────────────────────────
+-- Approve: on everyone's map, XP, and the author is told. p_name names (or renames) it,
+-- for a spot its author left unnamed. Not approved: removed (it never paid anything), the
+-- author is told why, and the caller deletes the files with the returned path. An
+-- approved spot is removed with delete_post instead.
+CREATE OR REPLACE FUNCTION public.admin_review_spot(p_id UUID, p_approve BOOLEAN, p_note TEXT DEFAULT '',
+                                                    p_name TEXT DEFAULT NULL)
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_spot  public.spots;
+  v_name  TEXT := NULLIF(left(regexp_replace(trim(COALESCE(p_name, '')), '\s+', ' ', 'g'), 60), '');
+  v_title TEXT;
+  v_gain  INTEGER;
+BEGIN
+  IF auth.uid() IS NULL THEN RETURN '{"error":"unauthenticated"}'; END IF;
+  IF NOT is_admin() THEN RETURN '{"error":"forbidden"}'; END IF;
+  SELECT * INTO v_spot FROM spots WHERE id = p_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN '{"error":"not_found"}'; END IF;
+  IF char_length(v_name) >= 2 THEN UPDATE spots SET name = v_name WHERE id = p_id; v_spot.name := v_name; END IF;
+  v_title := _spot_title(v_spot.name, v_spot.near_slug);
+
+  IF p_approve THEN
+    IF v_spot.approved_at IS NOT NULL THEN
+      RETURN jsonb_build_object('ok', true, 'approved', true, 'gained', 0, 'title', v_title);
+    END IF;
+    v_gain := _approve_spot(p_id, auth.uid());
+    IF v_spot.user_id <> auth.uid() THEN
+      PERFORM _notify(v_spot.user_id, 'achievement', 'Your spot is on the map',
+        format('<p>%s is now on the Malta map for everyone, with your name on it.%s</p>', _html(v_title),
+               CASE WHEN v_gain > 0 THEN format(' You earned <strong>+%s XP</strong>.', v_gain) ELSE '' END),
+        '/malta/spot?id=' || p_id, 'See it');
+    END IF;
+    RETURN jsonb_build_object('ok', true, 'approved', true, 'gained', v_gain, 'title', v_title);
+  END IF;
+
+  IF v_spot.approved_at IS NOT NULL THEN RETURN '{"error":"already_approved"}'; END IF;
+  DELETE FROM community_likes   WHERE target_type = 'spot' AND target_id = p_id;
+  DELETE FROM community_reports WHERE target_type = 'spot' AND target_id = p_id;
+  DELETE FROM spots WHERE id = p_id;
+  PERFORM _notify(v_spot.user_id, 'info', 'Your spot was not added to the map',
+    format('<p>%s</p>', _html(COALESCE(NULLIF(trim(p_note), ''),
+      'Spots need a photo you took of a place in Malta worth visiting. You are welcome to add another one.'))),
+    '/malta/add-spot', 'Add another');
+  RETURN jsonb_build_object('ok', true, 'approved', false, 'path', v_spot.path);
+END $$;
+REVOKE EXECUTE ON FUNCTION public.admin_review_spot(UUID, BOOLEAN, TEXT, TEXT) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.admin_review_spot(UUID, BOOLEAN, TEXT, TEXT) TO authenticated;
+
+-- Admin: a waiting photo of a spot. Approve: public, credited, its author paid (once per spot)
+-- and told, the spot's author told too. Not approved: removed, its author told why, and the
+-- caller deletes the file with the returned path.
+CREATE OR REPLACE FUNCTION public.admin_review_spot_photo(p_id UUID, p_approve BOOLEAN, p_note TEXT DEFAULT '')
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_photo public.spot_photos;
+  v_title TEXT;
+  v_gain  INTEGER;
+BEGIN
+  IF auth.uid() IS NULL THEN RETURN '{"error":"unauthenticated"}'; END IF;
+  IF NOT is_admin() THEN RETURN '{"error":"forbidden"}'; END IF;
+  SELECT * INTO v_photo FROM spot_photos WHERE id = p_id FOR UPDATE;
+  IF NOT FOUND THEN RETURN '{"error":"not_found"}'; END IF;
+  SELECT _spot_title(name, near_slug) INTO v_title FROM spots WHERE id = v_photo.spot_id;
+
+  IF p_approve THEN
+    IF v_photo.approved_at IS NOT NULL THEN RETURN '{"ok":true,"approved":true,"gained":0}'; END IF;
+    v_gain := _approve_spot_photo(p_id, auth.uid());
+    IF v_photo.user_id <> auth.uid() THEN
+      PERFORM _notify(v_photo.user_id, 'achievement', 'Your photo is on the map',
+        format('<p>Your photo of %s is up, with your name on it.%s</p>', _html(v_title),
+               CASE WHEN v_gain > 0 THEN format(' You earned <strong>+%s XP</strong>.', v_gain) ELSE '' END),
+        '/malta/spot?id=' || v_photo.spot_id, 'See it');
+    END IF;
+    RETURN jsonb_build_object('ok', true, 'approved', true, 'gained', v_gain);
+  END IF;
+
+  IF v_photo.approved_at IS NOT NULL THEN RETURN '{"error":"already_approved"}'; END IF;
+  DELETE FROM community_reports WHERE target_type = 'spot_photo' AND target_id = p_id;
+  DELETE FROM spot_photos WHERE id = p_id;
+  PERFORM _notify(v_photo.user_id, 'info', 'Your photo was not added',
+    format('<p>%s</p>', _html(COALESCE(NULLIF(trim(p_note), ''),
+      'Photos of a spot need to be ones you took there. You are welcome to add another one.'))),
+    '/malta/spot?id=' || v_photo.spot_id, 'Open the spot');
+  RETURN jsonb_build_object('ok', true, 'approved', false, 'path', v_photo.path);
+END $$;
+REVOKE EXECUTE ON FUNCTION public.admin_review_spot_photo(UUID, BOOLEAN, TEXT) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.admin_review_spot_photo(UUID, BOOLEAN, TEXT) TO authenticated;
+
+-- Admin: the moderation queue, waiting posts first (oldest first), then reported ones. A
+-- waiting spot says when it may be a copy of one already on the map (`near_spot`, within
+-- 150 m) or of a map place (`at_place`, within 100 m), so the admin can point its author
+-- to adding their photo there instead.
 CREATE OR REPLACE FUNCTION public.admin_community_queue(p_limit INTEGER DEFAULT 60)
 RETURNS JSONB LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 BEGIN
@@ -1879,6 +2457,45 @@ BEGIN
                'reports', (SELECT count(*) FROM community_reports c WHERE c.target_type = 'review' AND c.target_id = r.id)),
              r.created_at
       FROM place_reviews r
+      UNION ALL
+      SELECT jsonb_build_object('type', 'spot', 'id', s.id, 'slug', s.near_slug, 'path', s.path,
+               'name', s.name, 'title', _spot_title(s.name, s.near_slug), 'note', s.note,
+               'lat', s.lat, 'lon', s.lon, 'width', s.width, 'height', s.height,
+               'created_at', s.created_at, 'hidden', s.hidden_at IS NOT NULL, 'pending', s.approved_at IS NULL,
+               'author', _author(s.user_id),
+               'reports', (SELECT count(*) FROM community_reports c WHERE c.target_type = 'spot' AND c.target_id = s.id),
+               'near_spot', CASE WHEN s.approved_at IS NULL THEN (
+                 SELECT jsonb_build_object('id', o.id, 'title', _spot_title(o.name, o.near_slug),
+                                           'm', round(_metres(s.lat, s.lon, o.lat, o.lon)))
+                 FROM spots o
+                 WHERE o.id <> s.id AND o.approved_at IS NOT NULL AND o.hidden_at IS NULL
+                   AND _metres(s.lat, s.lon, o.lat, o.lon) <= 150
+                 ORDER BY _metres(s.lat, s.lon, o.lat, o.lon) LIMIT 1) END,
+               'at_place', CASE WHEN s.approved_at IS NULL THEN (
+                 SELECT jsonb_build_object('slug', p.slug, 'title', p.title, 'm', round(_metres(s.lat, s.lon, p.lat, p.lon)))
+                 FROM places p WHERE _metres(s.lat, s.lon, p.lat, p.lon) <= 100
+                 ORDER BY _metres(s.lat, s.lon, p.lat, p.lon) LIMIT 1) END),
+             s.created_at
+      FROM spots s
+      UNION ALL
+      SELECT jsonb_build_object('type', 'spot_photo', 'id', f.id, 'spot_id', f.spot_id, 'slug', s.near_slug,
+               'path', f.path, 'caption', f.caption, 'width', f.width, 'height', f.height,
+               'title', _spot_title(s.name, s.near_slug),
+               'created_at', f.created_at, 'hidden', f.hidden_at IS NOT NULL, 'pending', f.approved_at IS NULL,
+               'author', _author(f.user_id),
+               'reports', (SELECT count(*) FROM community_reports c WHERE c.target_type = 'spot_photo' AND c.target_id = f.id)),
+             f.created_at
+      FROM spot_photos f JOIN spots s ON s.id = f.spot_id
+      UNION ALL
+      SELECT jsonb_build_object('type', 'comment', 'id', c.id, 'spot_id', c.spot_id, 'body', c.body,
+               'title', (SELECT _spot_title(s.name, s.near_slug) FROM spots s WHERE s.id = c.spot_id),
+               'created_at', c.created_at, 'hidden', c.hidden_at IS NOT NULL, 'pending', false,
+               'author', _author(c.user_id),
+               'reports', (SELECT count(*) FROM community_reports r WHERE r.target_type = 'comment' AND r.target_id = c.id)),
+             c.created_at
+      FROM spot_comments c
+      WHERE c.hidden_at IS NOT NULL
+         OR EXISTS (SELECT 1 FROM community_reports r WHERE r.target_type = 'comment' AND r.target_id = c.id)
     ) u ORDER BY (x->>'pending')::boolean DESC, at DESC LIMIT LEAST(p_limit, 200)) t), '[]'::jsonb);
 END $$;
 REVOKE EXECUTE ON FUNCTION public.admin_community_queue(INTEGER) FROM PUBLIC, anon;
@@ -1955,3 +2572,138 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
 $$;
 REVOKE EXECUTE ON FUNCTION public.get_leaderboard(INTEGER, TEXT) FROM PUBLIC;
 GRANT  EXECUTE ON FUNCTION public.get_leaderboard(INTEGER, TEXT) TO anon, authenticated;
+
+
+-- ── Malta Mates (2026-12-29-malta-mates.sql) ─────────────────
+-- Every new explorer starts with the creator as their first mate, both ways.
+CREATE OR REPLACE FUNCTION public._first_mate()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_creator UUID := _creator();
+BEGIN
+  IF v_creator IS NOT NULL AND v_creator <> NEW.id THEN
+    INSERT INTO mates (user_id, mate_id) VALUES (NEW.id, v_creator), (v_creator, NEW.id)
+    ON CONFLICT DO NOTHING;
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public._first_mate() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS trg_users_first_mate ON public.users;
+CREATE TRIGGER trg_users_first_mate AFTER INSERT ON public.users
+  FOR EACH ROW EXECUTE FUNCTION public._first_mate();
+
+-- Add someone as a Malta Mate. They are told (an invitation to add back, or that you are now
+-- mates), at most once a day for the same thing, so adding and removing never floods anyone.
+CREATE OR REPLACE FUNCTION public.add_mate(p_user UUID)
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_uid   UUID := auth.uid();
+  v_name  TEXT;
+  v_back  BOOLEAN;
+  v_title TEXT;
+BEGIN
+  IF v_uid IS NULL THEN RETURN '{"error":"unauthenticated"}'; END IF;
+  IF p_user IS NULL OR p_user = v_uid THEN RETURN '{"error":"invalid_mate"}'; END IF;
+  IF NOT EXISTS (SELECT 1 FROM users WHERE id = p_user) THEN RETURN '{"error":"not_found"}'; END IF;
+  IF EXISTS (SELECT 1 FROM mates WHERE user_id = v_uid AND mate_id = p_user) THEN
+    RETURN jsonb_build_object('ok', true, 'status', _mate_status(v_uid, p_user));
+  END IF;
+  IF (SELECT count(*) FROM mates WHERE user_id = v_uid AND created_at > now() - INTERVAL '1 day') >= 50 THEN
+    RETURN '{"error":"too_many"}';
+  END IF;
+
+  INSERT INTO mates (user_id, mate_id) VALUES (v_uid, p_user);
+  v_back := EXISTS (SELECT 1 FROM mates WHERE user_id = p_user AND mate_id = v_uid);
+  SELECT COALESCE(NULLIF(trim(display_name), ''), 'An explorer') INTO v_name FROM users WHERE id = v_uid;
+  v_title := CASE WHEN v_back THEN format('You and %s are Malta Mates', v_name)
+                  ELSE format('%s added you as a Malta Mate', v_name) END;
+  IF NOT EXISTS (SELECT 1 FROM notifications WHERE target_user = p_user AND created_by = v_uid
+                   AND title = v_title AND created_at > now() - INTERVAL '1 day') THEN
+    PERFORM _notify(p_user, CASE WHEN v_back THEN 'achievement' ELSE 'info' END, v_title,
+      CASE WHEN v_back THEN '<p>You will hear when they find a new spot or post a photo, and see their finds under Mates on Explorers.</p>'
+           ELSE '<p>Add them back and you are mates: you hear about each other''s new spots and photos.</p>' END,
+      '/malta/passport?id=' || v_uid, CASE WHEN v_back THEN 'See their passport' ELSE 'Add them back' END);
+  END IF;
+  RETURN jsonb_build_object('ok', true, 'status', CASE WHEN v_back THEN 'mates' ELSE 'added' END);
+END $$;
+REVOKE EXECUTE ON FUNCTION public.add_mate(UUID) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.add_mate(UUID) TO authenticated;
+
+-- Remove a mate, or turn down someone who added you: no link either way any more.
+CREATE OR REPLACE FUNCTION public.remove_mate(p_user UUID)
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_uid UUID := auth.uid();
+BEGIN
+  IF v_uid IS NULL THEN RETURN '{"error":"unauthenticated"}'; END IF;
+  DELETE FROM mates WHERE (user_id = v_uid AND mate_id = p_user) OR (user_id = p_user AND mate_id = v_uid);
+  RETURN '{"ok":true,"status":"none"}';
+END $$;
+REVOKE EXECUTE ON FUNCTION public.remove_mate(UUID) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.remove_mate(UUID) TO authenticated;
+
+-- My mates (oldest friendship first), who added me and is waiting for me to add them back,
+-- and whom I added who has not added me yet.
+CREATE OR REPLACE FUNCTION public.my_mates()
+RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT jsonb_build_object(
+    'mates', COALESCE((SELECT jsonb_agg(_author(m.mate_id) || jsonb_build_object('since', m.since) ORDER BY m.since, m.mate_id)
+                       FROM _mates_of(auth.uid()) m), '[]'::jsonb),
+    'added_you', COALESCE((SELECT jsonb_agg(_author(a.user_id) || jsonb_build_object('since', a.created_at) ORDER BY a.created_at DESC)
+                           FROM mates a
+                           WHERE a.mate_id = auth.uid()
+                             AND NOT EXISTS (SELECT 1 FROM mates b WHERE b.user_id = auth.uid() AND b.mate_id = a.user_id)), '[]'::jsonb),
+    'added', COALESCE((SELECT jsonb_agg(_author(a.mate_id) || jsonb_build_object('since', a.created_at) ORDER BY a.created_at DESC)
+                       FROM mates a
+                       WHERE a.user_id = auth.uid()
+                         AND NOT EXISTS (SELECT 1 FROM mates b WHERE b.user_id = a.mate_id AND b.mate_id = auth.uid())), '[]'::jsonb)
+  ) WHERE auth.uid() IS NOT NULL;
+$$;
+REVOKE EXECUTE ON FUNCTION public.my_mates() FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.my_mates() TO authenticated;
+
+-- A spot, a photo of a spot or a place photo just went public: tell its author's mates, at most
+-- one of these a day from the same person (told apart from comments and mate requests by their
+-- button, 'Take a look'), and never the admins (their queue shows it all).
+CREATE OR REPLACE FUNCTION public._tell_mates()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_name  TEXT;
+  v_title TEXT;
+  v_body  TEXT;
+  v_url   TEXT;
+BEGIN
+  IF OLD.approved_at IS NOT NULL OR NEW.approved_at IS NULL OR NEW.hidden_at IS NOT NULL THEN RETURN NEW; END IF;
+  SELECT COALESCE(NULLIF(trim(display_name), ''), 'An explorer') INTO v_name FROM users WHERE id = NEW.user_id;
+  IF TG_TABLE_NAME = 'spots' THEN
+    v_title := format('%s found a new spot', v_name);
+    v_body  := format('<p>%s is on the map now.</p>', _html(_spot_title(NEW.name, NEW.near_slug)));
+    v_url   := '/malta/spot?id=' || NEW.id;
+  ELSIF TG_TABLE_NAME = 'spot_photos' THEN
+    v_title := format('%s added a photo of a spot', v_name);
+    SELECT format('<p>A new photo of %s.</p>', _html(_spot_title(s.name, s.near_slug))) INTO v_body FROM spots s WHERE s.id = NEW.spot_id;
+    v_url   := '/malta/spot?id=' || NEW.spot_id;
+  ELSE
+    v_title := format('%s posted a photo', v_name);
+    SELECT format('<p>A new photo of %s.</p>', _html(p.title)) INTO v_body FROM places p WHERE p.slug = NEW.slug;
+    v_url   := '/malta/locations/' || NEW.slug;
+  END IF;
+  INSERT INTO notifications (target_user, type, title, body, action_url, action_label, created_by)
+  SELECT m.mate_id, 'info', v_title, v_body, v_url, 'Take a look', NEW.user_id
+  FROM _mates_of(NEW.user_id) m JOIN users r ON r.id = m.mate_id
+  WHERE r.role IS DISTINCT FROM 'admin'
+    AND NOT EXISTS (SELECT 1 FROM notifications n
+                    WHERE n.target_user = m.mate_id AND n.created_by = NEW.user_id
+                      AND n.action_label = 'Take a look' AND n.created_at > now() - INTERVAL '20 hours');
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public._tell_mates() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS trg_spots_tell_mates ON public.spots;
+CREATE TRIGGER trg_spots_tell_mates AFTER UPDATE OF approved_at ON public.spots
+  FOR EACH ROW EXECUTE FUNCTION public._tell_mates();
+DROP TRIGGER IF EXISTS trg_spot_photos_tell_mates ON public.spot_photos;
+CREATE TRIGGER trg_spot_photos_tell_mates AFTER UPDATE OF approved_at ON public.spot_photos
+  FOR EACH ROW EXECUTE FUNCTION public._tell_mates();
+DROP TRIGGER IF EXISTS trg_place_photos_tell_mates ON public.place_photos;
+CREATE TRIGGER trg_place_photos_tell_mates AFTER UPDATE OF approved_at ON public.place_photos
+  FOR EACH ROW EXECUTE FUNCTION public._tell_mates();

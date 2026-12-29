@@ -25,3 +25,10 @@ export function haversineM(lat1: number, lon1: number, lat2: number, lon2: numbe
 export function googleMapsPinUrl(lat: number, lon: number): string {
   return `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
 }
+
+/** The box a spot must sit in: Malta, Gozo and Comino with their coast. Mirrors the CHECK on `spots.lat/lon` in the map database. */
+const SPOT_BOUNDS = { minLat: 35.77, maxLat: 36.10, minLon: 14.15, maxLon: 14.60 };
+
+export function inMalta(lat: number, lon: number): boolean {
+  return lat >= SPOT_BOUNDS.minLat && lat <= SPOT_BOUNDS.maxLat && lon >= SPOT_BOUNDS.minLon && lon <= SPOT_BOUNDS.maxLon;
+}

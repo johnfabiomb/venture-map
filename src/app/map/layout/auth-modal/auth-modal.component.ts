@@ -4,11 +4,12 @@ import { AuthService } from '@map/core/services/auth.service';
 import { SignInFormComponent, FormState } from '@map/ui/sign-in-form/sign-in-form.component';
 import { InAppBrowserService } from '@map/core/services/in-app-browser.service';
 import { BenefitsListComponent } from '@map/ui/benefits-list/benefits-list.component';
+import { ExplorerFacesComponent } from '@map/ui/explorer-faces/explorer-faces.component';
 
 @Component({
   selector: 'app-auth-modal',
   standalone: true,
-  imports: [CommonModule, SignInFormComponent, BenefitsListComponent],
+  imports: [CommonModule, SignInFormComponent, BenefitsListComponent, ExplorerFacesComponent],
   template: `
     <div class="modal-backdrop" (click)="auth.closeLoginModal()">
       <div class="modal-card" (click)="$event.stopPropagation()">
@@ -22,10 +23,7 @@ import { BenefitsListComponent } from '@map/ui/benefits-list/benefits-list.compo
 
         <!-- Header + title hidden when form shows its own full-screen state -->
         <ng-container *ngIf="formState() === 'default' || formState() === 'email-input'">
-          <div class="modal-header">
-            <img class="modal-photo" src="/assets/images/profile.webp" alt="John Montaño" width="52" height="52">
-          </div>
-          <p class="modal-hey">Hey, I'm John</p>
+          <app-explorer-faces class="modal-faces" />
           <h2 class="modal-title">{{ auth.loginReason() ?? "It's way better signed in" }}</h2>
         </ng-container>
 
@@ -93,31 +91,7 @@ import { BenefitsListComponent } from '@map/ui/benefits-list/benefits-list.compo
       &:hover { background: var(--color-bg-muted); }
     }
 
-    .modal-header {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 18px;
-    }
-
-    .modal-photo {
-      width: 52px;
-      height: 52px;
-      border-radius: var(--radius-lg);
-      object-fit: cover;
-      object-position: center top;
-      border: 2px solid var(--color-primary);
-      box-shadow: 0 0 0 3px rgba(244, 169, 34, 0.15);
-      flex-shrink: 0;
-    }
-
-    .modal-hey {
-      margin: 0 0 4px;
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--color-primary);
-      letter-spacing: 0.01em;
-    }
+    .modal-faces { margin-bottom: 10px; }
 
     .modal-title {
       margin: 0 0 18px;

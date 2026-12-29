@@ -5,7 +5,7 @@ import { ProfileModalService } from '@map/core/services/profile-modal.service';
 export type AvatarSize  = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 export type AvatarShape = 'circle' | 'squircle';
 
-const SIZE_PX: Record<AvatarSize, number> = { xs: 22, sm: 28, md: 36, lg: 52, xl: 72 };
+export const SIZE_PX: Record<AvatarSize, number> = { xs: 22, sm: 28, md: 36, lg: 52, xl: 72 };
 
 @Component({
   selector: 'app-user-avatar',

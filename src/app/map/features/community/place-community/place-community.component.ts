@@ -4,6 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { CommunityService } from '@map/core/services/community.service';
 import { AuthService } from '@map/core/services/auth.service';
 import { UserDataService } from '@map/core/services/user-data.service';
+import { TipsService } from '@map/core/services/tips.service';
+import { TipBubbleComponent } from '@map/ui/tip-bubble/tip-bubble.component';
 import { CommunityError, PlaceCommunity, PlacePhoto, PlaceReview, PostType } from '@map/core/models';
 import { haversineM } from '@map/core/utils/geo.utils';
 import { IconComponent } from '@map/ui/icon/icon.component';
@@ -28,7 +30,7 @@ interface MenuTarget { type: PostType; id: string; own: boolean; }
 @Component({
   selector: 'app-place-community',
   standalone: true,
-  imports: [FormsModule, IconComponent, StarRatingComponent, PostAuthorComponent, PhotoViewerComponent, PostMenuComponent],
+  imports: [FormsModule, IconComponent, StarRatingComponent, PostAuthorComponent, PhotoViewerComponent, PostMenuComponent, TipBubbleComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './place-community.component.html',
   styleUrl: './place-community.component.scss',
@@ -88,6 +90,7 @@ export class PlaceCommunityComponent implements OnDestroy {
 
   readonly bodyLeft = computed(() => Math.max(0, REVIEW_XP_CHARS - this.draftBody().trim().length));
   readonly mine = computed(() => this.data()?.mine ?? null);
+  readonly tips = inject(TipsService);
 
   /**
    * What my next photo pays once approved: the photo (three per place), plus, the first
@@ -131,6 +134,7 @@ export class PlaceCommunityComponent implements OnDestroy {
   ngOnDestroy(): void {
     clearTimeout(this.noticeTimer);
     clearTimeout(this.rateTimer);
+    this.tips.leave('rate-after-visit');
     const draft = this.photoDraft();
     if (draft) URL.revokeObjectURL(draft.preview);
   }
@@ -173,6 +177,8 @@ export class PlaceCommunityComponent implements OnDestroy {
       const { onsite } = await this.community.markVisited(this.slug(), coords);
       this.say(onsite ? 'Checked in on the spot. Enjoy it!' : 'Marked as visited.');
       await this.load();
+      // Just been there, the best moment to ask how it was (only if they have not rated it yet).
+      if (!this.mine()?.review) this.tips.offer('rate-after-visit');
     } catch (e) {
       this.fail(e);
     } finally {
@@ -212,6 +218,11 @@ export class PlaceCommunityComponent implements OnDestroy {
   // ── Review ─────────────────────────────────────────────────────────────────
 
   /** "Rate it" from the bar: brings the stars into view and points at them. */
+  rateFromTip(): void {
+    this.tips.acted('rate-after-visit');
+    this.startRating();
+  }
+
   startRating(): void {
     if (!this.signedIn(`Sign in to rate ${this.title()}`)) return;
     clearTimeout(this.rateTimer);

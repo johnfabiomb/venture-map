@@ -13,7 +13,7 @@ export interface SeoConfig {
 
 export type SeoPage =
   | 'map' | 'list' | 'deals' | 'events' | 'pay' | 'pay-success' | 'plan'
-  | 'privacy' | 'cookies' | 'about' | 'contact' | 'groups' | 'explorers' | 'passport' | 'wrapped' | 'trip' | 'notifications' | 'me' | 'saved' | 'not-found';
+  | 'privacy' | 'cookies' | 'about' | 'contact' | 'groups' | 'explorers' | 'passport' | 'wrapped' | 'trip' | 'spot' | 'add-spot' | 'notifications' | 'me' | 'saved' | 'not-found';
 
 export const DEFAULT_SEO: SeoConfig = {
   title: 'Malta Map - Hidden Gems, Caves & Secret Spots | Free Interactive Map',
@@ -121,6 +121,20 @@ export const PAGE_SEO: Record<SeoPage, SeoConfig> = {
     url: `${BASE_URL}/malta/trip/`,
     image: `${BASE_URL}/assets/og-malta-passport.jpg`,
     imageAlt: 'A list of places to visit in Malta on the Malta Map',
+    noindex: true,
+  },
+  spot: {
+    title: 'A Spot in Malta, Found by an Explorer | Malta Map',
+    desc: 'A spot in Malta or Gozo an explorer found and pinned on the Malta Map, with their photo. See where it is, recommend it, add your own photo and say something.',
+    url: `${BASE_URL}/malta/spot/`,
+    image: `${BASE_URL}/assets/og-malta-passport.jpg`,
+    imageAlt: 'A spot in Malta found by an explorer on the Malta Map',
+    noindex: true,
+  },
+  'add-spot': {
+    title: 'Add a Spot to the Malta Map | Malta Map',
+    desc: 'Found somewhere in Malta that is not on the map? Pin it with your photo for the other explorers and earn XP once it is approved.',
+    url: `${BASE_URL}/malta/add-spot/`,
     noindex: true,
   },
   notifications: {

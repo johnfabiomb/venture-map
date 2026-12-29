@@ -51,6 +51,11 @@
         </div>
         <app-share-btn [round]="true" [url]="shareUrl" [shareTitle]="location.title" (shared)="onShared()" />
       </div>
+      @if (tips.current() === 'save-place') {
+        <app-tip-bubble class="tip-save" icon="bookmark" arrow="up"
+          text="Save it so you don't lose it. Your saved places wait for you in Me."
+          action="Save" (acted)="saveFromTip()" (dismissed)="tips.dismiss('save-place')" />
+      }
     </div>
   }
   @let g = gallery();
@@ -76,6 +81,14 @@
 <div class="px-2">
   <div [innerHTML]="location?.description" class="description"></div>
 
+  <!-- Every place has a finder, like every spot: today the creator, whose stamp this map is. -->
+  @if (foundBy(); as f) {
+    <div class="found-by">
+      <span class="found-by__label">Found by</span>
+      <app-post-author [author]="f" />
+    </div>
+  }
+
   <!-- Getting there: where to leave the car or the kayak. The bar's Google Maps button offers these too. -->
   @if (startPins.length || pathDrawn) {
     <section class="getting">
@@ -92,6 +105,32 @@
       }
       @if (pathDrawn) {
         <p class="getting__note"><app-icon name="route" [size]="14" /> The walking path is drawn on the map. Google Maps only shows the pin.</p>
+      }
+    </section>
+  }
+
+  <!-- Also near here: the next place is one swipe away, high on the page where it is seen -->
+  @if (alsoNear.length) {
+    <section class="also">
+      <h3 class="section-title"><app-icon name="compass" [size]="15" /> Also near here</h3>
+      <div class="also__row">
+        @for (n of alsoNear; track n.location.id) {
+          <a class="also__card" [routerLink]="['/malta/locations', n.location.slug]" (click)="onRecommendation(n.location)">
+            <img class="also__img" [src]="n.location.card ?? n.location.thumb ?? n.location.img" [alt]="n.location.title" loading="lazy" width="120" height="150">
+            <span class="also__dist">{{ formatKm(n.km) }}</span>
+            <span class="also__name">{{ n.location.title }}</span>
+          </a>
+        }
+      </div>
+      @if (halfDay) {
+        <a class="also__plan" routerLink="/malta/trip" [queryParams]="{ p: halfDay.slugs }" (click)="onHalfDay()">
+          <span class="also__plan-icon"><app-icon name="route" [size]="18" /></span>
+          <span class="also__plan-text">
+            <span class="also__plan-label">Make a half day of it</span>
+            <span class="also__plan-hint">{{ location?.title }} and {{ halfDay.count - 1 === 1 ? '1 more place' : (halfDay.count - 1) + ' more places' }} within {{ halfDayKm }} km, as a list to save or send</span>
+          </span>
+          <app-icon class="also__plan-go" name="forward" [size]="15" />
+        </a>
       }
     </section>
   }
@@ -127,24 +166,6 @@
     </section>
   }
 
-  @if (closestLocations.length) {
-    <section class="closest-section">
-      <h3 class="section-title"><app-icon name="compass" [size]="15" /> Close by</h3>
-      <div class="closest-list">
-        @for (item of closestLocations; track item.location.id) {
-          <a class="closest-card" [routerLink]="['/malta/locations', item.location.slug]" (click)="onRecommendation(item.location)">
-            <img class="closest-thumb" [src]="item.location.thumb ?? item.location.img" [alt]="item.location.title" loading="lazy">
-            <div class="closest-info">
-              <span class="closest-name">{{ item.location.title }}</span>
-              @if (item.location.tags[0]) { <span class="closest-tag">{{ formatTag(item.location.tags[0]) }}</span> }
-            </div>
-            <span class="closest-dist">{{ item.distanceKm }} km</span>
-            <app-icon class="closest-arrow" name="forward" [size]="14" />
-          </a>
-        }
-      </div>
-    </section>
-  }
 </div>
 
 <!-- Always within thumb reach: sharing your visit leads (it keeps explorers on the map and grows
@@ -152,6 +173,11 @@
 @if (location && spotPin) {
   @let been = beenHere();
   <div class="dock">
+    @if (tips.current() === 'onsite-photo') {
+      <app-tip-bubble class="tip-onsite" icon="camera" arrow="down" arrowSide="start"
+        text="You're here! Add a photo and earn XP."
+        action="Add a photo" (acted)="photoFromTip()" (dismissed)="tips.dismiss('onsite-photo')" />
+    }
     <button type="button" class="dock__been" (click)="openBeenHere()">
       <app-icon name="camera" [size]="18" [stroke]="2.2" />
       <span class="dock__text">

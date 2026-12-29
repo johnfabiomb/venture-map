@@ -69,6 +69,11 @@ export class PassportComponent implements OnInit {
   readonly menu     = signal<{ photo: PlacePhoto; own: boolean } | null>(null);
   readonly sharing  = signal(false);
   readonly notice   = signal<string | null>(null);
+  readonly mateBusy = signal(false);
+  /** Removing a mate takes two taps: one tap is too easy to make by accident on a phone. */
+  readonly confirmRemove = signal(false);
+  /** A guest tapped "Add as Malta Mate": done as soon as they have signed in. */
+  private pendingMate: string | null = null;
 
   readonly myId  = computed(() => this.auth.user()?.id ?? null);
   readonly own   = computed(() => !!this.passport() && this.passport()!.author.id === this.myId());
@@ -115,7 +120,12 @@ export class PassportComponent implements OnInit {
     try {
       const p = await this.community.passport(who);
       this.passport.set(p);
+      this.confirmRemove.set(false);
       this.state.set(p ? 'ready' : 'missing');
+      if (p && this.pendingMate === p.author.id && this.myId() && p.mateStatus !== 'self') {
+        this.pendingMate = null;
+        if (p.mateStatus === 'none' || p.mateStatus === 'added_you') void this.addMate();
+      }
     } catch {
       this.state.set('error');
     }
@@ -132,6 +142,58 @@ export class PassportComponent implements OnInit {
 
   placeTitle(slug: string): string {
     return BY_SLUG.get(slug)?.title ?? slug;
+  }
+
+  firstOf(name: string): string {
+    return name.split(/\s+/)[0];
+  }
+
+  /** The count on the card scrolls to the Top 8 (an anchor alone would change the address). */
+  toMates(event: Event): void {
+    event.preventDefault();
+    document.getElementById('mates')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async addMate(): Promise<void> {
+    const p = this.passport();
+    if (!p || this.mateBusy()) return;
+    if (!this.auth.isLoggedIn()) {
+      this.pendingMate = p.author.id;
+      this.auth.openLoginModal(`Join to add ${this.firstName()} as a Malta Mate`);
+      return;
+    }
+    this.mateBusy.set(true);
+    try {
+      const status = await this.community.addMate(p.author.id);
+      const count = p.mateCount + (status === 'mates' ? 1 : 0);
+      this.passport.update(x => x && ({ ...x, mateStatus: status, mateCount: count }));
+      this.say(status === 'mates' ? `You and ${this.firstName()} are Malta Mates.` : `Added. ${this.firstName()} gets a note to add you back.`);
+    } catch (e) {
+      this.say(e instanceof CommunityError ? e.message : 'Something went wrong.');
+    } finally {
+      this.mateBusy.set(false);
+    }
+  }
+
+  async removeMate(): Promise<void> {
+    const p = this.passport();
+    if (!p || this.mateBusy()) return;
+    if (!this.confirmRemove()) { this.confirmRemove.set(true); return; }
+    this.mateBusy.set(true);
+    try {
+      await this.community.removeMate(p.author.id);
+      const wasMates = p.mateStatus === 'mates';
+      this.passport.update(x => x && ({
+        ...x, mateStatus: 'none', mateCount: Math.max(0, x.mateCount - (wasMates ? 1 : 0)),
+        topMates: x.topMates.filter(m => m.id !== this.myId()),
+      }));
+      this.say(wasMates ? 'Removed from your Malta Mates.' : 'Cancelled.');
+    } catch (e) {
+      this.say(e instanceof CommunityError ? e.message : 'Something went wrong.');
+    } finally {
+      this.mateBusy.set(false);
+      this.confirmRemove.set(false);
+    }
   }
 
   /** The story picture plus the link, through the phone's share sheet (Instagram, WhatsApp...). */

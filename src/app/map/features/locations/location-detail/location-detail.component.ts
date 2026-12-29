@@ -11,19 +11,30 @@ import { AnalyticsService } from '@map/core/services/analytics.service';
 import { UserDataService } from '@map/core/services/user-data.service';
 import { CommunityService } from '@map/core/services/community.service';
 import { InteractionTrackingService } from '@map/core/services/interaction-tracking.service';
+import { TipsService } from '@map/core/services/tips.service';
+import { TipBubbleComponent } from '@map/ui/tip-bubble/tip-bubble.component';
 import { GroupsSectionComponent } from '@map/features/groups/groups-section/groups-section.component';
 import { Experience, Location, MaltaEvent, Provider, MapPoint, MapPointType, Route } from '@map/core/models';
 import { googleMapsPinUrl, haversineM } from '@map/core/utils/geo.utils';
+import { closestPlaces, formatKm, HALF_DAY_EXTRA, HALF_DAY_KM, NearbyPlace } from '@map/core/utils/nearby.util';
 import { getExperiencesNearLocation } from '@map/core/utils/experience.utils';
 import { getEventsNearLocation } from '@map/core/utils/event.utils';
-import { difficultyColor, fmtStatCount, formatArea, getIsland } from '@map/core/utils/location-filter.util';
+import { difficultyColor, fmtStatCount, formatArea } from '@map/core/utils/location-filter.util';
 import { topPlaceNumber } from '@map/pages/top-places/top-places.data';
 import { IconComponent } from '@map/ui/icon/icon.component';
 import { PlaceCommunityComponent } from '@map/features/community/place-community/place-community.component';
+import { PostAuthorComponent } from '@map/features/community/post-author/post-author.component';
 import { locations } from '@assets/locations.json';
 import { providers } from '@assets/providers.json';
 import { events } from '@assets/events.json';
 import { FEATURES } from '../../../feature-flags';
+
+/** How many neighbours the "Also near here" row offers. */
+const ALSO_NEAR = 6;
+/** Reading a place this long without saving it brings the "save it" tip. */
+const SAVE_TIP_AFTER_MS = 10_000;
+/** On the spot, as `mark_visited` counts it for its on-site bonus. */
+const ONSITE_M = 400;
 
 /** Shown as a badge or as the area line already, so not repeated as a tag. */
 const HIDDEN_TAGS = new Set(['gozo', 'comino', 'easy', 'hard', 'hidden']);
@@ -39,7 +50,7 @@ interface GoogleMapsPin {
 @Component({
   selector: 'app-location-detail',
   standalone: true,
-  imports: [RouterLink, ImageGalleryComponent, ExperienceCardComponent, EventCardComponent, ShareButtonComponent, ConfirmPopupComponent, ActionSheetComponent, GroupsSectionComponent, IconComponent, PlaceCommunityComponent],
+  imports: [RouterLink, ImageGalleryComponent, ExperienceCardComponent, EventCardComponent, ShareButtonComponent, ConfirmPopupComponent, ActionSheetComponent, GroupsSectionComponent, IconComponent, PlaceCommunityComponent, TipBubbleComponent, PostAuthorComponent],
   templateUrl: './location-detail.component.html',
   styleUrl: './location-detail.component.scss',
 })
@@ -49,6 +60,8 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
   @Input() userLon: number | null = null;
 
   @Input() activeRouteIndex: number = -1;
+  /** Open the "Been here?" choices as the place opens (the map's tap card sent them here to add a photo). */
+  @Input() askBeenHere = false;
 
   @Output() close = new EventEmitter<void>();
   @Output() experienceSelected = new EventEmitter<Experience>();
@@ -60,6 +73,8 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
 
   readonly features         = FEATURES;
   readonly difficultyColor  = difficultyColor;
+  readonly formatKm         = formatKm;
+  readonly halfDayKm        = HALF_DAY_KM;
 
   /** The place's number in the 30 Places 2026 series, when it is one of them. */
   seriesNumber: number | null = null;
@@ -83,6 +98,8 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
 
   /** The explorers' section below: the bar's "Been here?" choices act through it. */
   readonly placeCommunity = viewChild(PlaceCommunityComponent);
+  /** Who found the place: the creator until places get their own finders. */
+  readonly foundBy = computed(() => this.placeCommunity()?.data()?.foundBy ?? null);
   /**
    * The bar's lead button: an invitation until you have been, then "share your visit", with
    * the best reward it leads to (a photo that verifies the visit pays the most).
@@ -130,6 +147,7 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
     } else {
       this.userDataService.toggleSaveLocation(this.location.slug);
       this.tracking.trackLocation(this.location.slug, 'saved');
+      this.tips.acted('save-place');
     }
   }
 
@@ -162,7 +180,10 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
   confirmingClose = false;
   nearbyMode = false;
   showNearbyPrompt = false;
-  closestLocations: { location: Location; distanceKm: string }[] = [];
+  /** The closest places on the same island, nearest first, for the "Also near here" row. */
+  alsoNear: NearbyPlace[] = [];
+  /** "Make a half day of it": this place and its closest neighbours, as a list to save or send. */
+  halfDay: { slugs: string; count: number } | null = null;
   nearbyExperiences: { experience: Experience; provider: Provider }[] = [];
   nearbyEvents: MaltaEvent[] = [];
   readonly now = new Date();
@@ -183,17 +204,24 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
   private prevRouteIndex: number | null = null;
 
   private readonly analyticsService = inject(AnalyticsService);
+  readonly tips = inject(TipsService);
+  private saveTipTimer?: ReturnType<typeof setTimeout>;
 
   ngOnChanges(): void {
     const location = this.location;
     if (location && location.id !== this.prevLocationId) {
       this.prevLocationId = location.id;
+      this.scheduleSaveTip();
       this.confirmingClose = false;
-      this.sheet = null;
+      this.sheet = this.askBeenHere ? 'been' : null;
       this.nearbyMode = false;
       this.showNearbyPrompt = false;
       this.dismissedNearby = false;
-      this.closestLocations = this.getClosestLocations();
+      this.alsoNear = closestPlaces(location, locations as Location[], ALSO_NEAR);
+      const hop = this.alsoNear.filter(n => n.km <= HALF_DAY_KM).slice(0, HALF_DAY_EXTRA);
+      this.halfDay = hop.length
+        ? { slugs: [location, ...hop.map(n => n.location)].map(l => l.slug).join(','), count: hop.length + 1 }
+        : null;
       this.slug.set(location.slug);
       this.ownImages.set(location.images?.length ? location.images : [location.img]);
       this.seriesNumber = topPlaceNumber(location.id);
@@ -223,6 +251,38 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
       this.buildGoogleMapsPins(location);
     }
     this.checkProximity();
+    this.offerOnsiteTip();
+  }
+
+  /** Someone who has read a place for a while without saving it hears that it can be kept. */
+  private scheduleSaveTip(): void {
+    clearTimeout(this.saveTipTimer);
+    this.tips.leave('save-place');
+    if (!isPlatformBrowser(this.platformId)) return;
+    this.saveTipTimer = setTimeout(() => {
+      if (!this.isSaved && !this.sheet) this.tips.offer('save-place');
+    }, SAVE_TIP_AFTER_MS);
+  }
+
+  /** Standing at the place (within what counts as on the spot): the photo they could take now earns XP. */
+  private offerOnsiteTip(): void {
+    const loc = this.location;
+    if (!loc || this.userLat === null || this.userLon === null) return;
+    if (haversineM(this.userLat, this.userLon, loc.lat, loc.lon) <= ONSITE_M) this.tips.offer('onsite-photo');
+  }
+
+  saveFromTip(): void {
+    this.tips.acted('save-place');
+    if (this.location?.slug && !this.isSaved) {
+      this.userDataService.toggleSaveLocation(this.location.slug);
+      this.tracking.trackLocation(this.location.slug, 'saved');
+    }
+  }
+
+  /** Straight from the tap, so the phone still lets the photo picker open. */
+  photoFromTip(): void {
+    this.tips.acted('onsite-photo');
+    this.beenHerePhoto();
   }
 
   private pendingLeave?: () => void;
@@ -354,14 +414,23 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
 
   /** The card is a real link (so it opens in a new tab and shows its URL); this only records the tap. */
   onRecommendation(loc: Location): void {
-    this.analyticsService.event('recommendation_click', { from_location: this.location?.title, to_location: loc.title });
+    this.analyticsService.event('recommendation_click', { from_location: this.location?.title, to_location: loc.title, via: 'panel' });
+  }
+
+  onHalfDay(): void {
+    this.analyticsService.event('half_day_plan', { from_location: this.location?.title, places: this.halfDay?.count });
   }
 
   formatTag(tag: string): string {
     return tag.split('-').map((w: string) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
   }
 
-  ngOnDestroy(): void { clearTimeout(this.unsaveTimer); }
+  ngOnDestroy(): void {
+    clearTimeout(this.unsaveTimer);
+    clearTimeout(this.saveTipTimer);
+    this.tips.leave('save-place');
+    this.tips.leave('onsite-photo');
+  }
 
   private checkProximity(): void {
     const location = this.location;
@@ -371,19 +440,5 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
     this.showNearbyPrompt = points.some(
       p => haversineM(this.userLat!, this.userLon!, p.lat, p.lon) <= 500
     );
-  }
-
-  private getClosestLocations(): { location: Location; distanceKm: string }[] {
-    const location = this.location;
-    if (!location) return [];
-    const currentIsland = getIsland(location);
-    return (locations as Location[])
-      .filter(l => l.id !== location.id && getIsland(l) === currentIsland)
-      .map(l => ({
-        location: l,
-        distanceKm: (haversineM(location.lat, location.lon, l.lat, l.lon) / 1000).toFixed(1),
-      }))
-      .sort((a, b) => parseFloat(a.distanceKm) - parseFloat(b.distanceKm))
-      .slice(0, 4);
   }
 }

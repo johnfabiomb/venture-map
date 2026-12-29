@@ -1,15 +1,41 @@
-import { ElementRef, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
+import { computed, ElementRef, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { Subject } from 'rxjs';
-import { Experience, EventVenuePin, Location, MapPoint, Provider } from '@map/core/models';
+import { Experience, EventVenuePin, Location, MapPoint, MapSpot, Provider } from '@map/core/models';
 import { PanelResize } from '@map/core/utils/panel-resize.util';
 import { ExperiencePin } from '@map/core/utils/experience.utils';
+import { closestPlaces, NEARBY_MAP_KM, NEARBY_MAP_LIMIT, NearbyPlace } from '@map/core/utils/nearby.util';
+import { locations } from '@assets/locations.json';
 
 export interface BackButton { label: string; accent?: boolean; }
 
 /** Content layers toggleable on the explore map. */
-export type MapLayer = 'gems' | 'experiences' | 'events';
-export interface MapLayers { gems: boolean; experiences: boolean; events: boolean; }
+export type MapLayer = 'gems' | 'experiences' | 'events' | 'spots';
+export interface MapLayers { gems: boolean; experiences: boolean; events: boolean; spots: boolean; }
+
+/**
+ * When explorer spots show on the map: never, once the visitor zooms in past the whole-islands view
+ * (the All view, like the promo pins, so the first look stays calm), or at every zoom (the Spots
+ * chip, a spot's own page, adding one).
+ */
+export type SpotsShown = 'off' | 'zoomed' | 'always';
+
+/** What the pick hint says unless a page picking a point says otherwise (Groups' meeting point is the original use). */
+export const DEFAULT_PICK_LABEL = 'Tap the map to place the meeting point';
+
+/**
+ * "Found something here?": an empty point of the explore map someone tapped, and what is already
+ * there: a spot close by (then the card offers to add to it rather than pin a copy), or a place.
+ */
+export interface TapCard {
+  lat: number;
+  lon: number;
+  place: Location | null;
+  spot: { spot: MapSpot; m: number } | null;
+}
+
+/** A photo picked on the map for a spot; the spot's page picks it up when it opens. */
+export interface SpotPhotoDraft { spotId: string; file: File; at: number; }
 
 interface MapRef {
   updateSize?(): void;
@@ -18,7 +44,7 @@ interface MapRef {
   drawAllRoutes?(): void;
   closeLocation?(): void;
   resetToMalta?(): void;
-  fitVisiblePins?(): void;
+  fitVisiblePins?(padding?: number[]): void;
 }
 
 /**
@@ -43,13 +69,15 @@ export class MapBridgeService {
 
   // ── Map inputs (children write, shell binds to <app-map>) ──
   readonly filters          = signal<string[]>([]);
+  /** Only these places on the map (a shared list); null shows them all. */
+  readonly onlyPlaces       = signal<string[] | null>(null);
   readonly providerPins     = signal<Provider[]>([]);
   /** Experience pins on the explore map, one per experience spot (replaces provider self-pins). */
   readonly experiencePins   = signal<ExperiencePin[]>([]);
   /** Event pins on the map, one per venue (the events page sets these). */
   readonly eventVenuePins   = signal<EventVenuePin[]>([]);
   /** Which content types show on the explore map (single-select bar; all on by default). */
-  readonly mapLayers        = signal<MapLayers>({ gems: true, experiences: true, events: true });
+  readonly mapLayers        = signal<MapLayers>({ gems: true, experiences: true, events: true, spots: true });
   /** Whether location (gem) pins show. Explore follows mapLayers; the events/provider/experience pages turn it off. */
   readonly showGems         = signal(true);
   /** Whether promo pins cluster by proximity. The Events/Deals pages turn it off (show every pin). */
@@ -59,6 +87,33 @@ export class MapBridgeService {
   readonly fitPoint         = signal<{ lat: number; lon: number } | null>(null);
   /** -1 = all routes shown simultaneously; ≥0 = index of the single active route. */
   readonly activeRouteIndex = signal(-1);
+
+  // ── Nearby places (place pages only) ───────────────────────
+  /** The open place whose neighbours the map shows as small photo pins; null off place pages. */
+  readonly nearbyOrigin     = signal<Location | null>(null);
+  /** Its neighbours on the map and in the Nearby chip: one list, so the two always agree. */
+  readonly nearby           = computed((): NearbyPlace[] => {
+    const origin = this.nearbyOrigin();
+    return origin ? closestPlaces(origin, locations as Location[], NEARBY_MAP_LIMIT, NEARBY_MAP_KM) : [];
+  });
+  /** The neighbour tapped on the map, previewed in a card over it. */
+  readonly nearbyPreview    = signal<NearbyPlace | null>(null);
+  /** The map zoomed out to the open place and all its neighbours, with their names. */
+  readonly nearbyExplore    = signal(false);
+
+  // ── Explorer spots ─────────────────────────────────────────
+  readonly spotsShown       = signal<SpotsShown>('off');
+  /** The spot whose page is open, brought into view and highlighted. */
+  readonly focusSpot        = signal<{ id: string; lat: number; lon: number } | null>(null);
+  /** A spot the map list does not hold (an admin opening someone's waiting spot), shown while its page is open. */
+  readonly extraSpot        = signal<MapSpot | null>(null);
+  /** Where a new spot is about to go: the tapped point, or the pin being placed. */
+  readonly draftPin         = signal<{ lat: number; lon: number } | null>(null);
+  /** Only the explore map asks "found something here?" when an empty point is tapped. */
+  readonly tapToAdd         = signal(false);
+  readonly tapCard          = signal<TapCard | null>(null);
+  readonly spotPhotoDraft   = signal<SpotPhotoDraft | null>(null);
+  readonly spotSelected$    = new Subject<MapSpot>();
 
   // ── Panel / UI state ───────────────────────────────────────
   readonly showFilterBar   = signal(false);
@@ -80,6 +135,8 @@ export class MapBridgeService {
   // ── Meeting point pick mode ────────────────────────────────
   /** When true, map clicks emit coordPicked$ instead of selecting locations. */
   readonly pickMode             = signal(false);
+  /** What the hint over the map says while pickMode is on. */
+  readonly pickLabel            = signal(DEFAULT_PICK_LABEL);
   /** Marker position shown on map (set by form after pick, or by group detail). */
   readonly meetingPointMarker   = signal<{ lat: number; lon: number } | null>(null);
 
@@ -123,9 +180,9 @@ export class MapBridgeService {
   closeLocation(): void { this.mapRef?.closeLocation?.(); }
   updateSize():    void { this.mapRef?.updateSize?.(); }
   /** Frame the currently-visible pins. Deferred so the map's inputs reflect the new layer first. */
-  fitVisiblePins(): void {
+  fitVisiblePins(padding?: number[]): void {
     if (!isPlatformBrowser(this.platformId)) return;
-    requestAnimationFrame(() => this.mapRef?.fitVisiblePins?.());
+    requestAnimationFrame(() => this.mapRef?.fitVisiblePins?.(padding));
   }
 
   // ── Panel helpers ──────────────────────────────────────────
@@ -154,6 +211,7 @@ export class MapBridgeService {
     this.selectedLocation.set(null);
     this.fitPoint.set(null);
     this.activeRouteIndex.set(-1);
+    this.resetPlaceViews();
     this.showFilterBar.set(true);
     this.showGems.set(true); // explore effect refines this from mapLayers
     this.clusterPins.set(true);
@@ -162,6 +220,7 @@ export class MapBridgeService {
     this.mapOnly.set(false);
     this.floatingBackBtn.set(backBtn);
     this.clearInterstitial();
+    this.tapToAdd.set(true);
   }
 
   /** /malta/locations/:slug — location detail, map follows the selected location */
@@ -170,6 +229,8 @@ export class MapBridgeService {
     this.selectedLocation.set(location);
     this.fitPoint.set(null);
     this.activeRouteIndex.set(-1);
+    this.resetPlaceViews();
+    this.nearbyOrigin.set(location);
     this.showFilterBar.set(false);
     this.showGems.set(true);
     this.clusterPins.set(true);
@@ -195,6 +256,7 @@ export class MapBridgeService {
     this.filters.set([]);
     this.selectedLocation.set(location);
     this.fitPoint.set(fitPoint);
+    this.resetPlaceViews();
     this.showFilterBar.set(false);
     this.showGems.set(true); // events/provider/experience pages override to false after calling this
     this.clusterPins.set(true); // Events/Deals pages override to false after calling this
@@ -206,6 +268,20 @@ export class MapBridgeService {
     this.floatingBackBtn.set(backBtn);
     this.clearInterstitial();
     this.panel.expand();
+  }
+
+  /** Every mode starts with the whole map: no list filter, no neighbours, no preview, no spot in focus. */
+  private resetPlaceViews(): void {
+    this.onlyPlaces.set(null);
+    this.nearbyOrigin.set(null);
+    this.nearbyPreview.set(null);
+    this.nearbyExplore.set(false);
+    this.spotsShown.set('off');
+    this.focusSpot.set(null);
+    this.extraSpot.set(null);
+    this.draftPin.set(null);
+    this.tapToAdd.set(false);
+    this.tapCard.set(null);
   }
 
   reportGps(coord: { lat: number; lon: number }): void {

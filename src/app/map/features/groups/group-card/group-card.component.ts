@@ -3,7 +3,7 @@ import { CommonModule, DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Group } from '@map/core/models/group.model';
 import { GroupStatus } from '@map/core/models';
-import { MemberAvatarsComponent } from '@map/features/groups/member-avatars/member-avatars.component';
+import { MemberAvatarsComponent } from '@map/ui/member-avatars/member-avatars.component';
 import { UserAvatarComponent } from '@map/ui/user-avatar/user-avatar.component';
 
 @Component({

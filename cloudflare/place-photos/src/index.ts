@@ -3,7 +3,7 @@
  *
  *   GET    /{uid}/{day}-{id}.webp          a place photo (and `_t` thumbnail), public and cached for a year
  *   POST   /photos                         signed-in upload: `photo` + `thumb` (multipart), returns { path, proof }
- *   DELETE /{uid}/{day}-{id}.webp          the author or an admin, once the post is gone from the map database
+ *   DELETE /{uid}/{day}-{id}.webp          the author or an admin, once the place photo or spot is gone from the map database
  *   GET    /avatars/{uid}/{day}-{id}.webp  a profile photo, public and cached for a year
  *   POST   /avatar                         signed-in profile photo: `photo` (multipart), returns { url };
  *                                          it replaces the person's previous one
@@ -139,10 +139,10 @@ async function remove(req: Request, env: Env, path: string, cors: Record<string,
   if (path.split('/')[0] !== uid && !(await rest<boolean>(req, env, 'POST', 'rpc/is_admin'))) {
     return json({ error: 'forbidden' }, 403, cors);
   }
-  // Only after delete_post(): a file the map still shows stays where it is.
-  const rows = await rest<unknown[]>(req, env, 'GET', `place_photos?select=id&path=eq.${encodeURIComponent(path)}`);
-  if (!Array.isArray(rows)) return json({ error: 'network' }, 502, cors);
-  if (rows.length) return json({ error: 'still_posted' }, 409, cors);
+  // Only after delete_post(): a file the map still shows (as a place photo or a spot) stays where it is.
+  const inUse = await rest<boolean>(req, env, 'POST', 'rpc/photo_in_use', { p_path: path });
+  if (typeof inUse !== 'boolean') return json({ error: 'network' }, 502, cors);
+  if (inUse) return json({ error: 'still_posted' }, 409, cors);
   await env.PHOTOS.delete([path, thumbKey(path)]);
   return new Response(null, { status: 204, headers: cors });
 }
@@ -164,11 +164,11 @@ async function callerId(req: Request, env: Env): Promise<string | null> {
 }
 
 /** A PostgREST call made as the caller, so the database's own row security answers it. */
-async function rest<T>(req: Request, env: Env, method: string, route: string): Promise<T | null> {
+async function rest<T>(req: Request, env: Env, method: string, route: string, body: object = {}): Promise<T | null> {
   const r = await fetch(`${env.SUPABASE_URL}/rest/v1/${route}`, {
     method,
     headers: { authorization: req.headers.get('authorization')!, apikey: env.SUPABASE_KEY, 'content-type': 'application/json' },
-    body: method === 'POST' ? '{}' : undefined,
+    body: method === 'POST' ? JSON.stringify(body) : undefined,
   });
   return r.ok ? (await r.json()) as T : null;
 }

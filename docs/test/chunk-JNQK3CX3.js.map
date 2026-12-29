@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["src/app/map/core/utils/spots.util.ts"],
+  "sourcesContent": ["import { MapSpot } from '@map/core/models';\nimport { haversineM } from '@map/core/utils/geo.utils';\n\n/**\n * Two points this close are the same spot: tapping here offers the spot that is already on the\n * map (add your photo, recommend it) rather than pinning a copy. The admin queue flags copies\n * from 150 m, a looser net for a person to judge.\n */\nexport const SAME_SPOT_M = 80;\n\n/** The closest spot within `withinM` of a point, and how far it is (whole metres). Waiting spots count only for their author. */\nexport function spotAt(lat: number, lon: number, spots: readonly MapSpot[], withinM = SAME_SPOT_M): { spot: MapSpot; m: number } | null {\n  let best: { spot: MapSpot; m: number } | null = null;\n  for (const spot of spots) {\n    if (spot.pending && !spot.mine) continue;\n    const m = haversineM(lat, lon, spot.lat, spot.lon);\n    if (m <= withinM && (!best || m < best.m)) best = { spot, m: Math.round(m) };\n  }\n  return best;\n}\n"],
+  "mappings": ";;;;;AAQO,IAAM,cAAc;AAGrB,SAAU,OAAO,KAAa,KAAa,OAA2B,UAAU,aAAW;AAC/F,MAAI,OAA4C;AAChD,aAAW,QAAQ,OAAO;AACxB,QAAI,KAAK,WAAW,CAAC,KAAK;AAAM;AAChC,UAAM,IAAI,WAAW,KAAK,KAAK,KAAK,KAAK,KAAK,GAAG;AACjD,QAAI,KAAK,YAAY,CAAC,QAAQ,IAAI,KAAK;AAAI,aAAO,EAAE,MAAM,GAAG,KAAK,MAAM,CAAC,EAAC;EAC5E;AACA,SAAO;AACT;",
+  "names": []
+}

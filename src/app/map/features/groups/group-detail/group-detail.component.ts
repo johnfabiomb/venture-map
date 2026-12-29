@@ -10,7 +10,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { PanelShellComponent } from '@map/ui/panel-shell/panel-shell.component';
 import { UserAvatarComponent } from '@map/ui/user-avatar/user-avatar.component';
 import { ConfirmPopupComponent } from '@map/ui/confirm-popup/confirm-popup.component';
-import { MemberAvatarsComponent } from '@map/features/groups/member-avatars/member-avatars.component';
+import { MemberAvatarsComponent } from '@map/ui/member-avatars/member-avatars.component';
 import { AppModalComponent } from '@map/ui/modal/app-modal.component';
 import { ShareButtonComponent } from '@map/ui/share-button/share-button.component';
 import { GroupChatComponent } from '@map/features/groups/group-detail/group-chat/group-chat.component';

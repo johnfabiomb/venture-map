@@ -84,6 +84,14 @@ export const mapRoutes: Routes = [
                                 loadComponent: () => import('@map/features/trip/trip.component').then(m => m.TripComponent)
                             },
                             {
+                                path: 'spot',
+                                loadComponent: () => import('@map/features/spots/spot-page/spot-page.component').then(m => m.SpotPageComponent)
+                            },
+                            {
+                                path: 'add-spot',
+                                loadComponent: () => import('@map/features/spots/add-spot/add-spot.component').then(m => m.AddSpotComponent)
+                            },
+                            {
                                 path: 'me',
                                 loadComponent: () => import('@map/features/me/me-page.component').then(m => m.MePageComponent)
                             },

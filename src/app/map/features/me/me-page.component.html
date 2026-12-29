@@ -68,7 +68,7 @@
     } @else {
       <!-- Guest -->
       <div class="me-pitch">
-        <img class="me-pitch__photo" src="/assets/images/profile.webp" alt="" width="56" height="56">
+        <app-explorer-faces />
         <h2 class="me-pitch__title">Join the Malta Map explorers</h2>
         <p class="me-pitch__sub">Free, with Google or your email. It takes ten seconds.</p>
         <app-benefits-list />
@@ -114,6 +114,72 @@
           <p class="me-empty">Been somewhere on the map? Open it and tap "I've been here".</p>
         }
       </section>
+
+      <!-- Spots you found -->
+      <section class="me-sec">
+        <div class="me-sec__head">
+          <h3><app-icon name="camera" [size]="15" /> Spots you found</h3>
+          <a routerLink="/malta/add-spot">Add a spot</a>
+        </div>
+        @if (stats()?.spots?.length) {
+          <div class="me-strip">
+            @for (sp of stats()!.spots; track sp.id) {
+              <a class="me-thumb" routerLink="/malta/spot" [queryParams]="{ id: sp.id }">
+                <img [src]="sp.thumbUrl" [alt]="sp.title" loading="lazy">
+                @if (sp.pending) { <span class="me-thumb__flag" title="Waiting for approval"><app-icon name="clock" [size]="11" [stroke]="2.6" /> Waiting</span> }
+                @else if (sp.hidden) { <span class="me-thumb__flag me-thumb__flag--off">Hidden</span> }
+                @else if (sp.likeCount || sp.commentCount) {
+                  <span class="me-thumb__flag me-thumb__flag--soft">
+                    @if (sp.likeCount) { <app-icon name="thumbsUp" [size]="11" [filled]="true" /> {{ sp.likeCount }} }
+                    @if (sp.commentCount) { <app-icon name="message" [size]="11" /> {{ sp.commentCount }} }
+                  </span>
+                }
+                <span>{{ sp.title }}</span>
+              </a>
+            }
+          </div>
+        } @else if (stats()) {
+          <p class="me-empty">Found somewhere in Malta that's not on the map? Tap that point on the map, or <a routerLink="/malta/add-spot">add a spot</a> with your photo.</p>
+        }
+      </section>
+
+      <!-- Malta Mates: who added you (to add back), then your mates, each a tap from their passport -->
+      @if (mates(); as mm) {
+        <section class="me-sec">
+          <div class="me-sec__head">
+            <h3><app-icon name="users" [size]="15" /> Malta Mates @if (mm.mates.length) { <span class="me-sec__count">{{ mm.mates.length }}</span> }</h3>
+            <a routerLink="/malta/explorers" [queryParams]="{ who: 'mates' }">Mates feed</a>
+          </div>
+          @for (m of mm.addedYou; track m.id) {
+            <div class="me-mate-req">
+              <a class="me-mate-req__who" routerLink="/malta/passport" [queryParams]="{ id: m.id }">
+                <app-user-avatar [photoURL]="m.photo ?? ''" [displayName]="m.name" [level]="m.level" [isAdmin]="m.admin" size="sm" [clickable]="false" />
+                <span><strong>{{ m.name }}</strong> added you</span>
+              </a>
+              <button type="button" class="me-mate-req__add" [disabled]="mateBusy() === m.id" (click)="addBack(m)">Add back</button>
+              <button type="button" class="me-mate-req__no" [disabled]="mateBusy() === m.id" (click)="notNow(m)" aria-label="Not now">
+                <app-icon name="close" [size]="15" />
+              </button>
+            </div>
+          }
+          @if (mm.mates.length) {
+            <div class="me-mates">
+              @for (m of mm.mates; track m.id) {
+                <a class="me-mate" routerLink="/malta/passport" [queryParams]="{ id: m.id }">
+                  <app-user-avatar [photoURL]="m.photo ?? ''" [displayName]="m.name" [level]="m.level" [isAdmin]="m.admin" size="md" [clickable]="false" />
+                  <span>{{ firstOf(m.name) }}</span>
+                </a>
+              }
+            </div>
+          }
+          @if (mm.added.length) {
+            <p class="me-empty">Waiting for {{ mm.added.length === 1 ? firstOf(mm.added[0].name) : mm.added.length + ' explorers' }} to add you back.</p>
+          }
+          @if (mm.mates.length <= 1 && !mm.addedYou.length) {
+            <p class="me-empty">Open an explorer's passport and add them as a Malta Mate. Their new spots and photos show up in your Mates feed.</p>
+          }
+        </section>
+      }
 
       <!-- Invite -->
       @if (userData.referralLink()) {

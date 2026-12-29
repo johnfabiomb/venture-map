@@ -1,6 +1,6 @@
-/** Community: what explorers post about a place (reviews, photos, visits, likes). */
+/** Community: what explorers post about a place (reviews, photos, visits, likes) and the spots they add. */
 
-export type PostType = 'review' | 'photo';
+export type PostType = 'review' | 'photo' | 'spot' | 'spot_photo' | 'comment';
 
 export interface CommunityAuthor {
   id: string;
@@ -71,11 +71,129 @@ export interface PlaceCommunity {
   /** Picked for the place's gallery, in the order an admin picked them. */
   featured: PlacePhoto[];
   reviews: PlaceReview[];
+  /** Who found the place: the map's creator for every place it started with. */
+  foundBy: CommunityAuthor | null;
 }
 
 export type FeedItem =
   | ({ type: 'photo' } & PlacePhoto)
-  | ({ type: 'review' } & PlaceReview);
+  | ({ type: 'review' } & PlaceReview)
+  | ({ type: 'spot' } & FeedSpot)
+  | ({ type: 'spot_photo' } & FeedSpotPhoto);
+
+/**
+ * A spot an explorer added to the map: a photo of somewhere in Malta that is not one of the map's
+ * places, pinned where it was taken. The name is optional; `title` is what to show either way
+ * ("A spot near Golden Bay" when it has none).
+ */
+export interface MapSpot {
+  id: string;
+  lat: number;
+  lon: number;
+  path: string;
+  thumbUrl: string;
+  name: string | null;
+  title: string;
+  /** The closest map place within 3 km, if any. */
+  nearSlug: string | null;
+  likeCount: number;
+  /** Waiting for an admin: only its author (and admins) see it. */
+  pending: boolean;
+  mine: boolean;
+}
+
+export interface SpotComment {
+  id: string;
+  body: string;
+  createdAt: string;
+  mine: boolean;
+  author: CommunityAuthor;
+}
+
+/**
+ * A photo another explorer (or the finder, again) added to a spot, credited to them. Waiting ones
+ * are seen only by their author until an admin approves them.
+ */
+export interface SpotPhoto {
+  id: string;
+  url: string;
+  thumbUrl: string;
+  width: number | null;
+  height: number | null;
+  caption: string;
+  createdAt: string;
+  pending: boolean;
+  mine: boolean;
+  author: CommunityAuthor;
+}
+
+/** One spot's page. */
+export interface SpotDetail extends MapSpot {
+  url: string;
+  width: number | null;
+  height: number | null;
+  note: string;
+  createdAt: string;
+  /** Taken off the map by reports or an admin (only its author and admins can still open it). */
+  hidden: boolean;
+  liked: boolean;
+  author: CommunityAuthor;
+  /** The closest place and how far it is, in metres. */
+  near: { slug: string; title: string; m: number } | null;
+  /** Other explorers' photos of it (and my own waiting ones), oldest first. */
+  photos: SpotPhoto[];
+  comments: SpotComment[];
+}
+
+/** A spot in the Explorers feed: shaped like a photo, with its title and how many comments it has. */
+export interface FeedSpot extends PlacePhoto {
+  title: string;
+  commentCount: number;
+}
+
+/** A photo someone added to a spot, in the feed and the admin queue: shaped like a photo, with the spot it is of. */
+export interface FeedSpotPhoto extends PlacePhoto {
+  spotId: string;
+  title: string;
+}
+
+/** A comment on a spot, as the admin's moderation queue lists it (only reported or hidden ones). */
+export interface QueueComment {
+  id: string;
+  spotId: string;
+  body: string;
+  /** The spot it is on. */
+  title: string;
+  createdAt: string;
+  author: CommunityAuthor;
+}
+
+/** One row of the admin's moderation queue. */
+export type ModerationItem = (
+  | ({ type: 'photo' } & PlacePhoto)
+  | ({ type: 'review' } & PlaceReview)
+  | ({ type: 'spot' } & FeedSpot & {
+      name: string | null; lat: number; lon: number;
+      /** A waiting spot close to one already on the map (within 150 m): maybe a copy of it. */
+      nearSpot: { id: string; title: string; m: number } | null;
+      /** A waiting spot standing on a map place (within 100 m): maybe a photo of that place. */
+      atPlace: { slug: string; title: string; m: number } | null;
+    })
+  | ({ type: 'spot_photo' } & FeedSpotPhoto)
+  | ({ type: 'comment' } & QueueComment)
+) & { hidden: boolean; reports: number };
+
+/** One of my own spots, for the Me page. */
+export interface MySpot {
+  id: string;
+  thumbUrl: string;
+  title: string;
+  pending: boolean;
+  hidden: boolean;
+  likeCount: number;
+  commentCount: number;
+  createdAt: string;
+}
 
 /** The community rating of one place, for lists and pins. */
 export interface PlaceRating {
@@ -114,6 +232,8 @@ export interface MyCommunity {
   photos: number;
   photosPending: number;
   likes: number;
+  /** The spots I added, newest first (waiting ones included). */
+  spots: MySpot[];
 }
 
 /** One explorer's public footprint: the Malta Passport a shared link opens. */
@@ -127,6 +247,33 @@ export interface ExplorerPassport {
   photos: PlacePhoto[];
   photoCount: number;
   reviews: number;
+  /** The spots they found that are on the map. */
+  spots: { id: string; thumbUrl: string; title: string; likeCount: number }[];
+  spotCount: number;
+  /** Map places they found (the creator found every place the map started with). */
+  placesFound: number;
+  /** Where the person looking stands with them. */
+  mateStatus: MateStatus;
+  mateCount: number;
+  /** Their first eight mates, oldest friendship first. */
+  topMates: CommunityAuthor[];
+}
+
+/**
+ * Malta Mates: `mates` once both have added each other; `added` I added them and they have not
+ * added me back; `added_you` the other way round.
+ */
+export type MateStatus = 'self' | 'mates' | 'added' | 'added_you' | 'none';
+
+export type Mate = CommunityAuthor & { since: string };
+
+/** My Malta Mates, and the adds still waiting on one side. */
+export interface MyMates {
+  mates: Mate[];
+  /** Added me; waiting for me to add them back. */
+  addedYou: Mate[];
+  /** I added them; waiting for them. */
+  added: Mate[];
 }
 
 /** One explorer's year on the map (Your Malta Wrapped), read only by its owner. */
@@ -153,6 +300,13 @@ export interface WeeklyQuest {
   xp: number;
   /** The signed-in explorer has already earned it this week. */
   done: boolean;
+}
+
+/** One explorer's face, for the row of avatars on sign-in prompts. */
+export interface ExplorerFace {
+  uid: string;
+  displayName: string;
+  photoURL: string;
 }
 
 export interface LeaderboardEntry {

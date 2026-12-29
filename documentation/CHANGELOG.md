@@ -4,6 +4,24 @@ All notable changes to Venture Map are recorded here.
 
 ---
 
+## 2.5.0 (29 Dec 2026)
+
+### Added (Malta Map: spots explorers add, 29 Dec 2026)
+- **Spots**: an explorer pins somewhere in Malta that is not one of the map's places (a viewpoint, a quiet cove, a street corner) with their photo, at `/malta/add-spot`. A JPEG's own GPS places the pin where it was shot (`core/utils/photo-gps.util.ts`, read on the device before re-encoding drops it); otherwise tap the map or use where you are. Name and note are optional. A spot waits for an admin (only its author sees it, dashed and with a clock), then goes on everyone's map credited "Found by", paying +60 XP (`spot_added`). Its page at `/malta/spot?id=` (prerendered shell, `noindex`) has the photos, a Google Maps pin, the nearest place, comments (author and everyone in the conversation are told) and report/delete. A **Spots** chip in the filter row; in the All view spots join once you zoom in. Round photo pins that never cover a route or a place (`core/utils/photo-pins.ts`). Migration: `supabase/map-migrations/2026-12-29-explorer-spots.sql`.
+- **One spot, everyone's photos**: anyone who has been there adds their photo to the same spot instead of pinning a copy (`spot_photos`, credited, approved the same way, +20 XP once per spot, never on your own spot; 5 per person per spot, 20 a day). On a spot the like reads **Recommend** ("Recommended by 2 explorers").
+- **Duplicates caught at every step**: tapping next to a spot already on the map says "Already on the map: X" with Add your photo / Recommend / Comment, or "It's a different spot"; the add-spot form says so when its pin lands on one; the admin queue flags a waiting spot within 150 m of one (or 100 m of a map place), and "Not approved" then starts a note sending its author to the right page.
+- **The tap card** (Waze style): tap or long-press an empty point of the explore map and it asks "Found a hidden gem here?" (Add a spot here), or offers "Photo of <place>" next to a place, which opens its "Been here?" sheet (`?been=1`, read once and dropped).
+- **Malta Mates** (`2026-12-29-malta-mates.sql`, after the spots one): add an explorer from their passport; once both have added each other you are mates (`add_mate`, `remove_mate`, `my_mates`). The map creator is **everyone's first mate**, added to every new account by a trigger and backfilled once. A passport shows a **Top 8**, the mate count and the mate button (Add / Add back / Remove with a second tap; a guest is asked to join and the add happens after sign-in); Me lists who added you (Add back / Not now), whom you are waiting for, and your mates; Explorers has **Everyone | Your Malta Mates** (`community_feed(..., p_mates)`). A mate's new spot or photo sends a notification, at most one per mate a day.
+- **Found by**: every map place says who found it (`places.found_by`, NULL = the creator, through `_creator()`), and the passport counts the places someone found ("Found 69 places on the map").
+- **Hints from time to time** (`core/services/tips.service.ts`, `ui/tip-bubble/`): save a place you keep reading, add a photo when the phone is at the place, rate a place you just marked, tap the map to add a spot, comment on a spot. One per visit, each once ever, never over a sign-in prompt.
+- **Nearby on place pages**: the closest places on the same island show on the map as small photo pins, and "Also near here" plus "Make a half day of it" (a shared list of the place and its two closest neighbours) sit high on the page (`core/utils/nearby.util.ts`). A place with no route is framed with its neighbours.
+- A shared list can be passed on ("Share this list", with the sender's own invite code) and the map shows only its places, framed.
+
+### Changed (29 Dec 2026)
+- **Sign-in prompts show real explorers' faces** (`ui/explorer-faces/`, from the all-time rankings) instead of the creator's photo; the creator's photo in the welcome popup, the map button and the landing badge is his current one (`assets/images/john-profile.webp`, `assets/landing/john-badge-2026-12.jpg`).
+- `member-avatars` moved from `features/groups/` to `ui/` (used by Groups and the sign-in prompts).
+- The photo Worker asks the database `photo_in_use()` before deleting a file, so a file still shown as a place photo, a spot or a spot photo is never deleted; `delete_post` returns every file of a removed spot (`paths`).
+
 ## 2.4.0 (29 Dec 2026)
 
 ### Added (Malta Map: Your Malta Wrapped and the weekly quest, 29 Dec 2026)

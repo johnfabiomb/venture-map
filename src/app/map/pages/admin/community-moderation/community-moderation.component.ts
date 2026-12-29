@@ -2,24 +2,28 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, output, s
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { locations } from '@assets/locations.json';
-import { FeedItem, Location } from '@map/core/models';
+import { Location, ModerationItem } from '@map/core/models';
 import { CommunityService } from '@map/core/services/community.service';
+import { googleMapsPinUrl } from '@map/core/utils/geo.utils';
 import { IconComponent } from '@map/ui/icon/icon.component';
 import { StarRatingComponent } from '@map/ui/star-rating/star-rating.component';
 
-type QueueItem = FeedItem & { hidden: boolean; reports: number };
+type QueueItem = ModerationItem;
 
-/** What the explorer reads when a photo is not approved and no note is written (the server's default). */
+/** What the explorer reads when a photo or a spot is not approved and no note is written (the server's defaults). */
 const DEFAULT_NOTE = 'Photos need to show the place itself, taken by you. You are welcome to post another one.';
+const DEFAULT_SPOT_NOTE = 'Spots need a photo you took of a place in Malta worth visiting. You are welcome to add another one.';
+const DEFAULT_SPOT_PHOTO_NOTE = 'Photos of a spot need to be ones you took there. You are welcome to add another one.';
 
 const TITLES = new Map((locations as Location[]).map(l => [l.slug, l.title]));
 
 /**
- * The admin's view of what explorers post. Photos waiting for approval come first (oldest
- * first): approving one makes it public and counts as the explorer's verified visit, with
- * its XP; not approving removes it and tells them why. Then reported and hidden posts,
- * because three reports hide a post on their own and only a person can decide to bring it
- * back. Deleting takes back the XP the post earned (done server-side in delete_post).
+ * The admin's view of what explorers post. Photos and spots waiting for approval come first
+ * (oldest first): approving a photo makes it public and counts as the explorer's verified
+ * visit, approving a spot puts it on everyone's map (and can name it), each with its XP; not
+ * approving removes it and tells them why. Then reported and hidden posts and comments,
+ * because three reports hide one on their own and only a person can decide to bring it back.
+ * Deleting takes back the XP the post earned (done server-side in delete_post).
  */
 @Component({
   selector: 'app-community-moderation',
@@ -42,7 +46,99 @@ const TITLES = new Map((locations as Location[]).map(l => [l.slug, l.title]));
       } @else {
         <ul class="cm__list">
           @for (p of visible(); track p.type + p.id) {
-            @if (p.type === 'photo' && p.pending) {
+            @if (p.type === 'spot' && p.pending) {
+              <li class="cm__item cm__item--waiting">
+                <a class="cm__big" [href]="p.url" target="_blank" rel="noopener" title="Open full size">
+                  <img [src]="p.url" alt="" loading="lazy" [style.aspect-ratio]="p.width && p.height ? p.width + ' / ' + p.height : null">
+                </a>
+                <div class="cm__body">
+                  <div class="cm__meta">
+                    <a routerLink="/malta/spot" [queryParams]="{ id: p.id }">New spot · {{ p.title }}</a>
+                    <span>{{ p.author.name }} · {{ p.createdAt | date:'d MMM, HH:mm' }}</span>
+                    <a class="cm__where" [href]="mapsUrl(p.lat, p.lon)" target="_blank" rel="noopener">
+                      <app-icon name="pin" [size]="12" /> {{ p.lat.toFixed(5) }}, {{ p.lon.toFixed(5) }} · check it on Google Maps
+                    </a>
+                  </div>
+                  @if (p.nearSpot; as d) {
+                    <p class="cm__dup"><app-icon name="info" [size]="13" />
+                      <span>{{ d.m }} m from <a routerLink="/malta/spot" [queryParams]="{ id: d.id }">{{ d.title }}</a>, already on the map. If it is the same spot, "Not approved" offers to send them there to add their photo.</span>
+                    </p>
+                  }
+                  @if (p.atPlace; as d) {
+                    <p class="cm__dup"><app-icon name="info" [size]="13" />
+                      <span>{{ d.m }} m from <a [routerLink]="['/malta/locations', d.slug]">{{ d.title }}</a>, a map place. A photo of it belongs on its page, where it also counts as their visit.</span>
+                    </p>
+                  }
+                  @if (p.caption) { <p class="cm__text">{{ p.caption }}</p> }
+                  <div class="cm__flags">
+                    <span class="cm__flag cm__flag--wait"><app-icon name="clock" [size]="11" /> Waiting for approval</span>
+                    @if (p.reports) { <span class="cm__flag cm__flag--warn"><app-icon name="flag" [size]="11" /> {{ p.reports }} report{{ p.reports === 1 ? '' : 's' }}</span> }
+                  </div>
+                  @if (rejecting() === p.id) {
+                    <label class="cm__why">
+                      <span>Tell them why (optional)</span>
+                      <textarea rows="3" maxlength="300" [placeholder]="defaultSpotNote" [value]="note()" (input)="note.set($any($event.target).value)"></textarea>
+                    </label>
+                    <div class="cm__actions">
+                      <button type="button" class="cm__btn" [disabled]="busy() === p.id" (click)="rejecting.set(null)">Back</button>
+                      <button type="button" class="cm__btn cm__btn--danger" [disabled]="busy() === p.id" (click)="reviewSpot(p, false)">
+                        {{ busy() === p.id ? 'Sending...' : 'Not approved, tell them' }}
+                      </button>
+                    </div>
+                  } @else {
+                    <label class="cm__why">
+                      <span>Its name on the map {{ p.name ? '' : '(they left it unnamed)' }}</span>
+                      <input type="text" maxlength="60" [placeholder]="p.title" [value]="spotName()[p.id] ?? p.name ?? ''"
+                        (input)="setSpotName(p.id, $any($event.target).value)">
+                    </label>
+                    <p class="cm__hint">Approving puts it on everyone's map, credited to them (+60 XP for them).</p>
+                    <div class="cm__actions">
+                      <button type="button" class="cm__btn cm__btn--approve" [disabled]="busy() === p.id" (click)="reviewSpot(p, true)">
+                        <app-icon name="check" [size]="14" [stroke]="2.6" /> {{ busy() === p.id ? 'Approving...' : 'Approve' }}
+                      </button>
+                      <button type="button" class="cm__btn" [disabled]="busy() === p.id" (click)="startReject(p)">Not approved</button>
+                    </div>
+                  }
+                </div>
+              </li>
+            } @else if (p.type === 'spot_photo' && p.pending) {
+              <li class="cm__item cm__item--waiting">
+                <a class="cm__big" [href]="p.url" target="_blank" rel="noopener" title="Open full size">
+                  <img [src]="p.url" alt="" loading="lazy" [style.aspect-ratio]="p.width && p.height ? p.width + ' / ' + p.height : null">
+                </a>
+                <div class="cm__body">
+                  <div class="cm__meta">
+                    <a routerLink="/malta/spot" [queryParams]="{ id: p.spotId }">Photo of a spot · {{ p.title }}</a>
+                    <span>{{ p.author.name }} · {{ p.createdAt | date:'d MMM, HH:mm' }}</span>
+                  </div>
+                  @if (p.caption) { <p class="cm__text">{{ p.caption }}</p> }
+                  <div class="cm__flags">
+                    <span class="cm__flag cm__flag--wait"><app-icon name="clock" [size]="11" /> Waiting for approval</span>
+                    @if (p.reports) { <span class="cm__flag cm__flag--warn"><app-icon name="flag" [size]="11" /> {{ p.reports }} report{{ p.reports === 1 ? '' : 's' }}</span> }
+                  </div>
+                  @if (rejecting() === p.id) {
+                    <label class="cm__why">
+                      <span>Tell them why (optional)</span>
+                      <textarea rows="3" maxlength="300" [placeholder]="defaultSpotPhotoNote" [value]="note()" (input)="note.set($any($event.target).value)"></textarea>
+                    </label>
+                    <div class="cm__actions">
+                      <button type="button" class="cm__btn" [disabled]="busy() === p.id" (click)="rejecting.set(null)">Back</button>
+                      <button type="button" class="cm__btn cm__btn--danger" [disabled]="busy() === p.id" (click)="reviewSpotPhoto(p, false)">
+                        {{ busy() === p.id ? 'Sending...' : 'Not approved, tell them' }}
+                      </button>
+                    </div>
+                  } @else {
+                    <p class="cm__hint">Approving adds it to the spot, credited to them (XP the first time they add one to this spot).</p>
+                    <div class="cm__actions">
+                      <button type="button" class="cm__btn cm__btn--approve" [disabled]="busy() === p.id" (click)="reviewSpotPhoto(p, true)">
+                        <app-icon name="check" [size]="14" [stroke]="2.6" /> {{ busy() === p.id ? 'Approving...' : 'Approve' }}
+                      </button>
+                      <button type="button" class="cm__btn" [disabled]="busy() === p.id" (click)="startReject(p)">Not approved</button>
+                    </div>
+                  }
+                </div>
+              </li>
+            } @else if (p.type === 'photo' && p.pending) {
               <li class="cm__item cm__item--waiting">
                 <a class="cm__big" [href]="p.url" target="_blank" rel="noopener" title="Open full size">
                   <img [src]="p.url" alt="" loading="lazy" [style.aspect-ratio]="p.width && p.height ? p.width + ' / ' + p.height : null">
@@ -84,17 +180,24 @@ const TITLES = new Map((locations as Location[]).map(l => [l.slug, l.title]));
               </li>
             } @else {
             <li class="cm__item" [class.is-hidden]="p.hidden">
-              @if (p.type === 'photo') {
+              @if (p.type === 'photo' || p.type === 'spot' || p.type === 'spot_photo') {
                 <a class="cm__photo" [href]="p.url" target="_blank" rel="noopener"><img [src]="p.thumbUrl" alt="" loading="lazy"></a>
               }
               <div class="cm__body">
                 <div class="cm__meta">
-                  <a [routerLink]="['/malta/locations', p.slug]">{{ title(p.slug) }}</a>
+                  @switch (p.type) {
+                    @case ('spot') { <a routerLink="/malta/spot" [queryParams]="{ id: p.id }">Spot · {{ p.title }}</a> }
+                    @case ('spot_photo') { <a routerLink="/malta/spot" [queryParams]="{ id: p.spotId }">Photo of a spot · {{ p.title }}</a> }
+                    @case ('comment') { <a routerLink="/malta/spot" [queryParams]="{ id: p.spotId }">Comment on {{ p.title }}</a> }
+                    @default { <a [routerLink]="['/malta/locations', p.slug]">{{ title(p.slug) }}</a> }
+                  }
                   <span>{{ p.author.name }} · {{ p.createdAt | date:'d MMM, HH:mm' }}</span>
                 </div>
                 @if (p.type === 'review') {
                   <app-star-rating [value]="p.rating" [size]="13" />
                   @if (p.body) { <p class="cm__text">{{ p.body }}</p> }
+                } @else if (p.type === 'comment') {
+                  <p class="cm__text">{{ p.body }}</p>
                 } @else if (p.caption) {
                   <p class="cm__text">{{ p.caption }}</p>
                 }
@@ -143,6 +246,12 @@ const TITLES = new Map((locations as Location[]).map(l => [l.slug, l.title]));
     .cm__meta a { font-size: 13.5px; font-weight: 700; color: var(--color-text-base); text-decoration: none; }
     .cm__text { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--color-text-secondary); overflow-wrap: anywhere; }
     .cm__flags { display: flex; gap: 6px; }
+    .cm__dup {
+      display: flex; align-items: flex-start; gap: 6px; margin: 0; padding: 8px 10px; border-radius: 10px;
+      background: #fdf6e7; color: var(--color-primary-deep); font-size: 12.5px; line-height: 1.45;
+      app-icon { margin-top: 2px; flex-shrink: 0; }
+      a { color: inherit; font-weight: 700; }
+    }
     .cm__flag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--color-bg-muted); font-size: 11px; font-weight: 700; color: var(--color-text-muted); }
     .cm__flag--warn { background: #fdecec; color: #b42318; }
     .cm__actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -164,6 +273,11 @@ const TITLES = new Map((locations as Location[]).map(l => [l.slug, l.title]));
       font: inherit; font-size: 16px; font-weight: 400; line-height: 1.4; resize: vertical; color: var(--color-text-base);
     }
     .cm__btn:disabled { opacity: 0.55; cursor: progress; }
+    .cm__meta a.cm__where { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--color-primary-deep); }
+    .cm__why input {
+      box-sizing: border-box; width: 100%; min-height: 40px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: 10px;
+      font: inherit; font-size: 16px; font-weight: 400; color: var(--color-text-base);
+    }
   `],
 })
 export class CommunityModerationComponent implements OnInit {
@@ -182,6 +296,10 @@ export class CommunityModerationComponent implements OnInit {
   readonly rejecting  = signal<string | null>(null);
   readonly note       = signal('');
   readonly defaultNote = DEFAULT_NOTE;
+  readonly defaultSpotNote = DEFAULT_SPOT_NOTE;
+  readonly defaultSpotPhotoNote = DEFAULT_SPOT_PHOTO_NOTE;
+  /** Names typed for waiting spots, by id, until they are approved. */
+  readonly spotName = signal<Partial<Record<string, string>>>({});
 
   readonly flagged = computed(() => this.items().filter(p => this.isWaiting(p) || p.reports > 0 || p.hidden));
   readonly visible = computed(() => (this.showAll() ? this.items() : this.flagged()));
@@ -203,9 +321,48 @@ export class CommunityModerationComponent implements OnInit {
 
   title(slug: string): string { return TITLES.get(slug) ?? slug; }
 
+  mapsUrl(lat: number, lon: number): string { return googleMapsPinUrl(lat, lon); }
+
+  setSpotName(id: string, name: string): void {
+    this.spotName.update(m => ({ ...m, [id]: name }));
+  }
+
+  /** Approve: on everyone's map under the name given (or theirs), with its XP. Not approved: removed, and told why. */
+  async reviewSpot(p: QueueItem, approve: boolean): Promise<void> {
+    if (p.type !== 'spot') return;
+    this.busy.set(p.id);
+    try {
+      const name = this.spotName()[p.id] ?? '';
+      const { title } = await this.community.adminReviewSpot(p.id, approve, approve ? '' : this.note().trim(), approve ? name : '');
+      this.rejecting.set(null);
+      if (approve) this.items.update(list => list.map(x => (x.id === p.id && x.type === 'spot' ? { ...x, pending: false, title: title ?? x.title } as QueueItem : x)));
+      else this.items.update(list => list.filter(x => !(x.id === p.id && x.type === 'spot')));
+      this.flaggedCount.emit(this.flagged().length);
+    } catch { /* still waiting; the buttons stay */ }
+    finally { this.busy.set(null); }
+  }
+
+  /** A waiting spot that looks like a copy starts with a note that sends its author to the right page. */
   startReject(p: QueueItem): void {
-    this.note.set('');
+    this.note.set(p.type !== 'spot' ? ''
+      : p.nearSpot ? `${p.nearSpot.title} is already on the map. Open it and add your photo there: it shows with your name, and earns XP once approved.`
+      : p.atPlace ? `This is ${p.atPlace.title}, already on the map. Add your photo on its page, where it also counts as your visit.`
+      : '');
     this.rejecting.set(p.id);
+  }
+
+  /** Approve: on the spot, credited, with its XP. Not approved: removed, and told why. */
+  async reviewSpotPhoto(p: QueueItem, approve: boolean): Promise<void> {
+    if (p.type !== 'spot_photo') return;
+    this.busy.set(p.id);
+    try {
+      await this.community.adminReviewSpotPhoto(p.id, approve, approve ? '' : this.note().trim());
+      this.rejecting.set(null);
+      if (approve) this.items.update(list => list.map(x => (x.id === p.id && x.type === 'spot_photo' ? { ...x, pending: false } as QueueItem : x)));
+      else this.items.update(list => list.filter(x => !(x.id === p.id && x.type === 'spot_photo')));
+      this.flaggedCount.emit(this.flagged().length);
+    } catch { /* still waiting; the buttons stay */ }
+    finally { this.busy.set(null); }
   }
 
   /**
@@ -235,7 +392,7 @@ export class CommunityModerationComponent implements OnInit {
   }
 
   private isWaiting(p: QueueItem): boolean {
-    return p.type === 'photo' && p.pending;
+    return (p.type === 'photo' || p.type === 'spot' || p.type === 'spot_photo') && p.pending;
   }
 
   async setHidden(p: QueueItem, hidden: boolean): Promise<void> {

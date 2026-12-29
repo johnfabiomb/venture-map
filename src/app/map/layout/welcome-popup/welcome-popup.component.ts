@@ -19,7 +19,7 @@ import { BenefitsListComponent } from '@map/ui/benefits-list/benefits-list.compo
         <!-- Welcome content: shown on default and IAB email-input states -->
         <ng-container *ngIf="formState() === 'default' || formState() === 'email-input'">
           <div class="wp-header">
-            <img class="wp-photo" src="/assets/images/profile.webp" alt="John Montaño" width="52" height="52" style="flex-shrink:0">
+            <img class="wp-photo" src="/assets/images/john-profile.webp" alt="John Montaño" width="52" height="52" style="flex-shrink:0">
           </div>
           <p class="wp-hey">Hey, I'm John</p>
           <h2 class="wp-title">Enjoying the Malta Map?</h2>

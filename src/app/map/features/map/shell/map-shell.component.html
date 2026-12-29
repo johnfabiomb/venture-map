@@ -20,6 +20,7 @@
       <app-map
         #mapComp
         [activeFilters]="bridge.filters()"
+        [onlyPlaces]="bridge.onlyPlaces()"
         [showGems]="bridge.showGems()"
         [clusterPins]="bridge.clusterPins()"
         [providerPins]="bridge.providerPins()"
@@ -29,11 +30,21 @@
         [fitPoint]="bridge.fitPoint()"
         [pickModeActive]="bridge.pickMode()"
         [meetingPointMarker]="bridge.meetingPointMarker()"
+        [nearbyPlaces]="bridge.nearby()"
+        [nearbyHighlight]="nearbyHighlightId()"
+        [exploreNearby]="bridge.nearbyExplore()"
+        [spots]="spots()"
+        [spotsShown]="bridge.spotsShown()"
+        [focusSpot]="bridge.focusSpot()"
+        [draftPin]="bridge.draftPin()"
+        (spotSelected)="onSpotSelected($event)"
+        (mapLongPress)="openTapCard($event)"
+        (nearbySelected)="onNearbySelected($event)"
         (locationSelected)="bridge.locationSelected$.next($event)"
         (providerPinSelected)="bridge.providerPinSelected$.next($event)"
         (experienceSelected)="bridge.experienceSelected$.next($event)"
         (eventVenueSelected)="bridge.eventVenueSelected$.next($event)"
-        (mapTapped)="onMapTapped()"
+        (mapTapped)="onMapTapped($event)"
         (controlTapped)="onControlTapped()"
         (gpsCoord)="bridge.reportGps($event)"
         (coordPicked)="bridge.coordPicked$.next($event)"
@@ -53,7 +64,7 @@
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
         </svg>
-        Tap the map to place the meeting point
+        {{ bridge.pickLabel() }}
       </div>
 
       <div class="floating-pick-hint" [class.floating-pick-hint--warn]="spotPickWrongTap" *ngIf="bridge.spotPickMode()">
@@ -69,6 +80,18 @@
         [class.show-panel-btn--primary]="isDeals()"
         (click)="bridge.openPanel()">
         <i class="fa" [ngClass]="showPanelBtnIcon()"></i>
+      </button>
+
+      <!-- Nearby: the open place's neighbours, framed and named on the map -->
+      <button
+        *ngIf="bridge.nearby().length && !bridge.pickMode()"
+        type="button"
+        class="nearby-chip"
+        [class.nearby-chip--on]="bridge.nearbyExplore()"
+        [attr.aria-pressed]="bridge.nearbyExplore()"
+        (click)="toggleNearby()">
+        <app-icon [name]="bridge.nearbyExplore() ? 'close' : 'compass'" [size]="14" [stroke]="2.4" />
+        {{ bridge.nearby().length }} nearby
       </button>
 
       <div class="floating-route-tabs" *ngIf="hasMultipleRoutes()">
@@ -88,6 +111,85 @@
         </button>
       </div>
 
+      @if (tips.current() === 'map-add-spot' && !bridge.tapCard()) {
+        <app-tip-bubble class="map-tip" icon="gem"
+          [text]="mapTipText"
+          (dismissed)="tips.dismiss('map-add-spot')" />
+      }
+
+      <!-- "Found something here?": an empty point of the explore map, tapped or long-pressed -->
+      <div class="tap-card" *ngIf="bridge.tapCard() as t" role="dialog" aria-label="Add to the map">
+        <ng-container *ngIf="t.spot as near; else newSpot">
+          <div class="tap-card__head">
+            <img class="tap-card__thumb" [src]="near.spot.thumbUrl" alt="" width="44" height="44">
+            <span class="tap-card__text">
+              <span class="tap-card__title">Already on the map: {{ near.spot.title }}</span>
+              <span class="tap-card__sub">{{ near.m < 10 ? 'Right here' : near.m + ' m from here' }}. {{ near.spot.mine ? 'You found it.' : 'Been there too?' }}</span>
+            </span>
+            <button type="button" class="tap-card__close" aria-label="Close" (click)="closeTapCard()">
+              <app-icon name="close" [size]="16" [stroke]="2.4" />
+            </button>
+          </div>
+          <div class="tap-card__actions">
+            <label *ngIf="!near.spot.pending" class="tap-card__btn tap-card__btn--primary tap-card__file">
+              <input type="file" accept="image/*" (change)="onTapCardPhoto(near.spot, $event)">
+              <app-icon name="camera" [size]="15" [stroke]="2.4" /> {{ near.spot.mine ? 'Add another photo' : 'Add your photo' }}
+            </label>
+            <ng-container *ngIf="!near.spot.mine && !near.spot.pending">
+              <a class="tap-card__btn" routerLink="/malta/spot" [queryParams]="{ id: near.spot.id, do: 'recommend' }" (click)="onTapCardAction('recommend')">
+                <app-icon name="thumbsUp" [size]="15" [stroke]="2.4" /> Recommend
+              </a>
+              <a class="tap-card__btn" routerLink="/malta/spot" [queryParams]="{ id: near.spot.id, do: 'comment' }" (click)="onTapCardAction('comment')">
+                <app-icon name="message" [size]="15" [stroke]="2.4" /> Comment
+              </a>
+            </ng-container>
+            <a *ngIf="near.spot.mine" class="tap-card__btn" routerLink="/malta/spot" [queryParams]="{ id: near.spot.id }" (click)="onTapCardAction('open-spot')">
+              Open your spot
+            </a>
+          </div>
+          <a class="tap-card__other" routerLink="/malta/add-spot" [queryParams]="{ lat: t.lat.toFixed(6), lon: t.lon.toFixed(6), different: near.spot.id }" (click)="onTapCardAction('different')">
+            It's a different spot
+          </a>
+        </ng-container>
+        <ng-template #newSpot>
+        <div class="tap-card__head">
+          <span class="tap-card__icon"><app-icon name="gem" [size]="18" /></span>
+          <span class="tap-card__text">
+            <span class="tap-card__title">Found a hidden gem here?</span>
+            <span class="tap-card__sub">{{ t.place ? 'Right by ' + t.place.title : "Pin it for Malta's explorers" }}</span>
+          </span>
+          <button type="button" class="tap-card__close" aria-label="Close" (click)="closeTapCard()">
+            <app-icon name="close" [size]="16" [stroke]="2.4" />
+          </button>
+        </div>
+        <div class="tap-card__actions">
+          <a class="tap-card__btn tap-card__btn--primary" routerLink="/malta/add-spot"
+            [queryParams]="{ lat: t.lat.toFixed(6), lon: t.lon.toFixed(6) }" (click)="onTapCardAction('spot')">
+            <app-icon name="plus" [size]="15" [stroke]="2.6" /> Add a spot here
+          </a>
+          <a *ngIf="t.place as p" class="tap-card__btn" [routerLink]="['/malta/locations', p.slug]"
+            [queryParams]="{ been: 1 }" (click)="onTapCardAction('photo')">
+            <app-icon name="camera" [size]="15" [stroke]="2.4" /> Photo of {{ p.title }}
+          </a>
+        </div>
+        </ng-template>
+      </div>
+
+      <!-- A nearby place tapped on the map: a look before going there -->
+      <div class="nearby-preview" *ngIf="bridge.nearbyPreview() as n">
+        <a class="nearby-preview__link" [routerLink]="['/malta/locations', n.location.slug]" (click)="onNearbyOpened(n)">
+          <img class="nearby-preview__img" [src]="n.location.thumb ?? n.location.img" alt="" width="52" height="52">
+          <span class="nearby-preview__text">
+            <span class="nearby-preview__name">{{ n.location.title }}</span>
+            <span class="nearby-preview__meta">{{ formatKm(n.km) }} from here · {{ n.location.difficulty }}</span>
+            <span class="nearby-preview__cta">See the place <app-icon name="forward" [size]="12" [stroke]="2.8" /></span>
+          </span>
+        </a>
+        <button type="button" class="nearby-preview__close" aria-label="Close" (click)="bridge.nearbyPreview.set(null)">
+          <app-icon name="close" [size]="14" [stroke]="2.4" />
+        </button>
+      </div>
+
       <div class="offline-pill" *ngIf="!isOnline">
         <span class="offline-dot"></span> Offline: showing the saved map
       </div>
@@ -95,7 +197,7 @@
       <!-- Developer info button — floats below zoom controls -->
       <div class="dev-about-wrap">
         <div class="dev-popup" *ngIf="showDevAbout" (click)="$event.stopPropagation()">
-          <img class="dev-popup__photo" src="/assets/images/profile.webp" alt="John Montaño">
+          <img class="dev-popup__photo" src="/assets/images/john-profile.webp" alt="John Montaño">
           <div class="dev-popup__name">John Montaño</div>
           <div class="dev-popup__tags">
             <span>FPV Drone Pilot</span>
@@ -130,7 +232,7 @@
           <div class="dev-popup__version">v{{ version }}</div>
         </div>
         <button class="dev-about-btn" (click)="toggleDevAbout($event)">
-          <img src="/assets/images/profile.webp" alt="About" width="28" height="28">
+          <img src="/assets/images/john-profile.webp" alt="About" width="28" height="28">
         </button>
       </div>
 

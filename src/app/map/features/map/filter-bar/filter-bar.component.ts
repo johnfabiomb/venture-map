@@ -15,6 +15,7 @@ const CHIPS: Chip[] = [
   { id: 'gems',        icon: 'gem',       label: 'Gems' },
   { id: 'experiences', icon: 'waves',     label: 'Experiences', requiresPromotions: true },
   { id: 'events',      icon: 'ticket',    label: 'Events',      requiresPromotions: true },
+  { id: 'spots',       icon: 'camera',    label: 'Spots' },
   { id: 'cave',        icon: 'mountain',  label: 'Caves' },
   { id: 'beach',       icon: 'sun',       label: 'Beaches' },
   { id: 'historical',  icon: 'landmark',  label: 'Historical' },
@@ -22,11 +23,21 @@ const CHIPS: Chip[] = [
   { id: 'comino',      icon: 'anchor',    label: 'Comino' },
 ];
 
-const TYPE_IDS = ['all', 'gems', 'experiences', 'events'];
+const TYPE_IDS = ['all', 'gems', 'experiences', 'events', 'spots'];
+
+/** Each type chip shows that type alone; a theme shows gems filtered to it. */
+const LAYERS: Record<string, MapLayers> = {
+  all:         { gems: true,  experiences: true,  events: true,  spots: true },
+  gems:        { gems: true,  experiences: false, events: false, spots: false },
+  experiences: { gems: false, experiences: true,  events: false, spots: false },
+  events:      { gems: false, experiences: false, events: true,  spots: false },
+  spots:       { gems: false, experiences: false, events: false, spots: true },
+};
 
 /**
  * The search pill and the filter chips over the map. Events only appear when there is
- * something on: an empty Events filter was a dead end that showed a blank map.
+ * something on: an empty Events filter was a dead end that showed a blank map. Spots (what
+ * explorers added) always have a chip: an empty one still says where your own will go.
  */
 @Component({
   selector: 'app-filter-bar',
@@ -50,24 +61,16 @@ export class FilterBarComponent {
     const f = this.bridge.filters();
     if (f.length) return f[0]; // a gem theme is active
     const l = this.bridge.mapLayers();
-    if (l.gems && l.experiences && l.events) return 'all';
-    if (l.gems && !l.experiences && !l.events) return 'gems';
-    if (l.experiences && !l.gems && !l.events) return 'experiences';
-    if (l.events && !l.gems && !l.experiences) return 'events';
-    return 'all';
+    const match = Object.entries(LAYERS).find(([, v]) =>
+      v.gems === l.gems && v.experiences === l.experiences && v.events === l.events && v.spots === l.spots);
+    return match?.[0] ?? 'all';
   }
 
   isActive(id: string): boolean { return this.selected === id; }
 
   select(id: string): void {
     const isTheme = !TYPE_IDS.includes(id);
-    const layers: MapLayers =
-      id === 'all'         ? { gems: true,  experiences: true,  events: true }
-      : id === 'experiences' ? { gems: false, experiences: true,  events: false }
-      : id === 'events'      ? { gems: false, experiences: false, events: true }
-      : /* gems or a theme */  { gems: true,  experiences: false, events: false };
-
-    this.bridge.mapLayers.set(layers);
+    this.bridge.mapLayers.set(LAYERS[isTheme ? 'gems' : id]);
     this.bridge.filters.set(isTheme ? [id] : []);
     // Frame whatever is now visible — zoom to fit that layer, no more, no less.
     this.bridge.fitVisiblePins();

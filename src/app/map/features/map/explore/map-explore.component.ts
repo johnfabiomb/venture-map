@@ -40,6 +40,8 @@ export class MapExploreComponent implements OnInit {
       this.bridge.showGems.set(layers.gems);
       this.bridge.experiencePins.set(layers.experiences ? getExperiencePins(allProviders) : []);
       this.bridge.eventVenuePins.set(layers.events && FEATURES.EVENTS ? getEventVenuePins(allEvents) : []);
+      // In the All view spots join once zoomed in, like the promo pins; their own chip shows them at every zoom.
+      this.bridge.spotsShown.set(!layers.spots ? 'off' : layers.gems ? 'zoomed' : 'always');
     });
   }
 

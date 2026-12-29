@@ -1,0 +1,123 @@
+<app-panel-shell
+  title="Add a spot"
+  (closeRequested)="close()"
+  (dragStart)="bridge.panel.onDragStart($event)"
+  (dragMove)="bridge.panel.onDragMove($event)"
+  (dragEnd)="bridge.panel.onDragEnd($event)"
+  (bodyDragStart)="bridge.panel.startDrag($event)"
+  (bodyDragMove)="bridge.panel.onDragMove($event)"
+  (bodyDragEnd)="bridge.panel.onDragEnd($event)">
+
+  @if (state() === 'done' && added(); as a) {
+    <div class="as-done">
+      <span class="as-done__icon"><app-icon name="checkCircle" [size]="30" /></span>
+      @if (a.pending) {
+        <p class="as-done__title">Your spot is on its way</p>
+        <p>It's on your map now, marked waiting. Once it's approved everyone sees it, credited to you, and you earn <strong>+60 XP</strong>.</p>
+      } @else {
+        <p class="as-done__title">Your spot is on the map</p>
+        <p>Everyone can see it now, credited to you.</p>
+      }
+      <a class="as-btn as-btn--primary as-btn--wide" routerLink="/malta/spot" [queryParams]="{ id: a.id }">See your spot</a>
+      <button type="button" class="as-btn as-btn--wide" (click)="another()"><app-icon name="plus" [size]="15" /> Add another</button>
+    </div>
+  } @else {
+    <div class="as">
+      <p class="as-lead">Found somewhere in Malta that's not on the map? A secret swim spot, a viewpoint, a perfect photo corner. Pin it with your photo for the other explorers.</p>
+
+      @if (!auth.isLoggedIn()) {
+        <div class="as-guest">
+          <app-icon name="user" [size]="16" />
+          <span>You'll need to <button type="button" (click)="signIn()">sign in</button> to send it. It's free and takes ten seconds.</span>
+        </div>
+      }
+
+      <!-- 1. The photo -->
+      <section class="as-sec">
+        <h2 class="as-sec__title"><span class="as-step">1</span> Your photo</h2>
+        <label class="as-photo" [class.as-photo--set]="preview()">
+          @if (preview(); as url) {
+            <img [src]="url" alt="Your photo of the spot">
+            <span class="as-photo__change"><app-icon name="camera" [size]="14" /> Change photo</span>
+          } @else {
+            <span class="as-photo__empty">
+              <app-icon name="camera" [size]="28" />
+              <strong>Choose a photo</strong>
+              <span>One you took there yourself</span>
+            </span>
+          }
+          <input #picker type="file" accept="image/*" (change)="onFile(picker)" [disabled]="state() === 'sending'">
+        </label>
+      </section>
+
+      <!-- 2. Where it is -->
+      <section class="as-sec">
+        <h2 class="as-sec__title"><span class="as-step">2</span> Where it is</h2>
+        @if (point(); as p) {
+          <div class="as-where" [class.as-where--bad]="outside()">
+            <app-icon name="pin" [size]="16" />
+            <span class="as-where__text">
+              <strong>{{ outside() ? 'Outside Malta' : 'Pinned on the map' }}</strong>
+              <span>{{ outside() ? 'Spots need to be in Malta, Gozo or Comino.' : sourceLabel() }}</span>
+            </span>
+          </div>
+        } @else {
+          <p class="as-hint">Put the pin where the spot is: tap the map, or use where you are if you're there now.</p>
+        }
+        @if (sameSpot(); as same) {
+          <div class="as-dup" role="status">
+            <img class="as-dup__img" [src]="same.spot.thumbUrl" alt="" width="48" height="48">
+            <div class="as-dup__text">
+              <strong>Already on the map: {{ same.spot.title }}</strong>
+              <span>{{ same.m < 10 ? 'Right where your pin is' : same.m + ' m from your pin' }}. Add your photo to it, so explorers find every photo of it in one place.</span>
+              <span class="as-dup__row">
+                <button type="button" class="as-dup__go" (click)="addToSameSpot()">
+                  {{ same.spot.pending ? 'Open your spot' : file() ? (same.spot.mine ? 'Add it to your spot' : 'Add my photo there') : 'Open ' + same.spot.title }}
+                </button>
+                <button type="button" class="as-dup__no" (click)="differentFrom.set(same.spot.id)">It's a different spot</button>
+              </span>
+            </div>
+          </div>
+        } @else {
+          @if (atPlace(); as place) {
+            <p class="as-place">
+              This is right at <a [routerLink]="['/malta/locations', place.slug]" [queryParams]="{ been: 1 }">{{ place.title }}</a>.
+              A photo of it belongs on its page, where it also counts as your visit.
+            </p>
+          }
+        }
+        <div class="as-where__actions">
+          <button type="button" class="as-btn" (click)="picking() ? stopPicking() : startPicking()" [class.as-btn--on]="picking()">
+            <app-icon [name]="picking() ? 'close' : 'map'" [size]="15" /> {{ picking() ? 'Cancel' : point() ? 'Move the pin' : 'Tap the map' }}
+          </button>
+          <button type="button" class="as-btn" (click)="useMyLocation()" [disabled]="locating()">
+            <app-icon name="locate" [size]="15" /> {{ locating() ? 'Finding you...' : 'Use where I am' }}
+          </button>
+        </div>
+      </section>
+
+      <!-- 3. A few words -->
+      <section class="as-sec">
+        <h2 class="as-sec__title"><span class="as-step">3</span> A few words <span class="as-optional">optional</span></h2>
+        <label class="as-field">
+          <span>Name</span>
+          <input type="text" maxlength="60" placeholder="e.g. The hidden rock pool" autocomplete="off"
+            [value]="name()" (input)="name.set($any($event.target).value)">
+        </label>
+        <label class="as-field">
+          <span>What's special about it?</span>
+          <textarea rows="3" maxlength="500" placeholder="The view, the best time to go, how to get there"
+            [value]="note()" (input)="note.set($any($event.target).value)"></textarea>
+        </label>
+      </section>
+
+      @if (error()) { <p class="as-error" role="alert">{{ error() }}</p> }
+
+      <button type="button" class="as-btn as-btn--primary as-btn--wide as-submit" [disabled]="!ready()" (click)="submit()">
+        @if (state() === 'sending') { Adding your spot... }
+        @else { <app-icon name="plus" [size]="16" [stroke]="2.6" /> Add the spot }
+      </button>
+      <p class="as-fine">An admin checks every spot before others see it. +60 XP once it's approved.</p>
+    </div>
+  }
+</app-panel-shell>

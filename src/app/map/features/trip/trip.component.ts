@@ -10,15 +10,19 @@ import { UserDataService } from '@map/core/services/user-data.service';
 import { CommunityService } from '@map/core/services/community.service';
 import { AnalyticsService } from '@map/core/services/analytics.service';
 import { SeoService } from '@map/core/services/seo.service';
-import { parseTrip } from '@map/core/utils/passport.util';
+import { parseTrip, tripLink } from '@map/core/utils/passport.util';
 import { rememberReferral } from '@map/core/utils/referral.util';
 import { PanelShellComponent } from '@map/ui/panel-shell/panel-shell.component';
 import { PlaceRowComponent } from '@map/ui/place-row/place-row.component';
 import { IconComponent } from '@map/ui/icon/icon.component';
+import { ShareButtonComponent } from '@map/ui/share-button/share-button.component';
 
 const ALL = locations as Location[];
 const BY_SLUG = new Map(ALL.map(l => [l.slug, l]));
 const KNOWN = new Set(BY_SLUG.keys());
+// [top, right, bottom, left]: no filter bar here, so less room on top than the explore map needs;
+// enough for the photo pins (which stand above their point), the map buttons and the panel's edge.
+const LIST_FIT_PADDING = [90, 70, 40, 50];
 
 /**
  * A trip list someone shared (`/malta/trip?p=slug,slug&by=CODE`): their places on the map,
@@ -28,7 +32,7 @@ const KNOWN = new Set(BY_SLUG.keys());
 @Component({
   selector: 'app-trip',
   standalone: true,
-  imports: [PanelShellComponent, PlaceRowComponent, IconComponent],
+  imports: [PanelShellComponent, PlaceRowComponent, IconComponent, ShareButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './trip.component.html',
   styleUrl: './trip.component.scss',
@@ -52,6 +56,8 @@ export class TripComponent implements OnInit {
   readonly places = computed(() => this.slugs().map(s => BY_SLUG.get(s)!));
   readonly unsaved = computed(() => this.slugs().filter(s => !this.userData.savedLocations().has(s)));
   readonly title = computed(() => this.owner() ? `${this.owner()}'s Malta list` : 'A Malta list for you');
+  /** Passing the list on carries the sender's own invite code, so it is their invitation now. */
+  readonly shareUrl = computed(() => tripLink(this.slugs(), this.userData.referralCode()));
 
   ngOnInit(): void {
     this.seo.setPage('trip');
@@ -61,6 +67,9 @@ export class TripComponent implements OnInit {
       .subscribe(loc => { if (loc) void this.router.navigate(['/malta/locations', loc.slug]); });
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(q => {
       this.slugs.set(parseTrip(q.get('p'), KNOWN));
+      // The map shows just this list, framed, instead of every place on the island.
+      this.bridge.onlyPlaces.set(this.slugs().length ? this.slugs() : null);
+      this.bridge.fitVisiblePins(LIST_FIT_PADDING);
       const by = q.get('by')?.trim() || null;
       if (by && !this.auth.isLoggedIn()) rememberReferral(by);
       void this.loadOwner(by);
@@ -72,6 +81,10 @@ export class TripComponent implements OnInit {
     if (!code) return;
     const p = await this.community.passport({ code }).catch(() => null);
     if (p && p.author.id !== this.auth.user()?.id) this.owner.set(p.author.name.split(/\s+/)[0]);
+  }
+
+  onShared(): void {
+    this.analytics.event('trip_shared', { places: this.slugs().length });
   }
 
   saveAll(): void {

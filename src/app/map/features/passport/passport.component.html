@@ -48,6 +48,12 @@
               <h1 class="pp-id__name">{{ p.author.name }}</h1>
               <p class="pp-id__level"><app-icon [name]="level().icon" [size]="13" [stroke]="2.4" /> {{ p.author.admin ? 'Map creator' : level().name }} · {{ p.xp | number }} XP</p>
               <p class="pp-id__since">Exploring Malta since {{ p.since | date: 'MMMM y' }}</p>
+              @if (p.placesFound || p.mateCount) {
+                <p class="pp-id__tags">
+                  @if (p.placesFound) { <span class="pp-tag"><app-icon name="compass" [size]="12" /> Found {{ p.placesFound }} {{ p.placesFound === 1 ? 'place' : 'places' }} on the map</span> }
+                  @if (p.mateCount) { <a class="pp-tag" href="#mates" (click)="toMates($event)"><app-icon name="users" [size]="12" /> {{ p.mateCount }} Malta {{ p.mateCount === 1 ? 'Mate' : 'Mates' }}</a> }
+                </p>
+              }
             </div>
           </div>
 
@@ -76,17 +82,63 @@
             @if (referXp()) { <p class="pp-hint"><app-icon name="gift" [size]="14" /> A friend who joins from your link earns you +{{ referXp() }} XP.</p> }
           } @else if (!auth.isLoggedIn()) {
             <div class="pp-actions">
-              <button type="button" class="pp-btn pp-btn--primary" (click)="startOwn()">Start my own Malta Passport</button>
-              <a class="pp-btn" routerLink="/malta">Explore the map</a>
+              <button type="button" class="pp-btn pp-btn--primary" (click)="addMate()"><app-icon name="userPlus" [size]="16" /> Add {{ firstName() }} as a Malta Mate</button>
+              <button type="button" class="pp-btn" (click)="startOwn()">Start my own passport</button>
             </div>
           } @else {
+            @switch (p.mateStatus) {
+              @case ('mates') {
+                <p class="pp-mate-line"><app-icon name="userCheck" [size]="15" /> You and {{ firstName() }} are Malta Mates</p>
+              }
+              @case ('added') {
+                <p class="pp-mate-line pp-mate-line--wait"><app-icon name="clock" [size]="15" /> Added. You are Malta Mates once {{ firstName() }} adds you back.</p>
+              }
+              @case ('added_you') {
+                <p class="pp-mate-line"><app-icon name="userPlus" [size]="15" /> {{ firstName() }} added you as a Malta Mate</p>
+              }
+            }
             <div class="pp-actions">
-              <a class="pp-btn" routerLink="/malta/passport"><app-icon name="award" [size]="16" /> See my passport</a>
+              @if (p.mateStatus === 'none' || p.mateStatus === 'added_you') {
+                <button type="button" class="pp-btn pp-btn--primary" [disabled]="mateBusy()" (click)="addMate()">
+                  <app-icon name="userPlus" [size]="16" /> {{ p.mateStatus === 'added_you' ? 'Add back' : 'Add as Malta Mate' }}
+                </button>
+              } @else if (p.mateStatus === 'mates' || p.mateStatus === 'added') {
+                <button type="button" class="pp-btn" [disabled]="mateBusy()" (click)="removeMate()">
+                  {{ confirmRemove() ? (p.mateStatus === 'mates' ? 'Tap again to remove' : 'Tap again to cancel') : (p.mateStatus === 'mates' ? 'Remove mate' : 'Cancel the add') }}
+                </button>
+              }
+              <a class="pp-btn" routerLink="/malta/passport"><app-icon name="award" [size]="16" /> My passport</a>
             </div>
           }
         </section>
 
         @if (own()) { <app-quest-card /> }
+
+        <!-- Top 8, as on MySpace: the first eight mates, oldest friendship first (the creator is everyone's first). -->
+        @if (p.topMates.length || own()) {
+          <section class="pp-sec" id="mates">
+            <h2 class="pp-sec__title">
+              {{ own() ? 'Your' : firstName() + "'s" }} Malta Mates
+              @if (p.mateCount) { <span class="pp-sec__count">{{ p.mateCount }}</span> }
+              @if (p.mateCount > 8) { <span class="pp-sec__kicker">Top 8</span> }
+            </h2>
+            @if (p.topMates.length) {
+              <ul class="pp-mates">
+                @for (m of p.topMates; track m.id) {
+                  <li>
+                    <a class="pp-mate" routerLink="/malta/passport" [queryParams]="{ id: m.id }">
+                      <app-user-avatar [photoURL]="m.photo ?? ''" [displayName]="m.name" [level]="m.level" [isAdmin]="m.admin" size="lg" [clickable]="false" />
+                      <span class="pp-mate__name">{{ m.id === myId() ? 'You' : firstOf(m.name) }}</span>
+                    </a>
+                  </li>
+                }
+              </ul>
+            }
+            @if (own()) {
+              <p class="pp-note">Open an explorer's passport and add them as a Malta Mate. Once they add you back, their new spots and photos show up in your Mates feed.</p>
+            }
+          </section>
+        }
 
         <section class="pp-sec">
           <h2 class="pp-sec__title">Stamps</h2>
@@ -125,6 +177,21 @@
                   <img [src]="ph.thumbUrl" [alt]="ph.caption || 'Photo of ' + placeTitle(ph.slug)" loading="lazy" decoding="async">
                   @if (ph.featured) { <span class="pp-photo__pick" title="In the place's gallery"><app-icon name="sparkles" [size]="12" /></span> }
                 </button>
+              }
+            </div>
+          </section>
+        }
+
+        @if (p.spots.length) {
+          <section class="pp-sec">
+            <h2 class="pp-sec__title">Spots {{ own() ? 'you' : firstName() }} found <span class="pp-sec__count">{{ p.spotCount }}</span></h2>
+            <p class="pp-note">Places in Malta {{ own() ? 'you' : 'they' }} put on the map for everyone.</p>
+            <div class="pp-photos">
+              @for (sp of p.spots; track sp.id) {
+                <a class="pp-photo pp-spot" routerLink="/malta/spot" [queryParams]="{ id: sp.id }">
+                  <img [src]="sp.thumbUrl" [alt]="sp.title" loading="lazy" decoding="async">
+                  <span class="pp-spot__title">{{ sp.title }}</span>
+                </a>
               }
             </div>
           </section>

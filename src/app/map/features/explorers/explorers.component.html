@@ -14,6 +14,12 @@
 
   @if (view() === 'latest') {
     <app-quest-card />
+    <div class="ex-periods" role="group" aria-label="Whose posts">
+      <button type="button" [class.on]="who() === 'all'" [attr.aria-pressed]="who() === 'all'" (click)="setWho('all')">Everyone</button>
+      <button type="button" [class.on]="who() === 'mates'" [attr.aria-pressed]="who() === 'mates'" (click)="setWho('mates')">
+        <app-icon name="users" [size]="14" /> Your Malta Mates
+      </button>
+    </div>
     @switch (feedState()) {
       @case ('loading') {
         <div class="ex-skel" aria-hidden="true"><span></span><span></span><span></span></div>
@@ -25,7 +31,14 @@
         </div>
       }
       @default {
-        @if (!feed().length) {
+        @if (!feed().length && who() === 'mates') {
+          <div class="ex-state">
+            <span class="ex-state__icon"><app-icon name="users" [size]="26" /></span>
+            <p class="ex-state__title">Nothing from your mates yet</p>
+            <p>Add explorers as Malta Mates from their passport, and their new spots and photos show up here.</p>
+            <a class="ex-btn ex-btn--primary" routerLink="/malta/explorers" [queryParams]="{ tab: 'rankings' }">Find explorers</a>
+          </div>
+        } @else if (!feed().length) {
           <div class="ex-state">
             <span class="ex-state__icon"><app-icon name="camera" [size]="26" /></span>
             <p class="ex-state__title">Nothing posted yet</p>
@@ -40,26 +53,63 @@
                   <app-post-author [author]="item.author" [at]="item.createdAt" />
                   <button type="button" class="ex-icon" (click)="openMenu(item, item.type)" aria-label="More"><app-icon name="more" [size]="17" /></button>
                 </div>
-                <a class="ex-post__place" [routerLink]="['/malta/locations', item.slug]" [queryParams]="{ backTo: 'explorers' }">
-                  <app-icon name="pin" [size]="13" /> {{ placeTitle(item.slug) }}
-                </a>
+                @if (item.type === 'spot') {
+                  <a class="ex-post__place" routerLink="/malta/spot" [queryParams]="{ id: item.id }">
+                    <app-icon name="camera" [size]="13" /> New spot · {{ item.title }}
+                  </a>
+                  <a class="ex-post__photo" routerLink="/malta/spot" [queryParams]="{ id: item.id }"
+                    [style.aspect-ratio]="item.width && item.height ? item.width + ' / ' + item.height : null">
+                    <img [src]="item.url" [alt]="item.title" loading="lazy" decoding="async">
+                  </a>
+                  @if (item.caption) { <p class="ex-post__text text-multiline">{{ item.caption }}</p> }
+                } @else if (item.type === 'spot_photo') {
+                  <a class="ex-post__place" routerLink="/malta/spot" [queryParams]="{ id: item.spotId }">
+                    <app-icon name="camera" [size]="13" /> Photo of a spot · {{ item.title }}
+                  </a>
+                  <a class="ex-post__photo" routerLink="/malta/spot" [queryParams]="{ id: item.spotId }"
+                    [style.aspect-ratio]="item.width && item.height ? item.width + ' / ' + item.height : null">
+                    <img [src]="item.url" [alt]="item.caption || 'Photo of ' + item.title" loading="lazy" decoding="async">
+                  </a>
+                  @if (item.caption) { <p class="ex-post__text text-multiline">{{ item.caption }}</p> }
+                } @else {
+                  <a class="ex-post__place" [routerLink]="['/malta/locations', item.slug]" [queryParams]="{ backTo: 'explorers' }">
+                    <app-icon name="pin" [size]="13" /> {{ placeTitle(item.slug) }}
+                  </a>
+                }
                 @if (item.type === 'photo') {
                   <button type="button" class="ex-post__photo" (click)="viewer.set(item)"
                     [style.aspect-ratio]="item.width && item.height ? item.width + ' / ' + item.height : null">
                     <img [src]="item.url" [alt]="item.caption || 'Photo of ' + placeTitle(item.slug)" loading="lazy" decoding="async">
                   </button>
                   @if (item.caption) { <p class="ex-post__text">{{ item.caption }}</p> }
-                } @else {
+                } @else if (item.type === 'review') {
                   <app-star-rating [value]="item.rating" [size]="14" />
                   <p class="ex-post__text text-multiline">{{ item.body }}</p>
                 }
-                @if (item.author.id !== myId()) {
+                <div class="ex-post__actions">
+                @if (item.type === 'spot_photo') {
+                  <a class="ex-like" routerLink="/malta/spot" [queryParams]="{ id: item.spotId }">
+                    <app-icon name="pin" [size]="15" /> See the spot
+                  </a>
+                } @else if (item.type === 'spot' && item.author.id !== myId()) {
+                  <button type="button" class="ex-like" [class.on]="item.liked" (click)="toggleLike(item, item.type)" [attr.aria-pressed]="item.liked">
+                    <app-icon name="thumbsUp" [size]="15" [filled]="item.liked" /> {{ item.liked ? 'Recommended' : 'Recommend' }}{{ item.likeCount ? ' · ' + item.likeCount : '' }}
+                  </button>
+                } @else if (item.type === 'spot' && item.likeCount) {
+                  <span class="ex-like ex-like--own"><app-icon name="thumbsUp" [size]="15" [filled]="true" /> Recommended by {{ item.likeCount }}</span>
+                } @else if (item.author.id !== myId()) {
                   <button type="button" class="ex-like" [class.on]="item.liked" (click)="toggleLike(item, item.type)" [attr.aria-pressed]="item.liked">
                     <app-icon name="heart" [size]="15" [filled]="item.liked" /> {{ item.likeCount || 'Like' }}
                   </button>
                 } @else if (item.likeCount) {
                   <span class="ex-like ex-like--own"><app-icon name="heart" [size]="15" [filled]="true" /> {{ item.likeCount }} {{ item.likeCount === 1 ? 'like' : 'likes' }}</span>
                 }
+                @if (item.type === 'spot') {
+                  <a class="ex-like" routerLink="/malta/spot" [queryParams]="{ id: item.id }">
+                    <app-icon name="message" [size]="15" /> {{ item.commentCount || 'Comment' }}
+                  </a>
+                }
+                </div>
               </li>
             }
           </ul>

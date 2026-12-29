@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["src/app/map/ui/explorer-faces/explorer-faces.component.ts"],
+  "sourcesContent": ["\n    :host { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 4px; }\n    .ef-mark {\n      width: 44px; height: 44px; border-radius: 50%;\n      display: inline-flex; align-items: center; justify-content: center;\n      background: var(--color-primary); color: #fff;\n    }\n    .ef-line {\n      margin: 0;\n      font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;\n      color: var(--color-primary-deep);\n    }\n  "],
+  "mappings": ";AACI;AAAQ,WAAA;AAAe,kBAAA;AAAwB,eAAA;AAAqB,OAAA;AAAU,iBAAA;;AAC9E,CAAA;AACE,SAAA;AAAa,UAAA;AAAc,iBAAA;AAC3B,WAAA;AAAsB,eAAA;AAAqB,mBAAA;AAC3C,cAAA,IAAA;AAAkC,SAAA;;AAEpC,CAAA;AACE,UAAA;AACA,aAAA;AAAiB,eAAA;AAAkB,kBAAA;AAAwB,kBAAA;AAC3D,SAAA,IAAA;;",
+  "names": []
+}
