@@ -18,6 +18,7 @@ import { IconComponent } from '@map/ui/icon/icon.component';
 import { UserAvatarComponent } from '@map/ui/user-avatar/user-avatar.component';
 import { PhotoViewerComponent } from '@map/features/community/photo-viewer/photo-viewer.component';
 import { PostMenuComponent } from '@map/features/community/post-menu/post-menu.component';
+import { QuestCardComponent } from '@map/ui/quest-card/quest-card.component';
 import { TabBarComponent } from '@map/layout/tab-bar/tab-bar.component';
 
 const ALL = locations as Location[];
@@ -35,7 +36,7 @@ const THIRTY = new Set(TOP_PLACES_2026.map(p => BY_ID.get(p.id)?.slug).filter((s
 @Component({
   selector: 'app-passport',
   standalone: true,
-  imports: [DatePipe, DecimalPipe, RouterLink, IconComponent, UserAvatarComponent, PhotoViewerComponent, PostMenuComponent, TabBarComponent],
+  imports: [DatePipe, DecimalPipe, RouterLink, IconComponent, UserAvatarComponent, PhotoViewerComponent, PostMenuComponent, TabBarComponent, QuestCardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './passport.component.html',
   styleUrl: './passport.component.scss',

@@ -1,0 +1,102 @@
+<div class="wr">
+  <header class="wr-head">
+    <a class="wr-back" routerLink="/malta/me"><app-icon name="back" [size]="15" /> Me</a>
+    <p class="wr-kicker"><span></span> Malta {{ year }} Wrapped</p>
+  </header>
+
+  @switch (state()) {
+    @case ('loading') {
+      <div class="wr-skel" aria-hidden="true"><span class="wr-skel__card"></span><span></span><span></span></div>
+    }
+    @case ('error') {
+      <div class="wr-state">
+        <p>Your year couldn't load.</p>
+        <button type="button" class="wr-btn" (click)="retry()">Try again</button>
+      </div>
+    }
+    @case ('guest') {
+      <section class="wr-card wr-pitch">
+        <h1 class="wr-pitch__title">Your Malta {{ year }}, wrapped</h1>
+        <p class="wr-pitch__lead">How many places you explored this year, the ones you kept coming back to, what kind of explorer that makes you, and how you compare with everyone on the Malta Map.</p>
+        <ul class="wr-pitch__list">
+          <li><app-icon name="compass" [size]="17" /> Your places explored in {{ year }}</li>
+          <li><app-icon name="sparkles" [size]="17" /> Cave Hunter, Sea Seeker or History Buff?</li>
+          <li><app-icon name="share" [size]="17" /> One tap makes a story picture of it</li>
+        </ul>
+        <button type="button" class="wr-btn wr-btn--primary wr-btn--wide" (click)="signIn()">See my Malta {{ year }}</button>
+        <a class="wr-link" routerLink="/malta">Open the map</a>
+      </section>
+    }
+    @default {
+      @if (summary(); as s) {
+        @if (s.opened.length) {
+          <section class="wr-card wr-hero">
+            <p class="wr-hero__who">{{ firstName() }}'s year on the Malta Map</p>
+            <p class="wr-hero__num">{{ s.opened.length }}</p>
+            <p class="wr-hero__label">{{ s.opened.length === 1 ? 'place' : 'places' }} explored in Malta</p>
+            @if (beatLine(); as b) { <p class="wr-hero__beat"><app-icon name="trophy" [size]="16" /> {{ b }}</p> }
+            <div class="wr-stats">
+              <div class="wr-stat"><strong>{{ s.views | number }}</strong><span>times you opened a place</span></div>
+              <div class="wr-stat"><strong>{{ s.saved }}</strong><span>saved for later</span></div>
+              <div class="wr-stat"><strong>{{ s.thirty }}<small>/{{ totalThirty }}</small></strong><span>of the 30 Places</span></div>
+            </div>
+          </section>
+
+          <section class="wr-card wr-type">
+            <span class="wr-type__icon"><app-icon [name]="s.type.icon" [size]="30" [stroke]="1.8" /></span>
+            <p class="wr-type__pre">You're a</p>
+            <h1 class="wr-type__name">{{ s.type.name }}</h1>
+            <p class="wr-type__line">{{ s.type.line }}</p>
+          </section>
+
+          <section class="wr-sec">
+            <h2 class="wr-sec__title">Your top {{ top().length === 1 ? 'place' : top().length }}</h2>
+            <ol class="wr-top">
+              @for (o of top(); track o.location.slug; let i = $index) {
+                <li>
+                  <a class="wr-top__row" [routerLink]="['/malta/locations', o.location.slug]">
+                    <span class="wr-top__rank">{{ i + 1 }}</span>
+                    <img class="wr-top__img" [src]="o.location.thumb ?? o.location.img" [alt]="o.location.title" loading="lazy" width="56" height="56" />
+                    <span class="wr-top__text">
+                      <strong>{{ o.location.title }}</strong>
+                      <span>Opened {{ o.views }} {{ o.views === 1 ? 'time' : 'times' }}{{ o.saved ? ' · saved' : '' }}</span>
+                    </span>
+                    <app-icon name="forward" [size]="15" />
+                  </a>
+                </li>
+              }
+            </ol>
+          </section>
+
+          <div class="wr-actions">
+            <button type="button" class="wr-btn wr-btn--primary wr-btn--wide" [disabled]="sharing()" (click)="share()">
+              <app-icon name="share" [size]="16" /> {{ sharing() ? 'Making your picture...' : 'Share my Malta ' + year }}
+            </button>
+          </div>
+        } @else {
+          <section class="wr-card wr-pitch">
+            <h1 class="wr-pitch__title">Your Malta {{ year + 1 }} starts now</h1>
+            <p class="wr-pitch__lead">You didn't open a place on the map in {{ year }}. Start with the 30 places to visit in Malta, then collect a stamp for every one you get to.</p>
+            <a class="wr-btn wr-btn--primary wr-btn--wide" routerLink="/malta/30-places-2026">See the 30 places</a>
+            <button type="button" class="wr-btn wr-btn--wide" [disabled]="sharing()" (click)="share()">
+              <app-icon name="share" [size]="16" /> Ask your friends: how much of Malta?
+            </button>
+          </section>
+        }
+
+        <a class="wr-next" routerLink="/malta/passport">
+          <span class="wr-next__icon"><app-icon name="footprints" [size]="20" /></span>
+          <span class="wr-next__text">
+            <strong>Make {{ year + 1 }} count</strong>
+            <span>Collect a stamp for every place you visit in your Malta Passport</span>
+          </span>
+          <app-icon name="forward" [size]="15" />
+        </a>
+      }
+    }
+  }
+
+  @if (notice()) { <p class="wr-notice" role="status">{{ notice() }}</p> }
+</div>
+
+<app-tab-bar [fixed]="true" />

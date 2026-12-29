@@ -7,7 +7,7 @@ import { UserDataService } from '@map/core/services/user-data.service';
 import { AnalyticsService } from '@map/core/services/analytics.service';
 import {
   CommunityAuthor, CommunityError, ExplorerPassport, FeedItem, LeaderboardEntry, MyCommunity, PlaceCommunity,
-  PlacePhoto, PlaceRating, PlaceReview, PlaceVisit, PostType, XpResult, XpRule,
+  PlacePhoto, PlaceRating, PlaceReview, PlaceVisit, PostType, WeeklyQuest, WrappedYear, XpResult, XpRule,
 } from '@map/core/models';
 
 type Row = Record<string, unknown>;
@@ -156,6 +156,49 @@ export class CommunityService {
     if (!mine || this.auth.user()?.id !== uid) return;
     this.visitsOwner = uid;
     this.myVisits.set(new Map(mine.visited.map(v => [v.slug, v])));
+  }
+
+  /** This week's quest (null when there is none), read once per account so "done" is theirs. */
+  readonly quest = signal<WeeklyQuest | null>(null);
+  private questOwner: string | null | undefined;
+
+  async loadQuest(force = false): Promise<void> {
+    const uid = this.auth.user()?.id ?? null;
+    if (!force && this.questOwner === uid) return;
+    this.questOwner = uid;
+    try {
+      const d = await this.call<Row | null>('current_quest', {});
+      if ((this.auth.user()?.id ?? null) !== uid) return;
+      this.quest.set(d ? {
+        weekStart: d['week_start'] as string,
+        title: d['title'] as string,
+        blurb: d['blurb'] as string,
+        slugs: (d['slugs'] as string[]) ?? [],
+        xp: Number(d['xp'] ?? 0),
+        done: !!d['done'],
+      } : null);
+    } catch {
+      this.questOwner = undefined;  // try again next time
+    }
+  }
+
+  /** The signed-in explorer's year on the map; null for a guest. */
+  async wrapped(year: number): Promise<WrappedYear | null> {
+    const data = await this.call<Row | null>('my_wrapped', { p_year: year });
+    if (!data) return null;
+    return {
+      year: Number(data['year'] ?? year),
+      since: (data['since'] as string | null) ?? null,
+      places: ((data['places'] as Row[]) ?? []).map(p => ({
+        slug: p['slug'] as string, views: Number(p['views'] ?? 0), saved: !!p['saved'], shared: !!p['shared'],
+      })),
+      explorers: Number(data['explorers'] ?? 0),
+      fewer: Number(data['fewer'] ?? 0),
+      visits: Number(data['visits'] ?? 0),
+      verified: Number(data['verified'] ?? 0),
+      photos: Number(data['photos'] ?? 0),
+      xp: Number(data['xp'] ?? 0),
+    };
   }
 
   /** An explorer's passport by account id or invite code; null when nobody matches. */

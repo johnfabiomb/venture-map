@@ -18,6 +18,7 @@ import { LevelsModalService } from '@map/core/services/levels-modal.service';
 import { EditProfileModalService } from '@map/core/services/edit-profile-modal.service';
 import { SeoService } from '@map/core/services/seo.service';
 import { getNextLevel } from '@map/core/utils/level.utils';
+import { WRAPPED_YEAR, wrappedOpen } from '@map/core/utils/wrapped.util';
 import { version } from '../../../../../package.json';
 
 const ALL = locations as Location[];
@@ -54,6 +55,8 @@ export class MePageComponent implements OnInit {
   readonly version = version;
   readonly facebookGroup = FACEBOOK_GROUP;
   readonly totalPlaces = ALL.length;
+  readonly wrappedYear = WRAPPED_YEAR;
+  readonly wrappedOpen = wrappedOpen();
 
   readonly stats = signal<MyCommunity | null>(null);
   /** The counts could not load: the row is hidden rather than showing zeros that are not true. */

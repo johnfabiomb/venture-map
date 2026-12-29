@@ -4,6 +4,16 @@ All notable changes to Venture Map are recorded here.
 
 ---
 
+## 2.4.0 (29 Dec 2026)
+
+### Added (Malta Map: Your Malta Wrapped and the weekly quest, 29 Dec 2026)
+- **Your Malta 2026 Wrapped** at `/malta/wrapped`: a signed-in explorer's year on the map: how many places they opened, the three they opened most, how many of the 30 Places, how they compare ("more of Malta than 81% of explorers"), and their **explorer type** (Cave Hunter, Sea Seeker, Cliff and Sunset Chaser, Trail Hiker, History Buff or Island Hopper) from the places they opened, weighed against how common each kind is on the map. **Share** draws a 1080 x 1920 story picture on the phone; its link (`/malta/wrapped/?u=CODE`) is an invitation that opens the pitch to see your own. A year with nothing opened shares "How much of Malta will you explore in 2027?" instead of a zero. A gold tile on Me until 1 February. Read through `my_wrapped(p_year)`, which returns only the caller's own rows plus two counts for the comparison. Migration: `supabase/map-migrations/2026-12-29-malta-wrapped.sql`. Share image `assets/og-malta-wrapped.jpg` from `scripts/gen-og-wrapped.js`.
+- **This week in Malta**: a weekly quest of a few places with a theme (`weekly_quests`, planned to the end of April 2027: last sunsets of the year, caves you can walk into, valley walks, forts, a day in Gozo...). A photo posted that week at one of them pays +50 XP once approved, once a week, with a notification. The quest card sits on Explorers and your own passport, and the place bar says "Quest photo · +125 XP" on its places. Migration: `supabase/map-migrations/2026-12-29-weekly-quests.sql`.
+- `core/utils/story-canvas.util.ts`: the drawing helpers both story pictures share.
+
+### Changed (29 Dec 2026)
+- **The map creator is always a Legend** (`2026-12-29-creator-is-legend.sql`): the stored level follows XP for every explorer except the admin, so the passport, posts and rankings show the same top level as the creator's own Me page. Applied to the live database on 29 Dec with John's yes; his account also got a verified stamp for all 69 places (no XP).
+
 ## 2.3.0 (29 Dec 2026)
 
 ### Added (Malta Map: Malta Passport and shared lists, 29 Dec 2026)

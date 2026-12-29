@@ -5,6 +5,8 @@
   margin: 0 auto;
   padding: 24px 16px calc(96px + env(safe-area-inset-bottom));
 }
+// This week's quest sits above the feed, apart from the posts.
+app-quest-card { margin-bottom: 16px; }
 
 // ── Header ───────────────────────────────────────────────────────────────────
 .ex-head { margin-bottom: 16px; }

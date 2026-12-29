@@ -1,4 +1,6 @@
-/** What the passport picture shows. Image addresses must allow canvas use (same site, or CORS). */
+import { CHARCOAL, FONT, GOLD, H, SAFE_TOP, SOFT, W, drawCover, fit, initials, loadImage, roundRect, storyCanvas, text, toJpeg } from '@map/core/utils/story-canvas.util';
+
+/** What the passport picture shows. */
 export interface PassportCardData {
   name: string;
   photo: string | null;
@@ -10,22 +12,13 @@ export interface PassportCardData {
   footer: string;
 }
 
-const W = 1080, H = 1920;
-const GOLD = '#F4A922', CHARCOAL = '#15171c', SOFT = '#cfc8bb';
-const FONT = '"Roboto", "Helvetica Neue", Arial, sans-serif';
-// Instagram covers roughly the top and bottom 250px of a story with its own buttons.
-const SAFE_TOP = 260;
-
 /**
  * Draws a 1080x1920 story picture of an explorer's Malta Passport and returns it as a JPEG.
  * A picture that fails to load (or refuses canvas use) is replaced by initials or left out,
  * so the card is always made.
  */
 export async function renderPassportCard(d: PassportCardData): Promise<Blob> {
-  const canvas = document.createElement('canvas');
-  canvas.width = W; canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
-  await document.fonts?.ready;
+  const { canvas, ctx } = await storyCanvas();
   const [hero, avatar, ...stamps] = await Promise.all([d.hero, d.photo, ...d.stamps.slice(0, 6)].map(loadImage));
 
   ctx.fillStyle = CHARCOAL;
@@ -102,54 +95,5 @@ export async function renderPassportCard(d: PassportCardData): Promise<Blob> {
 
   text(ctx, d.footer, W / 2, 1720, `600 36px ${FONT}`, SOFT);
 
-  return new Promise((resolve, reject) =>
-    canvas.toBlob(b => b ? resolve(b) : reject(new Error('passport card')), 'image/jpeg', 0.9));
-}
-
-function loadImage(src: string | null): Promise<HTMLImageElement | null> {
-  if (!src) return Promise.resolve(null);
-  return new Promise(resolve => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = src;
-  });
-}
-
-function drawCover(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number): void {
-  const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
-  const sw = w / scale, sh = h / scale;
-  ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, x, y, w, h);
-}
-
-function text(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, font: string, color: string, spacing = 0): void {
-  ctx.font = font;
-  ctx.fillStyle = color;
-  if ('letterSpacing' in ctx) (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${spacing}px`;
-  ctx.fillText(s, x, y);
-  if ('letterSpacing' in ctx) (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = '0px';
-}
-
-/** Shortens a long name with an ellipsis so it never runs off the card. */
-function fit(ctx: CanvasRenderingContext2D, s: string, font: string, max: number): string {
-  ctx.font = font;
-  if (ctx.measureText(s).width <= max) return s;
-  let out = s;
-  while (out.length > 1 && ctx.measureText(out + '…').width > max) out = out.slice(0, -1);
-  return out.trimEnd() + '…';
-}
-
-function initials(name: string): string {
-  return name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]!.toUpperCase()).join('') || 'M';
-}
-
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
+  return toJpeg(canvas, 'passport card');
 }

@@ -26,7 +26,7 @@ function tabFor(url: string): TabId {
   if (path.startsWith('/malta/list')) return 'places';
   if (path.startsWith('/malta/30-places')) return 'top';
   if (/^\/malta\/(explorers|leaderboard|passport)(\/|$)/.test(path)) return 'explorers';
-  if (/^\/malta\/(me|saved|notifications|admin)(\/|$)/.test(path)) return 'me';
+  if (/^\/malta\/(me|saved|notifications|admin|wrapped)(\/|$)/.test(path)) return 'me';
   return 'map';
 }
 

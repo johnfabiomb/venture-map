@@ -86,6 +86,8 @@
           }
         </section>
 
+        @if (own()) { <app-quest-card /> }
+
         <section class="pp-sec">
           <h2 class="pp-sec__title">Stamps</h2>
           @if (stamps().length) {

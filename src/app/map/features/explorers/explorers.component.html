@@ -13,6 +13,7 @@
   </header>
 
   @if (view() === 'latest') {
+    <app-quest-card />
     @switch (feedState()) {
       @case ('loading') {
         <div class="ex-skel" aria-hidden="true"><span></span><span></span><span></span></div>

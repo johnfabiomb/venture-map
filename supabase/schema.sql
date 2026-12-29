@@ -881,16 +881,18 @@ RETURNS INTEGER LANGUAGE sql IMMUTABLE AS $$
   END;
 $$;
 
+-- The one exception: the map's creator (role 'admin') has been to every place and always
+-- holds the top level (2026-12-29-creator-is-legend.sql).
 CREATE OR REPLACE FUNCTION public.users_sync_level()
 RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
-  NEW.level := public.level_for_xp(COALESCE(NEW.xp, 0));
+  NEW.level := CASE WHEN NEW.role = 'admin' THEN 6 ELSE public.level_for_xp(COALESCE(NEW.xp, 0)) END;
   RETURN NEW;
 END $$;
 
 DROP TRIGGER IF EXISTS trg_users_sync_level ON public.users;
 CREATE TRIGGER trg_users_sync_level
-  BEFORE INSERT OR UPDATE OF xp ON public.users
+  BEFORE INSERT OR UPDATE OF xp, role ON public.users
   FOR EACH ROW EXECUTE FUNCTION public.users_sync_level();
 
 
@@ -939,6 +941,7 @@ INSERT INTO public.xp_rules (action, xp, once_per_ref, per_ref_cap, daily_cap, c
   ('place_visit_verified', 30, TRUE,  NULL, 300, FALSE, 12, 'Your photo is approved: verified visit (bonus)'),
   ('photo_posted',         25, FALSE, 3,    200, FALSE, 20, 'Post a photo, once approved (3 per place)'),
   ('photo_featured',       50, TRUE,  NULL, 500, FALSE, 21, 'Your photo is picked for the place''s gallery'),
+  ('quest_completed',      50, TRUE,  NULL, NULL, FALSE, 25, 'Weekly quest: your photo from one of its places is approved'),
   ('place_reviewed',       30, TRUE,  NULL, NULL, FALSE, 30, 'Write a review (40+ characters)'),
   ('place_rated',          10, TRUE,  NULL, NULL, FALSE, 31, 'Rate a place'),
   ('like_received',         5, TRUE,  NULL, 50,  FALSE, 40, 'Someone likes your photo or review'),
@@ -966,7 +969,8 @@ DROP INDEX IF EXISTS public.xp_events_once;
 CREATE UNIQUE INDEX xp_events_once ON public.xp_events (user_id, action, ref_id)
   WHERE action IN ('location_viewed','location_saved','place_shared','group_joined','group_created',
                    'group_completed','daily_active','friend_referred','joined_via_referral',
-                   'place_visited','place_visited_onsite','place_visit_verified','photo_featured','place_rated','place_reviewed','like_received');
+                   'place_visited','place_visited_onsite','place_visit_verified','photo_featured','place_rated','place_reviewed','like_received',
+                   'quest_completed');
 CREATE INDEX IF NOT EXISTS xp_events_month ON public.xp_events (earned_at, user_id);
 
 -- Every XP change goes through here: the ledger row and users.xp move together,
@@ -1415,6 +1419,155 @@ RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
 $$;
 REVOKE EXECUTE ON FUNCTION public.explorer_passport(UUID, TEXT) FROM PUBLIC;
 GRANT  EXECUTE ON FUNCTION public.explorer_passport(UUID, TEXT) TO anon, authenticated;
+
+-- Your Malta Wrapped (2026-12-29-malta-wrapped.sql): an explorer's year on the map.
+-- Read only, and only the caller's own year: the places they opened (with how often,
+-- whether they saved or shared them), their stamps, approved photos and XP. How they
+-- compare with everyone else is returned as two counts, never anyone else's rows.
+
+CREATE OR REPLACE FUNCTION public.my_wrapped(p_year INTEGER DEFAULT 2026)
+RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  WITH span AS (
+    SELECT make_timestamptz(p_year, 1, 1, 0, 0, 0, 'Europe/Malta')     AS t0,
+           make_timestamptz(p_year + 1, 1, 1, 0, 0, 0, 'Europe/Malta') AS t1
+  ),
+  -- A place counts for the year when it was opened during it.
+  seen AS (
+    SELECT s.user_id, s.entity_id AS slug, s.view_count, s.save_count, s.share_count
+    FROM user_interaction_stats s, span
+    WHERE s.entity_type = 'location' AND s.view_count > 0
+      AND s.entity_id IN (SELECT slug FROM places)
+      AND COALESCE(s.first_viewed_at, s.last_viewed_at) <  span.t1
+      AND COALESCE(s.last_viewed_at, s.first_viewed_at) >= span.t0
+  ),
+  per_user AS (SELECT user_id, count(*) AS n FROM seen GROUP BY user_id),
+  me AS (SELECT COALESCE((SELECT n FROM per_user WHERE user_id = auth.uid()), 0) AS n)
+  SELECT CASE WHEN auth.uid() IS NULL THEN NULL ELSE jsonb_build_object(
+    'year',   p_year,
+    'since',  (SELECT created_at FROM users WHERE id = auth.uid()),
+    'places', COALESCE((SELECT jsonb_agg(jsonb_build_object('slug', slug, 'views', view_count,
+                                'saved', save_count > 0, 'shared', share_count > 0) ORDER BY view_count DESC, slug)
+                        FROM seen WHERE user_id = auth.uid()), '[]'::jsonb),
+    'explorers', (SELECT count(*) FROM per_user),
+    'fewer',     (SELECT count(*) FROM per_user, me WHERE per_user.n < me.n),
+    'visits',    (SELECT count(*) FROM place_visits v, span WHERE v.user_id = auth.uid() AND v.created_at >= span.t0 AND v.created_at < span.t1),
+    'verified',  (SELECT count(*) FROM place_visits v, span WHERE v.user_id = auth.uid() AND v.verified AND v.created_at >= span.t0 AND v.created_at < span.t1),
+    'photos',    (SELECT count(*) FROM place_photos p, span WHERE p.user_id = auth.uid() AND p.approved_at IS NOT NULL AND p.hidden_at IS NULL
+                                                         AND p.created_at >= span.t0 AND p.created_at < span.t1),
+    'xp',        (SELECT COALESCE(sum(e.xp_gained), 0) FROM xp_events e, span WHERE e.user_id = auth.uid() AND e.xp_gained > 0
+                                                         AND e.earned_at >= span.t0 AND e.earned_at < span.t1)
+  ) END
+  FROM me;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.my_wrapped(INTEGER) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.my_wrapped(INTEGER) TO authenticated;
+
+-- This week in Malta (2026-12-29-weekly-quests.sql): a short list of places a week. A photo
+-- posted that week at one of them pays the quest XP (quest_completed) once it is approved.
+CREATE TABLE IF NOT EXISTS public.weekly_quests (
+  week_start DATE   PRIMARY KEY CHECK (extract(isodow FROM week_start) = 1),  -- a Monday
+  title      TEXT   NOT NULL,
+  blurb      TEXT   NOT NULL,
+  slugs      TEXT[] NOT NULL CHECK (cardinality(slugs) BETWEEN 2 AND 8)
+);
+ALTER TABLE public.weekly_quests ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "weekly_quests: public read" ON public.weekly_quests;
+CREATE POLICY "weekly_quests: public read" ON public.weekly_quests FOR SELECT USING (true);
+REVOKE ALL ON public.weekly_quests FROM anon, authenticated;
+GRANT SELECT ON public.weekly_quests TO anon, authenticated;
+
+-- Winter and spring 2027: walks, caves on foot, sunsets, forts and Gozo; no "swim here"
+-- until the sea warms up. Every slug must be a place the map knows (checked below).
+INSERT INTO public.weekly_quests (week_start, title, blurb, slugs) VALUES
+  ('2026-12-28', 'Last sunsets of the year',      'Watch one of the last sunsets of 2026, or the first of 2027, from the cliffs of the west coast.',
+     ARRAY['dingli-cliffs','migra-l-ferha','rdum-il-qammieh-viewpoint','qarraba-cliffs','ras-id-dawwara']),
+  ('2027-01-04', 'Caves you can walk into',       'No boat and no swim: caves you reach on foot, perfect for a winter morning.',
+     ARRAY['ghar-ir-rih','ghajn-tuffieha-cave','ras-id-dawwara-cave','secret-spot-cliffside-cave-above-pullicino-s-cove','ghar-ic-comb']),
+  ('2027-01-11', 'Valley walks',                  'Malta is at its greenest in winter. Walk one of these valleys and ridges while it lasts.',
+     ARRAY['wied-il-ghasel','babu-valley','wied-il-ghasri','victoria-lines-top-of-the-world','munxar-path']),
+  ('2027-01-18', 'Fortress week',                 'Bastions, forts and harbour views: the stories behind the walls.',
+     ARRAY['fort-of-st-angelo','birgu-vittoriosa','st-michael-bastion','la-guardiola','cittadella-victoria-gozo']),
+  ('2027-01-25', 'Windows and arches',            'Rock windows, arches and passages the sea carved out over thousands of years.',
+     ARRAY['ras-il-mignuna-window','wied-il-mielah-window','tas-simar-natural-arch','blata-tal-melh-rock-passage','ghar-hanex']),
+  ('2027-02-01', 'A day in Gozo',                 'Take the ferry: a citadel, salt pans, a coastal path and a cave with a view.',
+     ARRAY['cittadella-victoria-gozo','gozo-salt-pans-xwejni','fungus-rock','xlendi-tower-coastal-path','tal-mixta-cave']),
+  ('2027-02-08', 'North west cliff walks',        'High cliffs, wide views and hardly anyone around in February.',
+     ARRAY['anchor-bay-popeye-cliffs','rdum-il-qammieh-viewpoint','qarraba-cliffs','blata-tal-melh','ras-id-dawwara']),
+  ('2027-02-15', 'The wild south east',           'Cliffs, a wind cave and quiet coves on the side of Malta most visitors miss.',
+     ARRAY['munxar-path','il-mara','ghar-ir-rih','ghar-hasan-trail-irdum-ta-hal-far','il-kalanka']),
+  ('2027-02-22', 'Gardens and quiet corners',     'Slow down: gardens, a harbour lift and the best benches over the water.',
+     ARRAY['argotti-botanic-gardens','lower-kalkara-gardens','chinese-garden-of-serenity','la-guardiola','bighi-cot-lift']),
+  ('2027-03-01', 'Mġarr''s wild coast',           'Hidden caves, a rock passage and empty beaches below the Mġarr cliffs.',
+     ARRAY['ghajn-tuffieha-cave','secret-spot-cliffside-cave-above-pullicino-s-cove','hidden-rocky-beach-near-gnejna','fomm-ir-rih','blata-tal-melh-rock-passage']),
+  ('2027-03-08', 'Old towns and towers',          'Walk the old streets and climb to the towers that watched the coast.',
+     ARRAY['mdina-the-silent-city','cittadella-victoria-gozo','birgu-vittoriosa','st-marks-tower','xlendi-tower-coastal-path']),
+  ('2027-03-15', 'Comino in the quiet season',    'Comino without the crowds: take the ferry and walk the island.',
+     ARRAY['elephant-rock','il-gebla-l-imtaqqba','natural-window','l-ghar-ta-bla-saqaf','santa-maria-caves-comino']),
+  ('2027-03-22', 'Viewpoints over the sea',       'The highest, widest views of the islands. Go for the light at the end of the day.',
+     ARRAY['dingli-cliffs','victoria-lines-top-of-the-world','ix-xaqqa','rdum-il-qammieh-viewpoint','babu-valley']),
+  ('2027-03-29', 'Gozo''s west',                  'Dwejra and the valleys around it: a rock, a cave that faces it and a fjord.',
+     ARRAY['fungus-rock','cave-facing-fungus-rock','inland-sea','wied-il-mielah-window','wied-il-ghasri']),
+  ('2027-04-05', 'Spring walks',                  'Wild flowers on the paths: the best walks before the summer heat.',
+     ARRAY['wied-il-ghasel','victoria-lines-top-of-the-world','munxar-path','xlendi-tower-coastal-path','qarraba-cliffs']),
+  ('2027-04-12', 'Sea caves from the cliffs',     'See the famous sea caves from above, and plan the swim for summer.',
+     ARRAY['ghar-hanex','mini-inland-sea','ta-kalanka-sea-cave','coral-lagoon','blue-grotto']),
+  ('2027-04-19', 'Spring sunsets',                'Longer days, warmer evenings: the best spots for an April sunset.',
+     ARRAY['migra-l-ferha','dingli-cliffs','ras-id-dawwara','rdum-il-qammieh-viewpoint','xlendi-tower-coastal-path']),
+  ('2027-04-26', 'Pick your summer bay',          'Walk the bays while they are still empty and choose your spot for the summer.',
+     ARRAY['paradise-bay','mistra-bay','imgiebah-beach','hondoq-ir-rummien','ramla-bay-gozo'])
+ON CONFLICT (week_start) DO NOTHING;
+
+DO $$
+DECLARE v_bad TEXT;
+BEGIN
+  SELECT string_agg(DISTINCT s, ', ') INTO v_bad
+  FROM weekly_quests q, unnest(q.slugs) s WHERE s NOT IN (SELECT slug FROM places);
+  -- (skipped while the place list is still empty, as when the schema is built before map-places.sql)
+  IF v_bad IS NOT NULL AND EXISTS (SELECT 1 FROM places) THEN RAISE EXCEPTION 'weekly_quests name places the map does not know: %', v_bad; END IF;
+END $$;
+
+-- This week's quest, or null. The week runs Monday to Sunday in Malta.
+CREATE OR REPLACE FUNCTION public.current_quest()
+RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT jsonb_build_object('week_start', q.week_start, 'title', q.title, 'blurb', q.blurb, 'slugs', to_jsonb(q.slugs),
+           'xp', (SELECT xp FROM xp_rules WHERE action = 'quest_completed'),
+           'done', auth.uid() IS NOT NULL AND EXISTS (SELECT 1 FROM xp_events e WHERE e.user_id = auth.uid()
+                     AND e.action = 'quest_completed' AND e.ref_id = q.week_start::text))
+  FROM weekly_quests q
+  WHERE q.week_start = date_trunc('week', (now() AT TIME ZONE 'Europe/Malta'))::date;
+$$;
+REVOKE EXECUTE ON FUNCTION public.current_quest() FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION public.current_quest() TO anon, authenticated;
+
+-- Whichever way a photo becomes approved (an admin approving it, or an admin's own photo
+-- approved at once), the week it was posted decides the quest.
+CREATE OR REPLACE FUNCTION public.place_photos_quest()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_quest weekly_quests%ROWTYPE;
+  v_gain  INTEGER;
+BEGIN
+  IF NEW.approved_at IS NULL OR NEW.hidden_at IS NOT NULL THEN RETURN NEW; END IF;
+  IF TG_OP = 'UPDATE' AND OLD.approved_at IS NOT NULL THEN RETURN NEW; END IF;
+  SELECT * INTO v_quest FROM weekly_quests
+  WHERE week_start = date_trunc('week', (NEW.created_at AT TIME ZONE 'Europe/Malta'))::date AND NEW.slug = ANY(slugs);
+  IF NOT FOUND THEN RETURN NEW; END IF;
+  v_gain := _grant_xp(NEW.user_id, 'quest_completed', v_quest.week_start::text);
+  IF v_gain > 0 THEN
+    PERFORM _notify(NEW.user_id, 'achievement', format('Weekly quest done: +%s XP', v_gain),
+      format('<p>Your photo of %s completed this week''s quest, <strong>%s</strong>. A new quest starts on Monday.</p>',
+             _html((SELECT title FROM places WHERE slug = NEW.slug)), _html(v_quest.title)),
+      '/malta/passport', 'My passport');
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public.place_photos_quest() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_place_photos_quest ON public.place_photos;
+CREATE TRIGGER trg_place_photos_quest
+  AFTER INSERT OR UPDATE OF approved_at ON public.place_photos
+  FOR EACH ROW EXECUTE FUNCTION public.place_photos_quest();
 
 -- Rate a place, with or without words. One review per person per place; posting
 -- again edits it. Stars pay once, words (40+ characters) pay once more.

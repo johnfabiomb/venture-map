@@ -91,9 +91,12 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
     const pc = this.placeCommunity();
     const photo = pc?.photoReward() ?? 0;
     const rate = pc?.rateReward() ?? 0;
+    // On this week's quest places a photo also pays the quest, until it is done.
+    const q = this.community.quest();
+    const quest = q && !q.done && q.slugs.includes(this.slug() ?? '') ? q.xp : 0;
     return {
       label: pc?.mine()?.visited ? 'Share your visit' : 'Been here?',
-      hint: photo ? `Add your photo · +${photo} XP` : rate ? `Rate it · +${rate} XP` : 'Photo or review',
+      hint: quest ? `Quest photo · +${photo + quest} XP` : photo ? `Add your photo · +${photo} XP` : rate ? `Rate it · +${rate} XP` : 'Photo or review',
     };
   });
   /** The place's own photos, then the explorers' photos an admin picked, each credited. */
@@ -210,6 +213,7 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
         const srcs = location.images?.length ? location.images : [location.img];
         srcs.forEach(src => { new Image().src = src; });
         void this.community.loadRatings();
+        void this.community.loadQuest();
       }
 
       this.prevRouteIndex = null;

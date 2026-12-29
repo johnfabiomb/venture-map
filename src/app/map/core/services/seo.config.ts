@@ -13,7 +13,7 @@ export interface SeoConfig {
 
 export type SeoPage =
   | 'map' | 'list' | 'deals' | 'events' | 'pay' | 'pay-success' | 'plan'
-  | 'privacy' | 'cookies' | 'about' | 'contact' | 'groups' | 'explorers' | 'passport' | 'trip' | 'notifications' | 'me' | 'saved' | 'not-found';
+  | 'privacy' | 'cookies' | 'about' | 'contact' | 'groups' | 'explorers' | 'passport' | 'wrapped' | 'trip' | 'notifications' | 'me' | 'saved' | 'not-found';
 
 export const DEFAULT_SEO: SeoConfig = {
   title: 'Malta Map - Hidden Gems, Caves & Secret Spots | Free Interactive Map',
@@ -106,6 +106,14 @@ export const PAGE_SEO: Record<SeoPage, SeoConfig> = {
     url: `${BASE_URL}/malta/passport/`,
     image: `${BASE_URL}/assets/og-malta-passport.jpg`,
     imageAlt: 'Malta Passport: a stamp for every place explored in Malta',
+  },
+  wrapped: {
+    title: 'Your Malta 2026 Wrapped | Malta Map',
+    desc: 'Your year on the Malta Map: how many places in Malta and Gozo you explored, your top places, what kind of explorer you are, and a story picture to share.',
+    url: `${BASE_URL}/malta/wrapped/`,
+    image: `${BASE_URL}/assets/og-malta-wrapped.jpg`,
+    imageAlt: 'Your Malta 2026 Wrapped on the Malta Map',
+    noindex: true,
   },
   trip: {
     title: 'A Malta Trip List for You | Malta Map',

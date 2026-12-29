@@ -16,6 +16,7 @@ import { UserAvatarComponent } from '@map/ui/user-avatar/user-avatar.component';
 import { PostAuthorComponent } from '@map/features/community/post-author/post-author.component';
 import { PhotoViewerComponent } from '@map/features/community/photo-viewer/photo-viewer.component';
 import { PostMenuComponent } from '@map/features/community/post-menu/post-menu.component';
+import { QuestCardComponent } from '@map/ui/quest-card/quest-card.component';
 import { TabBarComponent } from '@map/layout/tab-bar/tab-bar.component';
 
 type View = 'latest' | 'rankings';
@@ -31,7 +32,7 @@ const TITLES = new Map((locations as Location[]).map(l => [l.slug, l.title]));
 @Component({
   selector: 'app-explorers',
   standalone: true,
-  imports: [DecimalPipe, RouterLink, IconComponent, StarRatingComponent, UserAvatarComponent, PostAuthorComponent, PhotoViewerComponent, PostMenuComponent, TabBarComponent],
+  imports: [DecimalPipe, RouterLink, IconComponent, StarRatingComponent, UserAvatarComponent, PostAuthorComponent, PhotoViewerComponent, PostMenuComponent, TabBarComponent, QuestCardComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './explorers.component.html',
   styleUrl: './explorers.component.scss',

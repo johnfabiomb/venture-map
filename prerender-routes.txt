@@ -99,4 +99,5 @@
 /malta/explorers
 /malta/passport
 /malta/trip
+/malta/wrapped
 /malta/locations/hidden-pool-qala

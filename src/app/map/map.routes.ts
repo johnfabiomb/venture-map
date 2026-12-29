@@ -120,6 +120,10 @@ export const mapRoutes: Routes = [
                         path: 'passport',
                         loadComponent: () => import('@map/features/passport/passport.component').then(m => m.PassportComponent)
                     },
+                    {
+                        path: 'wrapped',
+                        loadComponent: () => import('@map/features/wrapped/wrapped.component').then(m => m.WrappedComponent)
+                    },
                     // The rankings moved into Explorers; old links and shares land on that tab.
                     {
                         path: 'leaderboard',

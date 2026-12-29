@@ -129,6 +129,32 @@ export interface ExplorerPassport {
   reviews: number;
 }
 
+/** One explorer's year on the map (Your Malta Wrapped), read only by its owner. */
+export interface WrappedYear {
+  year: number;
+  since: string | null;
+  /** Places opened during the year, most opened first. */
+  places: { slug: string; views: number; saved: boolean; shared: boolean }[];
+  /** Explorers who opened at least one place that year, and how many of them opened fewer than you. */
+  explorers: number;
+  fewer: number;
+  visits: number;
+  verified: number;
+  photos: number;
+  xp: number;
+}
+
+/** This week in Malta: a short list of places; an approved photo from one of them, posted this week, pays `xp`. */
+export interface WeeklyQuest {
+  weekStart: string;
+  title: string;
+  blurb: string;
+  slugs: string[];
+  xp: number;
+  /** The signed-in explorer has already earned it this week. */
+  done: boolean;
+}
+
 export interface LeaderboardEntry {
   rank: number;
   userId: string;

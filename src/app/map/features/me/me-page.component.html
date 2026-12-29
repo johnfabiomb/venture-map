@@ -44,6 +44,16 @@
           <div class="me-stat"><strong>@if (s) { {{ s.likes }} } @else { <span class="me-stat__wait"></span> }</strong><span>likes</span></div>
         </div>
       }
+      @if (wrappedOpen) {
+        <a class="me-wrapped" routerLink="/malta/wrapped">
+          <span class="me-wrapped__icon"><app-icon name="sparkles" [size]="20" /></span>
+          <span class="me-wrapped__text">
+            <strong>Your Malta {{ wrappedYear }} Wrapped</strong>
+            <span>Your year on the map, and what kind of explorer you are</span>
+          </span>
+          <app-icon class="me-link__chev" name="forward" [size]="15" />
+        </a>
+      }
       <a class="me-passport" routerLink="/malta/passport">
         <span class="me-passport__icon"><app-icon name="award" [size]="20" /></span>
         <span class="me-passport__text">
