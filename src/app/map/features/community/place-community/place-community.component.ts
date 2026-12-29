@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, OnDestroy, PLATFORM_ID, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, OnDestroy, PLATFORM_ID, afterNextRender, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CommunityService } from '@map/core/services/community.service';
@@ -19,9 +19,11 @@ const REVIEW_XP_CHARS = 40;
 interface MenuTarget { type: PostType; id: string; own: boolean; }
 
 /**
- * "From explorers" on a place page: the community rating, "I've been here" (with an
- * on-the-spot bonus), a review, photos and likes. Guests see everything; any action
- * asks them to sign in, saying what for.
+ * "From explorers" on a place page: the community rating, your photo (the proof of a
+ * visit: once an admin approves it, the place counts as a verified visit), "I've been
+ * here" (with an on-the-spot bonus), a review, photos and likes. Guests see everything;
+ * any action asks them to sign in, saying what for. The place page's "Been here?" bar
+ * button drives the same actions through choosePhoto(), startRating() and markVisited().
  */
 @Component({
   selector: 'app-place-community',
@@ -44,8 +46,12 @@ export class PlaceCommunityComponent implements OnDestroy {
   readonly auth               = inject(AuthService);
   private readonly userData   = inject(UserDataService);
   private readonly platformId = inject(PLATFORM_ID);
+  private readonly injector   = inject(Injector);
 
   private readonly fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
+  private readonly sectionEl = viewChild<ElementRef<HTMLElement>>('section');
+  private readonly rateEl    = viewChild<ElementRef<HTMLElement>>('rateBox');
+  private readonly draftEl   = viewChild<ElementRef<HTMLElement>>('draftBox');
 
   readonly data    = signal<PlaceCommunity | null>(null);
   readonly loading = signal(true);
@@ -63,6 +69,8 @@ export class PlaceCommunityComponent implements OnDestroy {
 
   readonly viewerIndex = signal<number | null>(null);
   readonly menu = signal<MenuTarget | null>(null);
+  /** Briefly true when "Rate it" was picked from the bar, to point at the stars. */
+  readonly rateCalled = signal(false);
 
   readonly isAdmin = this.userData.isAdmin;
   readonly myId = computed(() => this.auth.user()?.id ?? null);
@@ -80,11 +88,33 @@ export class PlaceCommunityComponent implements OnDestroy {
 
   readonly bodyLeft = computed(() => Math.max(0, REVIEW_XP_CHARS - this.draftBody().trim().length));
   readonly mine = computed(() => this.data()?.mine ?? null);
+
+  /**
+   * What my next photo pays once approved: the photo (three per place), plus, the first
+   * time, the visit (unless already marked) and the verified-visit bonus. A photo already
+   * waiting has the bonus spoken for.
+   */
+  readonly photoReward = computed(() => {
+    const x = this.xp(), m = this.mine();
+    const photo = !m || m.photoXpLeft > 0 ? x('photo_posted') : 0;
+    if (m && (m.verified || m.pendingPhotos > 0)) return photo;
+    return photo + (m?.visited ? 0 : x('place_visited')) + x('place_visit_verified');
+  });
+  /** What "I've been here" pays now: the visit, plus the on-the-spot bonus within 400 m. */
+  readonly visitReward = computed(() => {
+    const x = this.xp(), m = this.mine();
+    if (m?.visited) return m.onsite || !this.near() ? 0 : x('place_visited_onsite');
+    return x('place_visited') + (this.near() ? x('place_visited_onsite') : 0);
+  });
+  readonly rateReward = computed(() => this.mine()?.review ? 0 : this.xp()('place_rated'));
+  /** My photo would verify the visit: nothing verified it yet and none of mine is waiting. */
+  readonly photoVerifies = computed(() => { const m = this.mine(); return !m || (!m.verified && !m.pendingPhotos); });
   /** Reviews with words first: a bare star rating says less than a sentence. */
   readonly reviews = computed(() => (this.data()?.reviews ?? []).filter(r => r.body.trim()));
   readonly menuNoun = computed(() => this.menu()?.type ?? 'photo');
 
   private noticeTimer?: ReturnType<typeof setTimeout>;
+  private rateTimer?: ReturnType<typeof setTimeout>;
   private loadSeq = 0;
   private loadedSlug: string | null = null;
 
@@ -100,8 +130,14 @@ export class PlaceCommunityComponent implements OnDestroy {
 
   ngOnDestroy(): void {
     clearTimeout(this.noticeTimer);
+    clearTimeout(this.rateTimer);
     const draft = this.photoDraft();
     if (draft) URL.revokeObjectURL(draft.preview);
+  }
+
+  /** Scrolls the section into view: what the bar's actions just did shows here. */
+  reveal(): void {
+    this.scrollTo(this.sectionEl(), 'start');
   }
 
   async load(slug = this.slug()): Promise<void> {
@@ -147,7 +183,8 @@ export class PlaceCommunityComponent implements OnDestroy {
   async unmarkVisited(): Promise<void> {
     this.busy.set('visit');
     try {
-      await this.community.unmarkVisited(this.slug());
+      const { verified } = await this.community.unmarkVisited(this.slug());
+      if (verified) this.say('Your approved photo shows you were here, so this visit stays.');
       await this.load();
     } catch (e) {
       this.fail(e);
@@ -173,6 +210,15 @@ export class PlaceCommunityComponent implements OnDestroy {
   }
 
   // ── Review ─────────────────────────────────────────────────────────────────
+
+  /** "Rate it" from the bar: brings the stars into view and points at them. */
+  startRating(): void {
+    if (!this.signedIn(`Sign in to rate ${this.title()}`)) return;
+    clearTimeout(this.rateTimer);
+    this.rateCalled.set(true);
+    this.rateTimer = setTimeout(() => this.rateCalled.set(false), 1600);
+    this.scrollTo(this.rateEl(), 'center');
+  }
 
   pickRating(n: number): void {
     if (!this.signedIn(`Sign in to rate ${this.title()}`)) return;
@@ -220,6 +266,8 @@ export class PlaceCommunityComponent implements OnDestroy {
     if (old) URL.revokeObjectURL(old.preview);
     this.photoDraft.set({ file, preview: URL.createObjectURL(file) });
     this.photoCaption.set('');
+    // Picked from the bar, the draft may be far below: bring "Post photo" into view.
+    afterNextRender(() => this.scrollTo(this.draftEl(), 'center'), { injector: this.injector });
   }
 
   cancelPhoto(): void {
@@ -232,10 +280,13 @@ export class PlaceCommunityComponent implements OnDestroy {
     const draft = this.photoDraft();
     if (!draft) return;
     this.busy.set('photo');
+    const reward = this.photoReward();
     try {
-      await this.community.uploadPhoto(this.slug(), draft.file, this.photoCaption());
+      const { pending } = await this.community.uploadPhoto(this.slug(), draft.file, this.photoCaption());
       this.cancelPhoto();
-      this.say('Photo posted. Thanks for sharing it!');
+      // The line under the actions already says it waits for approval and what that brings.
+      if (!pending) this.say('Photo posted. Thanks for sharing it!');
+      else this.say(`Thanks for sharing it!${reward ? ` +${reward} XP once it is approved.` : ''}`, false, 6000);
       await this.load();
     } catch (e) {
       this.fail(e);
@@ -307,10 +358,14 @@ export class PlaceCommunityComponent implements OnDestroy {
     return false;
   }
 
-  private say(text: string, error = false): void {
+  private say(text: string, error = false, ms = error ? 5000 : 3500): void {
     clearTimeout(this.noticeTimer);
     this.notice.set({ text, error });
-    this.noticeTimer = setTimeout(() => this.notice.set(null), error ? 5000 : 3500);
+    this.noticeTimer = setTimeout(() => this.notice.set(null), ms);
+  }
+
+  private scrollTo(el: ElementRef<HTMLElement> | undefined, block: ScrollLogicalPosition): void {
+    el?.nativeElement.scrollIntoView({ behavior: 'smooth', block });
   }
 
   private fail(e: unknown): void {

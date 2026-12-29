@@ -5,6 +5,7 @@ import { filter, firstValueFrom, of, timeout } from 'rxjs';
 import { supabase } from '@map/core/config/supabase.config';
 import { AuthService } from '@map/core/services/auth.service';
 import { NotificationService } from '@map/core/services/notification.service';
+import { PhotoStoreService } from '@map/core/services/photo-store.service';
 import { UserRole } from '@map/core/models';
 import { LevelDefinition, getLevel, getLevelForXp, getNextLevel, levelProgress } from '@map/core/utils/level.utils';
 import { XpResult } from '@map/core/models';
@@ -34,6 +35,7 @@ export class UserDataService {
   private readonly authService       = inject(AuthService);
   private readonly platformId        = inject(PLATFORM_ID);
   private readonly notificationService = inject(NotificationService);
+  private readonly photoStore        = inject(PhotoStoreService);
 
   readonly savedLocations = signal<Set<string>>(new Set());
   readonly role           = signal<UserRole>(UserRole.Explorer);
@@ -154,22 +156,16 @@ export class UserDataService {
     const user = this.authService.user();
     if (!user) throw new Error('Not authenticated');
 
+    // On the photo server with every other uploaded photo (Cloudflare R2). Each upload gets a
+    // new address, so nobody keeps seeing the old one from their cache; the old file is deleted.
+    const form = new FormData();
     const compressed = await this.compressAvatar(file);
-    const path = `${user.id}/avatar.webp`;
+    form.append('photo', compressed, compressed.type === 'image/webp' ? 'avatar.webp' : 'avatar.jpg');
+    const { url } = (await this.photoStore.request<{ url: string }>('POST', 'avatar', form))!;
 
-    const { error: uploadError } = await supabase.storage
-      .from('avatars')
-      .upload(path, compressed, { contentType: 'image/webp', upsert: true });
-
-    if (uploadError) throw uploadError;
-
-    const { data: { publicUrl } } = supabase.storage.from('avatars').getPublicUrl(path);
-    // Append timestamp to bust browser cache on re-upload (same file path, new URL)
-    const cacheBustedUrl = `${publicUrl}?v=${Date.now()}`;
-
-    await supabase.from('users').update({ photo_url: cacheBustedUrl }).eq('id', user.id);
+    await supabase.from('users').update({ photo_url: url }).eq('id', user.id);
     // Update auth user_metadata so userPhotoURL() signal refreshes everywhere
-    await supabase.auth.updateUser({ data: { avatar_url: cacheBustedUrl } });
+    await supabase.auth.updateUser({ data: { avatar_url: url } });
   }
 
   // Canvas-based compression: center-crop to 300×300, WebP @ 80% quality
@@ -189,10 +185,11 @@ export class UserDataService {
         const sx = (img.width - s) / 2;
         const sy = (img.height - s) / 2;
         ctx.drawImage(img, sx, sy, s, s, 0, 0, SIZE, SIZE);
-        canvas.toBlob(
-          blob => blob ? resolve(blob) : reject(new Error('Compression failed')),
-          'image/webp', 0.80,
-        );
+        // Safari answers a WebP request with a PNG, which the photo server refuses: JPEG then.
+        canvas.toBlob(webp => {
+          if (webp?.type === 'image/webp') { resolve(webp); return; }
+          canvas.toBlob(jpeg => jpeg ? resolve(jpeg) : reject(new Error('Compression failed')), 'image/jpeg', 0.85);
+        }, 'image/webp', 0.80);
       };
       img.onerror = () => { URL.revokeObjectURL(objectUrl); reject(new Error('Image load failed')); };
       img.src = objectUrl;

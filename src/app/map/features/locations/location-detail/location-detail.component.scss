@@ -113,28 +113,66 @@
 
 .hero {
   position: relative;
-  padding-top: 14px;
+  padding-top: 10px;
+}
+
+// Above the photos and in the flow: the gallery's slides stack over anything positioned on them.
+.hero__bar {
+  position: relative;
+  z-index: 6;  // the save confirmation opens over the photos
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 16px 10px;
 }
 
 .hero__series {
-  position: absolute;
-  top: 22px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 3;
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  min-width: 0;
   padding: 4px 11px 4px 4px;
   border-radius: 999px;
-  background: rgba(21, 23, 28, 0.82);
-  backdrop-filter: blur(6px);
+  background: var(--color-charcoal);
   color: #fff;
   font-size: 11.5px;
   font-weight: 600;
   letter-spacing: 0.01em;
   text-decoration: none;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hero__tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.hero__save { position: relative; display: flex; }
+
+.hero__tool {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text-base);
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition), border-color var(--transition);
+
+  &:hover { background: var(--color-bg-light); }
+}
+
+.hero__tool--on {
+  color: var(--color-primary-deep);
+  border-color: var(--color-primary);
+  background: #fdf6e7;
 }
 
 .hero__series-num {
@@ -268,7 +306,8 @@
 
 // ── The bar under the thumb ──────────────────────────────────────────────────
 // Last child of the scrolling panel body, so position: sticky keeps it on screen
-// the whole way down without taking it out of the flow.
+// the whole way down without taking it out of the flow. No safe-area padding: on a
+// phone the tab bar sits below the panel and already clears the home indicator.
 
 .dock {
   position: sticky;
@@ -278,57 +317,126 @@
   align-items: center;
   gap: 8px;
   margin-top: 16px;
-  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  padding: 10px 14px;
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(10px);
   border-top: 1px solid var(--color-border);
 }
 
-.dock__maps {
-  flex: 1;
+.dock__been, .dock__maps {
   min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  min-height: 46px;
-  padding: 6px 16px;
+  gap: 9px;
+  min-height: 50px;
+  padding: 6px 14px;
   border-radius: 999px;
-  background: var(--color-primary);
-  color: var(--color-charcoal);
+  font: inherit;
   text-decoration: none;
-  box-shadow: 0 2px 10px var(--color-primary-shadow);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   transition: background var(--transition), transform var(--transition);
 
-  &:hover { background: var(--color-primary-hover); }
   &:active { transform: scale(0.98); }
+  app-icon { flex-shrink: 0; }
 }
 
-.dock__maps-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
-.dock__maps-label { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dock__maps-hint { font-size: 11px; font-weight: 500; opacity: 0.72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dock__been {
+  flex: 1.35 1 0;
+  border: none;
+  background: var(--color-primary);
+  color: var(--color-charcoal);
+  box-shadow: 0 2px 10px var(--color-primary-shadow);
 
-.dock__save { position: relative; display: flex; }
+  &:hover { background: var(--color-primary-hover); }
+}
 
-.dock__btn {
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  border-radius: 999px;
+.dock__maps {
+  flex: 1 1 0;
   border: 1px solid var(--color-border);
   background: var(--color-bg);
   color: var(--color-text-base);
-  cursor: pointer;
-  transition: background var(--transition), color var(--transition), border-color var(--transition);
 
   &:hover { background: var(--color-bg-light); }
+  app-icon { color: var(--color-primary-deep); }
 }
 
-.dock__btn--on {
+.dock__text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.dock__label { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dock__maps .dock__label { font-size: 14px; }
+.dock__hint { font-size: 11px; font-weight: 500; opacity: 0.72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+// A 360px phone leaves "Google Maps" ~8px short at the roomy padding; tighter
+// edges keep both labels whole without changing the buttons' share of the row.
+@media (max-width: 400px) {
+  .dock { padding-left: 10px; padding-right: 10px; gap: 6px; }
+  .dock__been, .dock__maps { gap: 7px; padding-left: 10px; padding-right: 10px; }
+}
+
+// ── The bar's sheets: "Been here?" and where to go in Google Maps ────────────
+
+.sheet-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 8px 14px 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-bg);
+  color: var(--color-text-base);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background var(--transition), border-color var(--transition);
+
+  &:hover { background: var(--color-bg-light); border-color: var(--color-primary); }
+}
+
+.sheet-item--lead { border-color: var(--color-primary); background: #fdf6e7; }
+
+.sheet-item__icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--color-bg-muted);
   color: var(--color-primary-deep);
-  border-color: var(--color-primary);
-  background: #fdf6e7;
+  flex-shrink: 0;
+}
+.sheet-item--lead .sheet-item__icon { background: var(--color-primary); color: var(--color-charcoal); }
+
+.sheet-item__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sheet-item__label { font-size: 15px; font-weight: 600; }
+.sheet-item__hint { font-size: 12.5px; color: var(--color-text-muted); }
+.sheet-item__ext { color: var(--color-text-light); flex-shrink: 0; }
+
+.sheet-item__xp {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: var(--color-charcoal);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sheet-item__xp--soft { background: var(--color-bg-muted); color: var(--color-text-secondary); }
+
+.sheet-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 4px 4px 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+  app-icon { margin-top: 1px; flex-shrink: 0; }
 }
 
 // ── Closest spots ─────────────────────────────────────────────────────────────

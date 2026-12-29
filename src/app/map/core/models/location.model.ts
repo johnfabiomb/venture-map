@@ -1,4 +1,5 @@
 import type { Difficulty, MapPointType } from '@map/core/models/enums';
+import type { IconName } from '@map/ui/icon/icon.component';
 
 export interface MapPoint {
   label: string;
@@ -14,7 +15,7 @@ export interface MapPoint {
 
 export interface Route {
   label: string;
-  emoji?: string;
+  icon?: IconName;        // shown on the route's chip over the map
   mapPoints: MapPoint[];
 }
 

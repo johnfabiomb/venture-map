@@ -36,7 +36,11 @@
             <span>visited</span>
           </div>
           <div class="me-stat"><strong>@if (s) { {{ s.reviews }} } @else { <span class="me-stat__wait"></span> }</strong><span>reviews</span></div>
-          <div class="me-stat"><strong>@if (s) { {{ s.photos }} } @else { <span class="me-stat__wait"></span> }</strong><span>photos</span></div>
+          <div class="me-stat">
+            <strong>@if (s) { {{ s.photos }} } @else { <span class="me-stat__wait"></span> }</strong>
+            <span>photos</span>
+            @if (s?.photosPending) { <span class="me-stat__waiting">+{{ s!.photosPending }} waiting</span> }
+          </div>
           <div class="me-stat"><strong>@if (s) { {{ s.likes }} } @else { <span class="me-stat__wait"></span> }</strong><span>likes</span></div>
         </div>
       }

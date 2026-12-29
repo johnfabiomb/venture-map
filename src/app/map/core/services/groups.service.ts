@@ -470,6 +470,8 @@ export class GroupsService {
   }
 
   // ── Channel removal helper ───────────────────────────────────────────────────
+  // Forgotten before it is removed: removing reports CLOSED synchronously, and anything
+  // reacting to that must not find the channel still here (see NotificationService).
   private removeChannel(key: 'groups' | 'detail' | 'messages' | 'currentMember' | 'members'): void {
     const map: Record<string, RealtimeChannel | null> = {
       groups:        this.groupsChannel,
@@ -479,7 +481,6 @@ export class GroupsService {
       members:       this.membersChannel,
     };
     const ch = map[key];
-    if (ch) supabase.removeChannel(ch);
     switch (key) {
       case 'groups':        this.groupsChannel        = null; break;
       case 'detail':        this.detailChannel        = null; break;
@@ -487,6 +488,7 @@ export class GroupsService {
       case 'currentMember': this.currentMemberChannel = null; break;
       case 'members':       this.membersChannel       = null; break;
     }
+    if (ch) void supabase.removeChannel(ch);
   }
 
   // ── Private helpers ──────────────────────────────────────────────────────────

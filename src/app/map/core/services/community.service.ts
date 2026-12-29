@@ -1,6 +1,7 @@
 import { Injectable, PLATFORM_ID, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { supabase } from '@map/core/config/supabase.config';
+import { PHOTO_MESSAGES, PhotoStoreService } from '@map/core/services/photo-store.service';
 import { AuthService } from '@map/core/services/auth.service';
 import { UserDataService } from '@map/core/services/user-data.service';
 import { AnalyticsService } from '@map/core/services/analytics.service';
@@ -11,14 +12,13 @@ import {
 
 type Row = Record<string, unknown>;
 
-const BUCKET = 'place-photos';
 /** Long edge of an uploaded photo (full screen on a phone), and of its grid thumbnail (sharp at 3x). */
 const PHOTO_EDGE = 2048;
 const THUMB_EDGE = 640;
 /**
  * libwebp quality. Measured on 24 MP iPhone shots: 85 looks like the original at screen size and
  * averages ~430 KB (the 4-7 MB original, 92% lighter); a very busy scene over PHOTO_CEILING is
- * re-encoded at 80. Thumbnails ~30 KB. The bucket refuses files over 3 MB.
+ * re-encoded at 80. Thumbnails ~30 KB.
  */
 const PHOTO_QUALITY = 85;
 const PHOTO_QUALITY_BUSY = 80;
@@ -30,19 +30,18 @@ const RATINGS_TTL = 10 * 60 * 1000;
 
 type WebpEncode = (data: ImageData, options: { quality: number; use_sharp_yuv: number }) => Promise<ArrayBuffer>;
 
-/** Server refusal codes → what the visitor reads. */
+/** Server refusal codes → what the visitor reads (the photo server's own come from PHOTO_MESSAGES). */
 const MESSAGES: Record<string, string> = {
-  unauthenticated: 'Sign in to take part.',
+  ...PHOTO_MESSAGES,
   unknown_place:   'Posting about this place opens soon.',
   invalid_rating:  'Pick from 1 to 5 stars.',
-  too_many:        "That's a lot for one day. Try again tomorrow.",
   not_uploaded:    'The photo did not finish uploading. Try again.',
   own_post:        "You can't like your own post.",
-  forbidden:       'Only the author can do that.',
   not_found:       'That post is gone.',
   unsupported:     "This photo format can't be read here. Try a JPG or PNG.",
-  too_big:         'That photo is too big. Try one under 50 MB.',
-  invalid_upload:  "This photo couldn't be prepared. Try another one.",
+  already_approved: 'That photo is already approved. Remove it instead.',
+  not_approved:    'Approve the photo before adding it to the gallery.',
+  hidden:          'A hidden photo cannot go in the gallery.',
 };
 
 /**
@@ -55,6 +54,7 @@ export class CommunityService {
   private readonly auth       = inject(AuthService);
   private readonly userData   = inject(UserDataService);
   private readonly analytics  = inject(AnalyticsService);
+  private readonly photoStore = inject(PhotoStoreService);
   private readonly platformId = inject(PLATFORM_ID);
 
   /** What each action pays, from the server, for "how to earn XP". */
@@ -111,9 +111,12 @@ export class CommunityService {
         review: review ? { id: review['id'] as string, rating: Number(review['rating']), body: (review['body'] as string) ?? '' } : null,
         visited: !!mine['visited'],
         onsite: !!mine['onsite'],
+        verified: !!mine['verified'],
+        pendingPhotos: Number(mine['pending_photos'] ?? 0),
         photoXpLeft: Number(mine['photo_xp_left'] ?? 0),
       } : null,
       photos: ((data['photos'] as Row[]) ?? []).map(r => this.toPhoto(r, slug)),
+      featured: ((data['featured'] as Row[]) ?? []).map(r => this.toPhoto(r, slug)),
       reviews: ((data['reviews'] as Row[]) ?? []).map(r => this.toReview(r, slug)),
     };
   }
@@ -130,9 +133,12 @@ export class CommunityService {
     const data = await this.call<Row | null>('my_community', {});
     if (!data) return null;
     return {
-      visited: ((data['visited'] as Row[]) ?? []).map(v => ({ slug: v['slug'] as string, onsite: !!v['onsite'], at: v['at'] as string })),
+      visited: ((data['visited'] as Row[]) ?? []).map(v => ({
+        slug: v['slug'] as string, onsite: !!v['onsite'], verified: !!v['verified'], at: v['at'] as string,
+      })),
       reviews: Number(data['reviews'] ?? 0),
       photos:  Number(data['photos'] ?? 0),
+      photosPending: Number(data['photos_pending'] ?? 0),
       likes:   Number(data['likes'] ?? 0),
     };
   }
@@ -159,9 +165,12 @@ export class CommunityService {
     void this.loadRatings(true);
   }
 
-  async uploadPhoto(slug: string, file: File, caption: string): Promise<void> {
-    const uid = this.auth.user()?.id;
-    if (!uid) throw new CommunityError('unauthenticated', MESSAGES['unauthenticated']);
+  /**
+   * Resolves `pending: true` when the photo waits for an admin (anyone but an admin): it pays,
+   * and counts as a verified visit, once approved. An admin's own photo is approved at once.
+   */
+  async uploadPhoto(slug: string, file: File, caption: string): Promise<{ pending: boolean }> {
+    if (!this.auth.user()) throw new CommunityError('unauthenticated', MESSAGES['unauthenticated']);
     if (file.size > MAX_ORIGINAL_BYTES) throw new CommunityError('too_big', MESSAGES['too_big']);
 
     // Shrunk on the device: a 5 MB iPhone photo leaves as ~430 KB, so it uploads in seconds on mobile data.
@@ -171,27 +180,24 @@ export class CommunityService {
     const full  = await this.encode(big, PHOTO_QUALITY, PHOTO_QUALITY_BUSY, PHOTO_CEILING);
     const thumb = await this.encode(small, THUMB_QUALITY);
     [big, small].forEach(c => { c.width = 0; c.height = 0; });  // hand iOS its canvas memory back now
-    // The thumbnail's name is the photo's with _t, so both must be the same format.
     if (full.ext !== thumb.ext) throw new CommunityError('invalid_upload', MESSAGES['invalid_upload']);
-    const id    = crypto.randomUUID();
-    const path  = `${uid}/${id}.${full.ext}`;
-    const thumbPath = this.thumbPath(path);
 
-    const store = supabase.storage.from(BUCKET);
-    const up = await store.upload(path, full.blob, { contentType: full.blob.type, upsert: false });
-    if (up.error) throw new CommunityError('upload', 'The photo could not be uploaded. Check your connection and try again.');
-    // The thumbnail only makes the grid faster; the full photo stands in if it fails.
-    await store.upload(thumbPath, thumb.blob, { contentType: thumb.blob.type, upsert: false });
+    const form = new FormData();
+    form.append('photo', full.blob, `photo.${full.ext}`);
+    form.append('thumb', thumb.blob, `thumb.${thumb.ext}`);
+    const { path, proof } = (await this.photoStore.request<{ path: string; proof: string }>('POST', 'photos', form))!;
 
     try {
       const r = await this.call<Row>('add_place_photo', {
-        p_slug: slug, p_path: path, p_width: full.width, p_height: full.height, p_caption: caption,
+        p_slug: slug, p_path: path, p_width: full.width, p_height: full.height, p_caption: caption, p_proof: proof,
       });
-      this.userData.applyXpResult(this.toXp(r), 'Photo posted');
-      this.analytics.event('photo_posted', { location_slug: slug });
+      const pending = !!r['pending'];
+      if (!pending) this.userData.applyXpResult(this.toXp(r), 'Photo posted');
+      this.analytics.event('photo_posted', { location_slug: slug, pending });
+      return { pending };
     } catch (e) {
       // A file nothing points at is never shown and never cleaned up, so take it back.
-      await store.remove([path, thumbPath]);
+      await this.photoStore.request('DELETE', path).catch(() => undefined);
       throw e;
     }
   }
@@ -199,7 +205,8 @@ export class CommunityService {
   async deletePost(type: PostType, id: string): Promise<void> {
     const r = await this.call<Row>('delete_post', { p_type: type, p_id: id });
     const path = r['path'] as string | null;
-    if (path) await supabase.storage.from(BUCKET).remove([path, this.thumbPath(path)]);
+    // The post is already gone from the map; a file left behind is only unreachable clutter.
+    if (path) await this.photoStore.request('DELETE', path).catch(() => undefined);
     void this.loadRatings(true);
   }
 
@@ -222,9 +229,11 @@ export class CommunityService {
     return { onsite };
   }
 
-  async unmarkVisited(slug: string): Promise<void> {
-    await this.call('unmark_visited', { p_slug: slug });
+  /** A visit an approved photo verified stays: resolves `verified: true` when it was kept. */
+  async unmarkVisited(slug: string): Promise<{ verified: boolean }> {
+    const r = await this.call<Row>('unmark_visited', { p_slug: slug });
     void this.loadRatings(true);
+    return { verified: !!r?.['verified'] };
   }
 
   // ── Moderation (admin) ─────────────────────────────────────────────────────
@@ -244,10 +253,27 @@ export class CommunityService {
     await this.call('admin_set_post_hidden', { p_type: type, p_id: id, p_hidden: hidden });
   }
 
+  /**
+   * An admin's decision on a waiting photo. Approved: public, the author's verified visit and XP
+   * (`feature` also puts it in the place's gallery). Not approved: removed, the author told why
+   * (`note`, or a kind default), the files deleted.
+   */
+  async adminReviewPhoto(id: string, approve: boolean, note = '', feature = false): Promise<void> {
+    const r = await this.call<Row>('admin_review_photo', { p_id: id, p_approve: approve, p_note: note, p_feature: feature });
+    const path = r['path'] as string | undefined;
+    if (path) await this.photoStore.request('DELETE', path).catch(() => undefined);
+    void this.loadRatings(true);
+  }
+
+  /** An approved photo into the place's gallery (shown with its author's name), or out of it. */
+  async adminFeaturePhoto(id: string, featured: boolean): Promise<void> {
+    await this.call('admin_feature_photo', { p_id: id, p_featured: featured });
+  }
+
   // ── Helpers ────────────────────────────────────────────────────────────────
 
   photoUrl(path: string): string {
-    return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+    return this.photoStore.url(path);
   }
 
   private thumbPath(path: string): string {
@@ -289,6 +315,8 @@ export class CommunityService {
       likeCount: Number(r['like_count'] ?? 0),
       createdAt: r['created_at'] as string,
       liked: !!r['liked'],
+      pending: !!r['pending'],
+      featured: !!r['featured'],
       author: this.toAuthor(r['author'] as Row),
     };
   }
@@ -303,6 +331,7 @@ export class CommunityService {
       edited: !!r['edited'],
       liked: !!r['liked'],
       visited: !!r['visited'],
+      verified: !!r['verified'],
       author: this.toAuthor(r['author'] as Row),
     };
   }

@@ -13,6 +13,7 @@
     >
       <div class="skeleton" [class.hidden]="isLoaded(img)"></div>
       <img [src]="img" alt="" [class.loaded]="isLoaded(img)" (load)="markLoaded(img)" />
+      <span class="credit" *ngIf="creditAt(i) as credit">{{ credit }}</span>
     </div>
 
     <div class="nav nav--left"  *ngIf="canNavigate" (click)="prev()"></div>
@@ -78,5 +79,6 @@
     </div>
 
     <div class="lightbox__counter" *ngIf="images.length > 1">{{ lightboxIndex + 1 }} / {{ images.length }}</div>
+    <div class="lightbox__credit" *ngIf="credits[lightboxIndex] as credit">{{ credit }}</div>
   </div>
 </ng-template>

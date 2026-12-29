@@ -26,6 +26,8 @@
   small { font-size: 11px; font-weight: 600; color: var(--color-text-light); }
   span { font-size: 11px; color: var(--color-text-muted); }
 }
+// Photos still waiting for an admin: counted once approved, said here so nobody thinks one got lost.
+.me-stat .me-stat__waiting { font-size: 10.5px; font-weight: 600; color: var(--color-primary-deep); white-space: nowrap; }
 .me-stat__wait {
   display: block; width: 22px; height: 18px; margin: 2px 0 3px; border-radius: 6px;
   background: linear-gradient(90deg, var(--color-bg-muted), var(--color-bg-hover), var(--color-bg-muted));

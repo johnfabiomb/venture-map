@@ -84,7 +84,7 @@
           [class.active]="bridge.activeRouteIndex() === i"
           [style.--tab-active-color]="routeColors[i]"
           (click)="onSelectRoute(i)">
-          <span *ngIf="r.emoji">{{ r.emoji }}&nbsp;</span>{{ r.label }}
+          <app-icon *ngIf="r.icon" [name]="r.icon" [size]="14" />{{ r.label }}
         </button>
       </div>
 

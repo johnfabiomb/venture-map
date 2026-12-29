@@ -22,6 +22,10 @@ export interface PlacePhoto {
   likeCount: number;
   createdAt: string;
   liked: boolean;
+  /** Waiting for an admin: only its author (and admins) see it. */
+  pending: boolean;
+  /** An admin picked it for the place's own gallery, where it shows with the author's name. */
+  featured: boolean;
   author: CommunityAuthor;
 }
 
@@ -36,6 +40,8 @@ export interface PlaceReview {
   liked: boolean;
   /** The author marked the place as visited. */
   visited: boolean;
+  /** An admin approved the author's photo of the place: proof they were there. */
+  verified: boolean;
   author: CommunityAuthor;
 }
 
@@ -50,7 +56,11 @@ export interface MyPlaceState {
   review: { id: string; rating: number; body: string } | null;
   visited: boolean;
   onsite: boolean;
-  /** How many more photos of this place still earn XP. */
+  /** An admin approved one of my photos of this place: a visit that cannot be undone. */
+  verified: boolean;
+  /** My photos of this place still waiting for an admin. */
+  pendingPhotos: number;
+  /** How many more photos of this place still earn XP (waiting ones already count). */
   photoXpLeft: number;
 }
 
@@ -58,6 +68,8 @@ export interface PlaceCommunity {
   summary: PlaceSummary;
   mine: MyPlaceState | null;
   photos: PlacePhoto[];
+  /** Picked for the place's gallery, in the order an admin picked them. */
+  featured: PlacePhoto[];
   reviews: PlaceReview[];
 }
 
@@ -88,9 +100,11 @@ export interface XpResult {
 }
 
 export interface MyCommunity {
-  visited: { slug: string; onsite: boolean; at: string }[];
+  visited: { slug: string; onsite: boolean; verified: boolean; at: string }[];
   reviews: number;
+  /** Approved photos; the waiting ones are photosPending. */
   photos: number;
+  photosPending: number;
   likes: number;
 }
 

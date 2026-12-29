@@ -6,6 +6,30 @@ All notable changes to Venture Map are recorded here.
 
 ## [Unreleased]
 
+### Added (Malta Map: an approved photo is a verified visit, 29 Dec 2026)
+- **Explorers' photos wait for an admin.** Only the author (marked "Waiting") and admins see a new photo. Approving it makes it public, marks the place as a **verified visit** (`place_visits.verified`), and pays the photo (+25, three per place), the visit (+20, if not already marked) and the new verified-visit bonus (`place_visit_verified`, +30, once per place), so the first approved photo of a place pays 75 XP. A verified visit cannot be undone. Admins get a notification for each new photo, and the author is told when it is approved (with the XP) or not approved (with the admin's note or a kind default). An admin's own photo is approved at once. Migration: `supabase/map-migrations/2026-12-29-approved-photo-is-a-visit.sql` (after the R2 one).
+- **Admin Community tab**: "Waiting for approval" photos come first, oldest first, at full size, with Approve, Approve + gallery and Not approved (an optional note to the author; the files are deleted from R2).
+- **The best explorer photos join the place's own gallery.** An admin picks an approved photo for the place carousel ("Approve + gallery", or "Add to gallery" later); it shows after the place's own photos with "Photo by <name>", in the full-screen view too, and its author is told and earns +50 XP (`photo_featured`, once per photo; taken back if an admin removes the photo). `place_community` returns the picked photos as `featured`; `admin_feature_photo` puts one in or takes it out.
+- Reviews by someone with a verified visit say "Verified visit"; the Me page shows photos still waiting.
+
+### Changed (Malta Map place page, 29 Dec 2026)
+- **The bar under the thumb leads with "Been here?"** (gold): add your photo (counts as your visit once approved, with its XP), rate it, or just mark it visited. **Google Maps stays beside it**, always visible; when a place has a car park or kayak start as well as the spot, it asks which one to open.
+- In "From explorers", **Add your photo** is the first, full-width action.
+- Save and share moved to a row above the photos, beside the 30 Places badge.
+- The route chips over the map ("On foot", "By kayak") show line icons from the map's icon set instead of emoji: routes in `locations.json` carry `icon` (`footprints`, `waves`) in place of `emoji`.
+
+### Fixed (29 Dec 2026)
+- The **30 Places badge** was hidden behind the photo carousel (the active slide stacks above anything placed over the gallery); it now sits in the row above it.
+- The place bar had an extra gap under its buttons on iPhones: it added the home-indicator space that the tab bar below already leaves.
+- On a 360 px phone "Google Maps" in the place bar was cut to "Google Ma..."; the bar's edges are tighter under 400 px so both labels stay whole.
+- **Sheets and the photo viewer opened under the tab bar**: inside the map's side panel (its own layer, z-index 300) the tab bar (400) covered their bottom, Cancel included. They now open at the top of the page (`ui/on-top/on-top.directive.ts`), as the gallery's full-screen view already did.
+- **"Maximum call stack size exceeded"** when the live-update connection could not connect (weak signal): removing the notifications channel reports CLOSED to its own callback straight away, and the callback removed it again, endlessly. The channel is now forgotten before it is removed (also in Groups).
+
+### Changed (Malta Map photos on Cloudflare R2, 29 Dec 2026)
+- **Profile photos too**: an uploaded profile photo goes to the same Worker (`POST /avatar`, stored as `avatars/{uid}/{day}-{uuid}.webp`, a new address each time so no stale copy is cached, the previous one deleted), so every photo explorers upload lives in R2. Safari, which cannot encode WebP from a canvas, sends a JPEG. One door to the Worker for both: `core/services/photo-store.service.ts`. Google sign-in pictures are Google's own links and stay as they are.
+- **Explorers' photos are stored in Cloudflare R2** behind the `malta-map-photos` Worker (`cloudflare/place-photos`), where views never cost anything; the Supabase `place-photos` bucket is retired (its policies dropped). `add_place_photo` now takes `p_proof`, the Worker's HMAC of the stored path, checked against Vault's `place_photo_proof`, so no post points at a photo that was never uploaded (`supabase/map-migrations/2026-12-27-place-photos-on-r2.sql`).
+- Privacy page: photo files, and profile photos you upload, are stored with Cloudflare R2.
+
 ### Changed (Malta Map photos, 28 Dec 2026)
 - **Sharper, lighter explorer photos.** Photos are now 2048 px (thumbnails 640 px) and encoded by libwebp compiled to WebAssembly (`@jsquash/webp`, loaded on the first upload only, the `.wasm` copied to `/wasm`), so iPhones send WebP too: Safari cannot encode WebP from a canvas, so their photos used to leave as JPEGs about twice the size. The picture is halved step by step before the last resize, because one big `drawImage` in Safari broke fine detail into jaggies (SSIM 0.86, now 0.96 on 24 MP iPhone shots). A 4-7 MB iPhone photo leaves as about 430 KB (quality 85, re-encoded at 80 over 700 KB); originals over 50 MB are refused before decoding. Storage is unchanged (the `place-photos` bucket, same file names).
 

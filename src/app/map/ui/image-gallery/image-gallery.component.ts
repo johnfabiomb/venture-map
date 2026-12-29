@@ -18,9 +18,14 @@ export class ImageGalleryComponent implements OnDestroy {
     // locations. Skip the reset when URLs haven't actually changed so loadedImgs isn't wiped.
     if (next.length === this.images.length && next.every((u, i) => u === this.images[i])) return;
 
+    // Explorers' gallery photos arrive after the place's own: added at the end, the carousel
+    // carries on where it is instead of jumping back to the first photo.
+    const extends_ = this.images.length > 0 && next.length > this.images.length && this.images.every((u, i) => u === next[i]);
     this.images = next;
-    this.active = 0;
-    this.loadedImgs.clear();
+    if (!extends_) {
+      this.active = 0;
+      this.loadedImgs.clear();
+    }
 
     // setInterval and Image probing are browser-only — in SSR they prevent app stabilization.
     if (!isPlatformBrowser(this.platformId)) return;
@@ -39,6 +44,9 @@ export class ImageGalleryComponent implements OnDestroy {
       });
     }, 0);
   }
+
+  /** Who took each photo, by index (null for the place's own photos): "Photo by Maria". */
+  @Input() credits: (string | null)[] = [];
 
   images: string[] = [];
   active = 0;
@@ -206,6 +214,11 @@ export class ImageGalleryComponent implements OnDestroy {
     return this.images.length === 1
       ? [this.images[0], this.images[0], this.images[0]]
       : this.images;
+  }
+
+  /** The credit of a card in the stack (a single photo is shown three times). */
+  creditAt(index: number): string | null {
+    return this.credits[this.images.length === 1 ? 0 : index] ?? null;
   }
 
   get canNavigate(): boolean {

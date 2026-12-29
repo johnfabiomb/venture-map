@@ -93,6 +93,28 @@ Map database changes ship as dated files in `supabase/map-migrations/` and are a
 
 ---
 
+## Place photos Worker (Cloudflare)
+
+Every photo explorers upload (place photos and profile photos) is stored in Cloudflare R2 by the Worker in `cloudflare/place-photos` (Cloudflare account of johnfabiomb@gmail.com, account id in `wrangler.toml`). It deploys on its own, not with `npm run deploy`:
+
+```bash
+cd cloudflare/place-photos
+npx wrangler@4 deploy                    # code + wrangler.toml vars; the R2 bucket binding is in wrangler.toml
+npx wrangler@4 secret put PROOF_SECRET   # only when setting or rotating the key (same value as Vault's place_photo_proof)
+```
+
+First-time setup: `npx wrangler@4 login`, `npx wrangler@4 r2 bucket create malta-map-place-photos`, the secret in both places (see CLAUDE.md, "Place photos on Cloudflare R2"), then `supabase/map-migrations/2026-12-27-place-photos-on-r2.sql`. Check it after a deploy: `curl -I https://malta-map-photos.johnfabiomb.workers.dev/x` answers 404 from the Worker, and an `OPTIONS /photos` with `Origin: https://johnfabiomb.com` answers 204.
+
+**A release that changes the Worker AND the database goes in this order**, each step only once the one before is checked:
+
+1. `npx wrangler@4 deploy` in `cloudflare/place-photos`. Worker routes are only ever added, so the app already live keeps working with the new Worker.
+2. The new files in `supabase/map-migrations/`, oldest first, each tried inside `BEGIN; ... ROLLBACK;` on the live database before it is applied. Between this step and step 4 the live app is calling the old signatures, so keep that gap to minutes.
+3. Data that has to move with it (e.g. 29 Dec 2026: the six profile photos still in the Supabase `avatars` bucket, moved by `map-refresh/switch/move-avatars.py`, which copies, reads each one back through the Worker and only then repoints the accounts; it lists the plan without `--run`).
+4. `npm run deploy`, commit, push to `page-final`, then `node tests/live-check.mjs` (it reads the version from `package.json`).
+5. Only after the live site is confirmed: delete the emptied Supabase buckets (`place-photos`, then `avatars`).
+
+---
+
 ## Build outputs at a glance
 
 ```

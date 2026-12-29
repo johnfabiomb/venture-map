@@ -36,6 +36,8 @@ export class NotificationService {
   private readonly authService = inject(AuthService);
 
   private channel: ReturnType<typeof supabase.channel> | null = null;
+  /** A subscription is being set up (it awaits the session first), so a second call waits its turn. */
+  private subscribing = false;
 
   readonly notifications = signal<AppNotification[]>([]);
   readonly unreadCount   = computed(() => this.notifications().filter(n => !n.is_read).length);
@@ -88,24 +90,34 @@ export class NotificationService {
   }
 
   clear(): void {
-    if (this.channel) { supabase.removeChannel(this.channel); this.channel = null; }
+    this.dropChannel();
     this.notifications.set([]);
     this.loaded.set(false);
   }
 
   private async subscribeRealtime(): Promise<void> {
-    if (this.channel) return;
+    if (this.channel || this.subscribing) return;
     const userId = this.authService.user()?.id;
     if (!userId) return;
+    this.subscribing = true;
 
-    // Ensure the realtime socket carries the user's JWT — the notifications
-    // SELECT policy requires auth.uid(), so an anon socket gets zero events.
-    const { data: { session } } = await supabase.auth.getSession();
-    if (session) supabase.realtime.setAuth(session.access_token);
+    try {
+      // Ensure the realtime socket carries the user's JWT — the notifications
+      // SELECT policy requires auth.uid(), so an anon socket gets zero events.
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session) supabase.realtime.setAuth(session.access_token);
+      // Signed out (clear()) while the session was read: nothing to listen for.
+      if (this.authService.user()?.id !== userId) return;
+      this.listen(userId);
+    } finally {
+      this.subscribing = false;
+    }
+  }
 
+  private listen(userId: string): void {
     // No server-side filter: postgres_changes can't express "mine OR broadcast"
     // (it has no `is.null` operator), so we subscribe to all inserts and filter here.
-    this.channel = supabase
+    const channel = supabase
       .channel(`notif:${userId}`)
       .on('postgres_changes', {
         event: 'INSERT', schema: 'public', table: 'notifications',
@@ -116,12 +128,25 @@ export class NotificationService {
         // Guard against duplicates (e.g. own level-up already inserted optimistically)
         if (this.notifications().some(x => x.id === n.id)) return;
         this.notifications.update(list => [{ ...n, is_read: false, read_at: null }, ...list]);
-      })
-      .subscribe(status => {
-        // On a dead channel, drop it so the next load() (panel open) retries cleanly.
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          if (this.channel) { supabase.removeChannel(this.channel); this.channel = null; }
-        }
       });
+    this.channel = channel;
+    channel.subscribe(status => {
+      // A channel already dropped (signed out, or removed below) has nothing left to do.
+      if (channel !== this.channel) return;
+      // On a dead channel, drop it so the next load() (panel open) retries cleanly.
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') this.dropChannel();
+    });
+  }
+
+  /**
+   * Forgotten first, then removed: removing a channel reports CLOSED to its own status
+   * callback straight away, and while this.channel still pointed at it that callback
+   * removed it again, and again, until "Maximum call stack size exceeded" (seen on a weak
+   * signal, when the socket could not connect).
+   */
+  private dropChannel(): void {
+    const channel = this.channel;
+    this.channel = null;
+    if (channel) void supabase.removeChannel(channel);
   }
 }

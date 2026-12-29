@@ -68,7 +68,7 @@ Open `src/assets/locations.json` and add a new object. Current max `id` is **79*
     "routes": [
         {
             "label": "On foot",
-            "emoji": "🚶",
+            "icon": "footprints",
             "mapPoints": [
                 {
                     "label": "Parking spot",
@@ -199,18 +199,18 @@ Use `routes` (array of route objects) when you have GPS-tracked paths or multipl
 
 ### Multiple routes
 
-When a location has more than one way to get there, use the `routes` array. Each route gets a `label`, `emoji`, and its own `mapPoints`. The last point (destination) should use the exact same `lat`/`lon` across all routes so they share a single end pin.
+When a location has more than one way to get there, use the `routes` array. Each route gets a `label`, an `icon` (a name from the map's line-icon set in `ui/icon/`: `footprints` on foot, `waves` by kayak or boat; never an emoji), and its own `mapPoints`. The last point (destination) should use the exact same `lat`/`lon` across all routes so they share a single end pin.
 
 ```json
 "routes": [
     {
         "label": "On foot",
-        "emoji": "🚶",
+        "icon": "footprints",
         "mapPoints": [ ... ]
     },
     {
         "label": "By kayak",
-        "emoji": "🚣",
+        "icon": "waves",
         "mapPoints": [ ... ]
     }
 ]

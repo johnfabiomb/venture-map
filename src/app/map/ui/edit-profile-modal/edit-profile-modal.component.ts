@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { AppModalComponent } from '@map/ui/modal/app-modal.component';
 import { AuthService } from '@map/core/services/auth.service';
 import { UserDataService } from '@map/core/services/user-data.service';
+import { CommunityError } from '@map/core/models';
 
 @Component({
   selector: 'app-edit-profile-modal',
@@ -276,8 +277,8 @@ export class EditProfileModalComponent implements OnInit {
       // userPhotoURL() will update via auth state change; also set locally for instant feedback
       const url = this.authService.userPhotoURL();
       if (url) this.uploadedUrl.set(url);
-    } catch {
-      this.photoError.set('Upload failed. Try a smaller image.');
+    } catch (e) {
+      this.photoError.set(e instanceof CommunityError ? e.message : 'Upload failed. Try another photo.');
     } finally {
       this.uploadingPhoto.set(false);
     }

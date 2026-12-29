@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, OnChanges, OnDestroy, PLATFORM_ID, computed, inject, signal } from '@angular/core';
+import { Component, Input, Output, EventEmitter, OnChanges, OnDestroy, PLATFORM_ID, computed, inject, signal, viewChild } from '@angular/core';
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { ImageGalleryComponent } from '@map/ui/image-gallery/image-gallery.component';
@@ -6,6 +6,7 @@ import { ExperienceCardComponent } from '@map/features/experiences/experience-ca
 import { EventCardComponent } from '@map/features/events/event-card/event-card.component';
 import { ShareButtonComponent } from '@map/ui/share-button/share-button.component';
 import { ConfirmPopupComponent } from '@map/ui/confirm-popup/confirm-popup.component';
+import { ActionSheetComponent } from '@map/ui/action-sheet/action-sheet.component';
 import { AnalyticsService } from '@map/core/services/analytics.service';
 import { UserDataService } from '@map/core/services/user-data.service';
 import { CommunityService } from '@map/core/services/community.service';
@@ -38,7 +39,7 @@ interface GoogleMapsPin {
 @Component({
   selector: 'app-location-detail',
   standalone: true,
-  imports: [RouterLink, ImageGalleryComponent, ExperienceCardComponent, EventCardComponent, ShareButtonComponent, ConfirmPopupComponent, GroupsSectionComponent, IconComponent, PlaceCommunityComponent],
+  imports: [RouterLink, ImageGalleryComponent, ExperienceCardComponent, EventCardComponent, ShareButtonComponent, ConfirmPopupComponent, ActionSheetComponent, GroupsSectionComponent, IconComponent, PlaceCommunityComponent],
   templateUrl: './location-detail.component.html',
   styleUrl: './location-detail.component.scss',
 })
@@ -79,6 +80,34 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
     const total = slug ? this.tracking.aggregateStatsFor(slug)?.totalViews ?? 0 : 0;
     return total >= 50 ? fmtStatCount(total) : null;
   });
+
+  /** The explorers' section below: the bar's "Been here?" choices act through it. */
+  readonly placeCommunity = viewChild(PlaceCommunityComponent);
+  /**
+   * The bar's lead button: an invitation until you have been, then "share your visit", with
+   * the best reward it leads to (a photo that verifies the visit pays the most).
+   */
+  readonly beenHere = computed(() => {
+    const pc = this.placeCommunity();
+    const photo = pc?.photoReward() ?? 0;
+    const rate = pc?.rateReward() ?? 0;
+    return {
+      label: pc?.mine()?.visited ? 'Share your visit' : 'Been here?',
+      hint: photo ? `Add your photo · +${photo} XP` : rate ? `Rate it · +${rate} XP` : 'Photo or review',
+    };
+  });
+  /** The place's own photos, then the explorers' photos an admin picked, each credited. */
+  private readonly ownImages = signal<string[]>([]);
+  readonly gallery = computed(() => {
+    const own = this.ownImages();
+    const picked = this.placeCommunity()?.data()?.featured ?? [];
+    return {
+      src: [...own, ...picked.map(p => p.url)],
+      credits: [...own.map(() => null), ...picked.map(p => `Photo by ${p.author.name}`)],
+    };
+  });
+  /** Which bottom sheet is open: the "Been here?" choices or where to go in Google Maps. */
+  sheet: 'been' | 'maps' | null = null;
 
   confirmingUnsave = false;
   private unsaveTimer?: ReturnType<typeof setTimeout>;
@@ -157,11 +186,13 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
     if (location && location.id !== this.prevLocationId) {
       this.prevLocationId = location.id;
       this.confirmingClose = false;
+      this.sheet = null;
       this.nearbyMode = false;
       this.showNearbyPrompt = false;
       this.dismissedNearby = false;
       this.closestLocations = this.getClosestLocations();
       this.slug.set(location.slug);
+      this.ownImages.set(location.images?.length ? location.images : [location.img]);
       this.seriesNumber = topPlaceNumber(location.id);
       this.area = formatArea(location);
       this.displayTags = location.tags.filter(t => !HIDDEN_TAGS.has(t)).slice(0, 3);
@@ -188,12 +219,6 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
       this.buildGoogleMapsPins(location);
     }
     this.checkProximity();
-  }
-
-  get galleryImages(): string[] {
-    const loc = this.location;
-    if (!loc) return [];
-    return loc.images?.length ? loc.images : [loc.img];
   }
 
   private pendingLeave?: () => void;
@@ -247,6 +272,43 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
     this.analyticsService.event('navigate_to_point', { location_title: this.location?.title, point_type: pin.pointType });
   }
 
+  /** One place to go opens Google Maps straight away; a car park or kayak start as well asks which. */
+  onMapsClick(e: Event): void {
+    if (!this.startPins.length) { this.onGoogleMapsOpened(this.spotPin!); return; }
+    e.preventDefault();
+    this.sheet = 'maps';
+  }
+
+  /** The link itself opens Google Maps (a real link, so a phone hands it to the app). */
+  mapsChoice(pin: GoogleMapsPin): void {
+    this.onGoogleMapsOpened(pin);
+    this.sheet = null;
+  }
+
+  openBeenHere(): void {
+    this.sheet = 'been';
+    this.analyticsService.event('been_here_opened', { location_title: this.location?.title });
+  }
+
+  /** Straight from the tap, so the phone still lets the photo picker open. */
+  beenHerePhoto(): void {
+    this.sheet = null;
+    this.placeCommunity()?.choosePhoto();
+  }
+
+  beenHereRate(): void {
+    this.sheet = null;
+    this.placeCommunity()?.startRating();
+  }
+
+  beenHereVisit(): void {
+    this.sheet = null;
+    const pc = this.placeCommunity();
+    if (!pc) return;
+    pc.reveal();
+    void pc.markVisited();
+  }
+
   /**
    * With several routes and none picked, every route's start is offered, labelled by its
    * route; a start two routes share is offered once. A place with no destination point
@@ -261,7 +323,7 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
 
     const spot = sets.flatMap(s => s.points).find(p => p.type === MapPointType.Destination && offered(p)) ?? loc;
     this.spotPin = {
-      label: 'Open in Google Maps',
+      label: loc.title,
       hint: 'Pinned on the exact spot',
       url: googleMapsPinUrl(spot.lat, spot.lon),
       pointType: MapPointType.Destination,

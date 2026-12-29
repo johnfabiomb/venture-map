@@ -27,15 +27,34 @@
   <div class="hiking-active"><app-icon name="footprints" [size]="14" /> Route active: closing will ask first</div>
 }
 
-<!-- The place first: its photos, then what kind of place it is -->
+<!-- The place first: its photos, then what kind of place it is. Above them, in the flow (never
+     over the photos, which slide over anything placed on them): the series badge, save and share. -->
 <div class="hero">
-  <app-image-gallery [src]="galleryImages"></app-image-gallery>
-  @if (seriesNumber) {
-    <a class="hero__series" routerLink="/malta/30-places-2026">
-      <span class="hero__series-num">{{ seriesNumber < 10 ? '0' + seriesNumber : seriesNumber }}</span>
-      <span>30 Places in Malta 2026</span>
-    </a>
+  @if (location) {
+    <div class="hero__bar">
+      @if (seriesNumber) {
+        <a class="hero__series" routerLink="/malta/30-places-2026">
+          <span class="hero__series-num">{{ seriesNumber < 10 ? '0' + seriesNumber : seriesNumber }}</span>
+          <span>30 Places in Malta 2026</span>
+        </a>
+      }
+      <div class="hero__tools">
+        <div class="hero__save">
+          <button type="button" class="hero__tool" [class.hero__tool--on]="isSaved" (click)="onSaveClick($event)"
+            [attr.aria-pressed]="isSaved" [attr.aria-label]="isSaved ? 'Saved. Tap to remove' : 'Save this place'">
+            <app-icon name="bookmark" [size]="17" [filled]="isSaved" />
+          </button>
+          @if (confirmingUnsave) {
+            <app-confirm-popup message="Remove from saved?" confirmLabel="Remove" cancelLabel="Keep" [danger]="true"
+              (confirmed)="confirmUnsave()" (cancelled)="confirmingUnsave = false" />
+          }
+        </div>
+        <app-share-btn [round]="true" [url]="shareUrl" [shareTitle]="location.title" (shared)="onShared()" />
+      </div>
+    </div>
   }
+  @let g = gallery();
+  <app-image-gallery [src]="g.src" [credits]="g.credits"></app-image-gallery>
 </div>
 
 @if (location) {
@@ -57,7 +76,7 @@
 <div class="px-2">
   <div [innerHTML]="location?.description" class="description"></div>
 
-  <!-- Getting there: where to leave the car or the kayak. The spot itself is the big button in the bar below. -->
+  <!-- Getting there: where to leave the car or the kayak. The bar's Google Maps button offers these too. -->
   @if (startPins.length || pathDrawn) {
     <section class="getting">
       <h3 class="section-title"><app-icon name="navigation" [size]="15" /> Getting there</h3>
@@ -128,26 +147,82 @@
   }
 </div>
 
-<!-- Always within thumb reach: the pin in Google Maps, save, share -->
+<!-- Always within thumb reach: sharing your visit leads (it keeps explorers on the map and grows
+     it), Google Maps stays one tap away beside it. -->
 @if (location && spotPin) {
+  @let been = beenHere();
   <div class="dock">
-    <a class="dock__maps" [href]="spotPin.url" target="_blank" rel="noopener" (click)="onGoogleMapsOpened(spotPin)">
-      <app-icon name="navigation" [size]="18" [stroke]="2.2" />
-      <span class="dock__maps-text">
-        <span class="dock__maps-label">Open in Google Maps</span>
-        <span class="dock__maps-hint">{{ spotPin.hint }}</span>
+    <button type="button" class="dock__been" (click)="openBeenHere()">
+      <app-icon name="camera" [size]="18" [stroke]="2.2" />
+      <span class="dock__text">
+        <span class="dock__label">{{ been.label }}</span>
+        <span class="dock__hint">{{ been.hint }}</span>
+      </span>
+    </button>
+    <a class="dock__maps" [href]="spotPin.url" target="_blank" rel="noopener" (click)="onMapsClick($event)">
+      <app-icon name="navigation" [size]="17" [stroke]="2.2" />
+      <span class="dock__text">
+        <span class="dock__label">Google Maps</span>
+        <span class="dock__hint">{{ startPins.length ? 'Spot or start point' : 'Exact spot' }}</span>
       </span>
     </a>
-    <div class="dock__save">
-      <button type="button" class="dock__btn" [class.dock__btn--on]="isSaved" (click)="onSaveClick($event)"
-        [attr.aria-pressed]="isSaved" [attr.aria-label]="isSaved ? 'Saved. Tap to remove' : 'Save this place'">
-        <app-icon name="bookmark" [size]="19" [filled]="isSaved" />
-      </button>
-      @if (confirmingUnsave) {
-        <app-confirm-popup message="Remove from saved?" confirmLabel="Remove" cancelLabel="Keep" [danger]="true" [above]="true"
-          (confirmed)="confirmUnsave()" (cancelled)="confirmingUnsave = false" />
-      }
-    </div>
-    <app-share-btn class="dock__share" [large]="true" [url]="shareUrl" [shareTitle]="location.title" (shared)="onShared()" />
   </div>
+
+  @if (sheet === 'been') {
+    @let pc = placeCommunity();
+    <app-action-sheet [heading]="'Been to ' + location.title + '?'" subtitle="Share it with the next explorer." (closed)="sheet = null">
+      <button type="button" class="sheet-item sheet-item--lead" (click)="beenHerePhoto()">
+        <span class="sheet-item__icon"><app-icon name="camera" [size]="18" /></span>
+        <span class="sheet-item__text">
+          <span class="sheet-item__label">Add your photo</span>
+          <span class="sheet-item__hint">{{ (pc?.photoVerifies() ?? true) ? 'Counts as your visit once approved' : 'Show the next explorer what it is like' }}</span>
+        </span>
+        @if (pc?.photoReward(); as n) { <span class="sheet-item__xp">+{{ n }} XP</span> }
+      </button>
+      <button type="button" class="sheet-item" (click)="beenHereRate()">
+        <span class="sheet-item__icon"><app-icon name="star" [size]="18" /></span>
+        <span class="sheet-item__text">
+          <span class="sheet-item__label">{{ pc?.mine()?.review ? 'Change your rating' : 'Rate it' }}</span>
+          <span class="sheet-item__hint">Stars, and a tip for the next explorer</span>
+        </span>
+        @if (pc?.rateReward(); as n) { <span class="sheet-item__xp sheet-item__xp--soft">+{{ n }} XP</span> }
+      </button>
+      @if (!pc?.mine()?.visited || (pc?.near() && !pc?.mine()?.onsite)) {
+        <button type="button" class="sheet-item" (click)="beenHereVisit()">
+          <span class="sheet-item__icon"><app-icon [name]="pc?.near() ? 'pin' : 'footprints'" [size]="18" /></span>
+          <span class="sheet-item__text">
+            <span class="sheet-item__label">{{ pc?.near() ? (pc?.mine()?.visited ? 'Check in now' : "I'm here now") : 'Just mark it visited' }}</span>
+            <span class="sheet-item__hint">{{ pc?.near() ? 'You are on the spot' : 'No photo needed' }}</span>
+          </span>
+          @if (pc?.visitReward(); as n) { <span class="sheet-item__xp sheet-item__xp--soft">+{{ n }} XP</span> }
+        </button>
+      }
+    </app-action-sheet>
+  }
+
+  @if (sheet === 'maps') {
+    <app-action-sheet heading="Open in Google Maps" subtitle="Where do you want to go?" (closed)="sheet = null">
+      <a class="sheet-item sheet-item--lead" [href]="spotPin.url" target="_blank" rel="noopener" (click)="mapsChoice(spotPin)">
+        <span class="sheet-item__icon"><app-icon name="pin" [size]="18" /></span>
+        <span class="sheet-item__text">
+          <span class="sheet-item__label">{{ spotPin.label }}</span>
+          <span class="sheet-item__hint">{{ spotPin.hint }}</span>
+        </span>
+        <app-icon class="sheet-item__ext" name="external" [size]="14" />
+      </a>
+      @for (pin of startPins; track pin.url) {
+        <a class="sheet-item" [href]="pin.url" target="_blank" rel="noopener" (click)="mapsChoice(pin)">
+          <span class="sheet-item__icon"><app-icon name="navigation" [size]="17" /></span>
+          <span class="sheet-item__text">
+            <span class="sheet-item__label">{{ pin.label }}</span>
+            <span class="sheet-item__hint">{{ pin.hint }}</span>
+          </span>
+          <app-icon class="sheet-item__ext" name="external" [size]="14" />
+        </a>
+      }
+      @if (pathDrawn) {
+        <p class="sheet-note"><app-icon name="route" [size]="14" /> The walking path is drawn on this map. Google Maps only shows the pin.</p>
+      }
+    </app-action-sheet>
+  }
 }

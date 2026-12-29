@@ -1,4 +1,5 @@
-<section class="pc" aria-labelledby="pc-title">
+<section #section class="pc" aria-labelledby="pc-title">
+  <input #fileInput type="file" accept="image/*" hidden (change)="onPhotoPicked($event)">
   <header class="pc__head">
     <h2 class="pc__title" id="pc-title">From explorers</h2>
     @if (data(); as d) {
@@ -32,46 +33,52 @@
   } @else if (data()) {
     @let d = data()!;
 
-    <!-- Actions: visited, photo -->
+    <!-- Actions: your photo first (it proves the visit), then the visit itself -->
     <div class="pc__actions">
-      @if (mine()?.visited) {
+      <button type="button" class="pc__btn pc__btn--primary pc__btn--photo" [disabled]="busy() === 'photo'" (click)="choosePhoto()">
+        <app-icon name="camera" [size]="19" />
+        <span class="pc__btn-text">
+          <span class="pc__btn-label">Add your photo</span>
+          <span class="pc__btn-sub">{{ photoVerifies() ? 'Counts as your visit once approved' : 'Show the next explorer what it is like' }}</span>
+        </span>
+        @if (photoReward(); as n) { <span class="pc__xp pc__xp--end">+{{ n }} XP</span> }
+      </button>
+
+      @if (mine()?.verified) {
+        <div class="pc__visited">
+          <app-icon name="shield" [size]="18" />
+          <span>Verified visit <span class="pc__visited-sub">Your photo was approved</span></span>
+        </div>
+      } @else if (mine()?.visited) {
         <div class="pc__visited">
           <app-icon name="checkCircle" [size]="18" />
           <span>{{ mine()!.onsite ? 'Checked in here' : "You've been here" }}</span>
           @if (!mine()!.onsite && near()) {
             <button type="button" class="pc__chip pc__chip--gold" [disabled]="busy() === 'visit'" (click)="markVisited()">
               Check in now
-              @if (xp()('place_visited_onsite')) { <span class="pc__xp">+{{ xp()('place_visited_onsite') }} XP</span> }
+              @if (visitReward()) { <span class="pc__xp">+{{ visitReward() }} XP</span> }
             </button>
           }
           <button type="button" class="pc__link pc__link--quiet" [disabled]="busy() === 'visit'" (click)="unmarkVisited()">Undo</button>
         </div>
       } @else {
-        <button type="button" class="pc__btn pc__btn--primary" [disabled]="busy() === 'visit'" (click)="markVisited()">
+        <button type="button" class="pc__btn" [disabled]="busy() === 'visit'" (click)="markVisited()">
           <app-icon [name]="near() ? 'pin' : 'footprints'" [size]="17" />
-          <span class="pc__btn-text">
-            <span class="pc__btn-label">{{ near() ? "I'm here now" : "I've been here" }}</span>
-            @if (xp()(near() ? 'place_visited_onsite' : 'place_visited'); as n) {
-              <span class="pc__xp">+{{ near() ? n + xp()('place_visited') : n }} XP</span>
-            }
-          </span>
+          <span class="pc__btn-label">{{ near() ? "I'm here now" : "I've been here" }}</span>
+          @if (visitReward(); as n) { <span class="pc__xp pc__xp--soft">+{{ n }} XP</span> }
         </button>
       }
-
-      <button type="button" class="pc__btn" [disabled]="busy() === 'photo'" (click)="choosePhoto()">
-        <app-icon name="camera" [size]="17" />
-        <span class="pc__btn-text">
-          <span class="pc__btn-label">Add a photo</span>
-          @if (xp()('photo_posted') && (mine() === null || mine()!.photoXpLeft > 0)) {
-            <span class="pc__xp">+{{ xp()('photo_posted') }} XP</span>
-          }
-        </span>
-      </button>
-      <input #fileInput type="file" accept="image/*" hidden (change)="onPhotoPicked($event)">
     </div>
 
+    @if (mine()?.pendingPhotos; as n) {
+      <p class="pc__waiting">
+        <app-icon name="clock" [size]="14" />
+        <span>{{ n === 1 ? 'Your photo is' : n + ' of your photos are' }} waiting for approval.{{ mine()!.verified ? '' : ' Once approved, the place counts as your verified visit.' }}</span>
+      </p>
+    }
+
     @if (photoDraft(); as draft) {
-      <div class="pc__draft">
+      <div #draftBox class="pc__draft">
         <img class="pc__draft-img" [src]="draft.preview" alt="Your photo">
         <div class="pc__draft-side">
           <input class="pc__input" type="text" maxlength="200" placeholder="Say something about it (optional)"
@@ -91,7 +98,7 @@
     }
 
     <!-- Rate + review -->
-    <div class="pc__rate">
+    <div #rateBox class="pc__rate" [class.pc__rate--called]="rateCalled()">
       <div class="pc__rate-row">
         <!-- The reward stays beside its label, so a narrow screen wraps the stars, never the badge alone. -->
         <span class="pc__rate-label">
@@ -137,8 +144,14 @@
     @if (d.photos.length) {
       <div class="pc__grid">
         @for (p of d.photos; track p.id; let i = $index) {
-          <button type="button" class="pc__thumb" (click)="viewerIndex.set(i)" [attr.aria-label]="'Photo by ' + p.author.name">
+          <button type="button" class="pc__thumb" [class.pc__thumb--waiting]="p.pending" (click)="viewerIndex.set(i)"
+            [attr.aria-label]="(p.pending ? 'Your photo, waiting for approval' : 'Photo by ' + p.author.name)">
             <img [src]="p.thumbUrl" [alt]="p.caption || 'Photo of ' + title() + ' by ' + p.author.name" loading="lazy" decoding="async">
+            @if (p.pending) {
+              <span class="pc__thumb-wait"><app-icon name="clock" [size]="11" /> Waiting</span>
+            } @else if (p.featured) {
+              <span class="pc__thumb-pick" title="In the place's gallery"><app-icon name="sparkles" [size]="11" /></span>
+            }
             @if (p.likeCount) {
               <span class="pc__thumb-likes"><app-icon name="heart" [size]="11" [filled]="true" /> {{ p.likeCount }}</span>
             }
@@ -149,6 +162,7 @@
       <button type="button" class="pc__empty" (click)="choosePhoto()">
         <app-icon name="image" [size]="22" />
         <span>Be the first to share a photo of {{ title() }}</span>
+        @if (photoReward(); as n) { <span class="pc__xp pc__xp--soft">+{{ n }} XP</span> }
       </button>
     }
 
@@ -165,7 +179,11 @@
             </div>
             <div class="pc__review-meta">
               <app-star-rating [value]="r.rating" [size]="13" />
-              @if (r.visited) { <span class="pc__been"><app-icon name="check" [size]="11" [stroke]="2.6" /> Been here</span> }
+              @if (r.verified) {
+                <span class="pc__been" title="An approved photo shows they were here"><app-icon name="shield" [size]="11" [stroke]="2.4" /> Verified visit</span>
+              } @else if (r.visited) {
+                <span class="pc__been"><app-icon name="check" [size]="11" [stroke]="2.6" /> Been here</span>
+              }
               @if (r.edited) { <span class="pc__muted">edited</span> }
             </div>
             <p class="pc__review-body text-multiline">{{ r.body }}</p>

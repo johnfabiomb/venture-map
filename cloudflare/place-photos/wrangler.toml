@@ -1,0 +1,17 @@
+# Malta Map · explorers' place photos (see src/index.ts and "Place photos on Cloudflare R2" in CLAUDE.md).
+# Deploy from this folder: npx wrangler@4 deploy
+# The HMAC key is a secret, never in this file: npx wrangler@4 secret put PROOF_SECRET
+# (the same value as the map database's Vault secret `place_photo_proof`).
+name = "malta-map-photos"
+main = "src/index.ts"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "malta-map-place-photos"
+
+[vars]
+SUPABASE_URL = "https://gaivtfmxcngjndadaelz.supabase.co"
+SUPABASE_KEY = "sb_publishable_CpVgzpC5epAz-gDY-Pmnbw_M8oh2cxC"
+ALLOWED_ORIGINS = "https://johnfabiomb.com,https://www.johnfabiomb.com"

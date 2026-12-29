@@ -40,6 +40,14 @@
 }
 .pc__btn--primary { background: var(--color-charcoal); border-color: var(--color-charcoal); color: #fff; }
 .pc__btn--sm { flex: 0 0 auto; min-height: 36px; padding: 0 14px; font-size: 13px; }
+// The photo leads: full width, its reward at the end, what it does under the label.
+.pc__btn--photo {
+  flex: 1 1 100%; justify-content: flex-start; gap: 11px;
+  min-height: 58px; padding: 8px 12px 8px 18px; text-align: left;
+  .pc__btn-text { flex: 1; }
+}
+.pc__btn-sub { font-size: 12px; font-weight: 500; opacity: 0.72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.pc__xp--end { margin-left: auto; flex-shrink: 0; }
 // Label over its reward: side by side they need ~200px, and two buttons share a 320px phone row.
 .pc__btn-text { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; line-height: 1.15; }
 .pc__btn-label { white-space: nowrap; }
@@ -78,6 +86,13 @@
   font-size: 14px; font-weight: 600;
   > span { flex: 1 1 auto; }
 }
+.pc__visited-sub { margin-left: 4px; font-size: 12px; font-weight: 500; opacity: 0.8; }
+
+.pc__waiting {
+  display: flex; align-items: flex-start; gap: 7px; margin: -4px 0 0;
+  font-size: 13px; line-height: 1.4; color: var(--color-text-secondary);
+  app-icon { color: var(--color-primary-deep); margin-top: 1px; flex-shrink: 0; }
+}
 
 .pc__notice { margin: -4px 0 0; font-size: 13px; color: #2f6b3a; }
 .pc__notice--error { color: var(--color-danger, #c0392b); }
@@ -106,7 +121,9 @@
 .pc__rate {
   display: flex; flex-direction: column; gap: 8px;
   padding: 12px 14px; border-radius: var(--radius-xl); background: var(--color-bg-light);
+  transition: box-shadow 0.3s ease;
 }
+.pc__rate--called { box-shadow: 0 0 0 2px var(--color-primary), 0 0 0 6px var(--color-primary-shadow); }
 .pc__rate-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
 .pc__rate-label { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 14px; font-weight: 600; color: var(--color-text-base); }
 .pc__write { display: flex; flex-direction: column; gap: 8px; }
@@ -119,6 +136,18 @@
   border-radius: var(--radius-md); overflow: hidden; background: var(--color-bg-muted);
   img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.25s ease; }
   &:hover img { transform: scale(1.04); }
+}
+.pc__thumb--waiting img { opacity: 0.72; }
+.pc__thumb-wait {
+  position: absolute; left: 6px; top: 6px;
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 2px 7px 2px 5px; border-radius: 999px;
+  background: rgba(21, 23, 28, 0.78); color: #fff; font-size: 10px; font-weight: 600; white-space: nowrap;
+}
+.pc__thumb-pick {
+  position: absolute; right: 6px; top: 6px;
+  display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--color-primary); color: var(--color-charcoal);
 }
 .pc__thumb-likes {
   position: absolute; left: 6px; bottom: 6px;

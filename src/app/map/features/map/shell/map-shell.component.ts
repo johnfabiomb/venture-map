@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs/operators';
 import { FilterBarComponent } from '@map/features/map/filter-bar/filter-bar.component';
+import { IconComponent } from '@map/ui/icon/icon.component';
 import { TabBarComponent } from '@map/layout/tab-bar/tab-bar.component';
 import { MapComponent } from '@map/features/map/map/map.component';
 import { NavInterstitialComponent } from '@map/layout/nav-interstitial/nav-interstitial.component';
@@ -19,7 +20,7 @@ import { version } from '../../../../../../package.json';
   selector: 'app-map-shell',
   standalone: true,
   providers: [MapBridgeService],
-  imports: [CommonModule, RouterOutlet, RouterLink, MapComponent, FilterBarComponent, NavInterstitialComponent, CouponReminderComponent, TabBarComponent],
+  imports: [CommonModule, RouterOutlet, RouterLink, MapComponent, FilterBarComponent, NavInterstitialComponent, CouponReminderComponent, TabBarComponent, IconComponent],
   templateUrl: './map-shell.component.html',
   styleUrl: './map-shell.component.scss',
 })

@@ -208,6 +208,23 @@ button span {
   z-index: 10;
   white-space: nowrap;
 }
+.lightbox__credit {
+  position: absolute;
+  bottom: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 20px;
+  z-index: 10;
+  white-space: nowrap;
+}
 .cdk-overlay-container {
   z-index: 10000;
 }

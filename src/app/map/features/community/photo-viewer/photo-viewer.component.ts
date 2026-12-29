@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { PlacePhoto } from '@map/core/models';
 import { IconComponent } from '@map/ui/icon/icon.component';
 import { PostAuthorComponent } from '@map/features/community/post-author/post-author.component';
+import { OnTopDirective } from '@map/ui/on-top/on-top.directive';
 
 /**
  * One explorer photo, full screen, with its author, caption and like. Swipe-free on
@@ -11,10 +12,10 @@ import { PostAuthorComponent } from '@map/features/community/post-author/post-au
 @Component({
   selector: 'app-photo-viewer',
   standalone: true,
-  imports: [IconComponent, PostAuthorComponent, RouterLink],
+  imports: [IconComponent, PostAuthorComponent, RouterLink, OnTopDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="pv" (click)="closed.emit()" role="dialog" aria-modal="true" aria-label="Explorer photo">
+    <div class="pv" appOnTop (click)="closed.emit()" role="dialog" aria-modal="true" aria-label="Explorer photo">
       <button class="pv__close" (click)="closed.emit()" aria-label="Close"><app-icon name="close" [size]="20" /></button>
       @if (photos().length > 1) {
         <button class="pv__nav pv__nav--prev" (click)="step(-1, $event)" aria-label="Previous photo"><app-icon name="back" [size]="22" /></button>

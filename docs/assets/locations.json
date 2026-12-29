@@ -1408,7 +1408,7 @@
             "routes": [
                 {
                     "label": "On foot",
-                    "emoji": "🚶",
+                    "icon": "footprints",
                     "mapPoints": [
                         {
                             "label": "Ġnejna Bay car park",
@@ -1733,7 +1733,7 @@
                 },
                 {
                     "label": "By kayak",
-                    "emoji": "🚣",
+                    "icon": "waves",
                     "mapPoints": [
                         {
                             "label": "Kayak rental",
@@ -2016,7 +2016,7 @@
             "routes": [
                 {
                     "label": "Route 1",
-                    "emoji": "🚶",
+                    "icon": "footprints",
                     "mapPoints": [
                         {
                             "label": "Park here near Qrendi cliffs road",
@@ -2221,7 +2221,7 @@
                 },
                 {
                     "label": "Route 2",
-                    "emoji": "🚶",
+                    "icon": "footprints",
                     "mapPoints": [
                         {
                             "label": "Ħaġar Qim car park",
@@ -3733,7 +3733,7 @@
             "routes": [
                 {
                     "label": "On foot & Kayak",
-                    "emoji": "🚣",
+                    "icon": "waves",
                     "mapPoints": [
                         {
                             "label": "Ħaġar Qim car park",
@@ -3958,7 +3958,7 @@
                 },
                 {
                     "label": "Fully on foot (risky)",
-                    "emoji": "🚶",
+                    "icon": "footprints",
                     "mapPoints": [
                         {
                             "label": "Ħaġar Qim car park",

@@ -1,14 +1,15 @@
 import { ChangeDetectionStrategy, Component, input, output, signal } from '@angular/core';
 import { IconComponent } from '@map/ui/icon/icon.component';
+import { OnTopDirective } from '@map/ui/on-top/on-top.directive';
 
 /** The "..." sheet on a post: delete your own (or any, as admin), report someone else's. */
 @Component({
   selector: 'app-post-menu',
   standalone: true,
-  imports: [IconComponent],
+  imports: [IconComponent, OnTopDirective],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="pm" (click)="closed.emit()">
+    <div class="pm" appOnTop (click)="closed.emit()">
       <div class="pm__sheet" (click)="$event.stopPropagation()" role="menu">
         @switch (step()) {
           @case ('menu') {

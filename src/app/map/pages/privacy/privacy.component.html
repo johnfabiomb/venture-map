@@ -29,7 +29,7 @@
     <section>
       <h2>3. User Accounts and Google Sign-In</h2>
       <p>We use <strong>Google Sign-In</strong> (via Supabase Auth) to allow you to create an account. By signing in you authorise us to receive your basic Google profile information (name, email address, and profile photo). We do not receive your Google password.</p>
-      <p>Your account data is stored securely in <strong>Supabase</strong>, a cloud database service. Data stored includes your display name, email address, profile photo URL, saved locations, XP and experience level, email notification preference, and referral code. We do not store payment card details.</p>
+      <p>Your account data is stored securely in <strong>Supabase</strong>, a cloud database service. Data stored includes your display name, email address, profile photo URL, saved locations, XP and experience level, email notification preference, and referral code. We do not store payment card details. A profile photo you upload yourself is resized and stripped of its hidden metadata in your browser, like the photos you post, and stored with <strong>Cloudflare R2</strong>; a Google profile photo stays with Google and we keep only its link.</p>
       <p>You may delete your account at any time by contacting us at <a href="mailto:creator@johnfabiomb.com">creator&#64;johnfabiomb.com</a>. Upon deletion we will remove your account record and all associated data including saved places, activity history, photos, reviews, visits, likes, group memberships, and group messages.</p>
     </section>
 
@@ -46,7 +46,7 @@
 
     <section>
       <h2>4a. Photos, Reviews and Visits You Post</h2>
-      <p>Photos, reviews, star ratings and the "been here" mark are <strong>public</strong>: anyone visiting the map can see them, next to your display name, profile photo and level. Before a photo leaves your device it is resized and re-encoded in your browser, which removes its hidden metadata (EXIF), including the GPS position and camera details. Photos are stored in Supabase Storage.</p>
+      <p>Photos, reviews, star ratings and the "been here" mark are <strong>public</strong>: anyone visiting the map can see them, next to your display name, profile photo and level. Before a photo leaves your device it is resized and re-encoded in your browser, which removes its hidden metadata (EXIF), including the GPS position and camera details. Photo files are stored with <strong>Cloudflare R2</strong>, a cloud storage service; the posts that point to them are stored in Supabase.</p>
       <ul>
         <li>Only post photos you took yourself or have the right to share. By posting you allow us to show the photo on the Malta Map.</li>
         <li>You can delete your own photos and reviews at any time from the "..." menu on the post. Deleting removes the file and the post; the XP it earned is kept.</li>

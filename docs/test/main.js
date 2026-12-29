@@ -248,7 +248,7 @@ var routes = [
   // Handles /malta, /privacy, /contact, /pay, … (everything except the bare root).
   __spreadValues({
     path: "",
-    loadChildren: () => import("./chunk-CAJTW4B4.js").then((m) => m.mapRoutes)
+    loadChildren: () => import("./chunk-7LOUR2JX.js").then((m) => m.mapRoutes)
   }, false ? { \u0275entryName: "src/app/map/map.routes.ts" } : {})
 ];
 

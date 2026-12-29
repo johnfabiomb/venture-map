@@ -9,6 +9,10 @@ credentials
 # Node
 /node_modules
 npm-debug.log
+
+# Cloudflare Workers: wrangler's local dev state and local secrets
+.wrangler/
+.dev.vars
 yarn-error.log
 
 # IDEs and editors
