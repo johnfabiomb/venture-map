@@ -24,6 +24,9 @@ export class AuthService {
   readonly userEmail        = computed(() => this.user()?.email ?? '');
 
   private static readonly RETURN_PATH_KEY = 'auth_return_path';
+  /** The email link opens a new tab, which has no sessionStorage: its return path waits here, for an hour. */
+  private static readonly EMAIL_RETURN_KEY = 'vm_email_return';
+  private static readonly EMAIL_RETURN_MS = 60 * 60 * 1000;
 
   private markReady!: () => void;
   /**
@@ -59,6 +62,10 @@ export class AuthService {
   }
 
   async sendEmailSignInLink(email: string, captchaToken?: string): Promise<void> {
+    try {
+      localStorage.setItem(AuthService.EMAIL_RETURN_KEY,
+        JSON.stringify({ path: window.location.pathname + window.location.search, at: Date.now() }));
+    } catch { /* private mode: the link lands on the map, as before */ }
     const { error } = await supabase.auth.signInWithOtp({
       email,
       options: {
@@ -71,10 +78,21 @@ export class AuthService {
     if (error) throw error;
   }
 
+  /**
+   * Where to go after signing in: the page the Google sign-in started on (this tab), or the one
+   * the email link was asked for from (another tab, within the hour); the map otherwise.
+   */
   consumeReturnPath(): string {
-    const path = sessionStorage.getItem(AuthService.RETURN_PATH_KEY) || '/malta';
+    const path = sessionStorage.getItem(AuthService.RETURN_PATH_KEY);
     sessionStorage.removeItem(AuthService.RETURN_PATH_KEY);
-    return path;
+    let emailPath: string | null = null;
+    try {
+      const raw = localStorage.getItem(AuthService.EMAIL_RETURN_KEY);
+      localStorage.removeItem(AuthService.EMAIL_RETURN_KEY);
+      const saved = raw ? JSON.parse(raw) as { path?: string; at?: number } : null;
+      if (saved?.path?.startsWith('/malta') && saved.at && Date.now() - saved.at < AuthService.EMAIL_RETURN_MS) emailPath = saved.path;
+    } catch { /* unreadable: the map */ }
+    return path || emailPath || '/malta';
   }
 
   /** True when the URL contains Supabase auth tokens (magic link or OAuth redirect). */

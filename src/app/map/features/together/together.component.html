@@ -1,0 +1,116 @@
+<div class="tg">
+  <header class="tg-head">
+    <a class="tg-back" routerLink="/malta"><app-icon name="back" [size]="15" /> Map</a>
+    <p class="tg-kicker"><span></span> Explored together</p>
+  </header>
+
+  @if (emailsOff() === 'done') {
+    <p class="tg-emails" role="status">
+      <app-icon name="check" [size]="15" [stroke]="2.6" />
+      <span>Done: no more emails when a mate tags you. Your tags still wait on <a routerLink="/malta/me">Me</a>, where you can turn emails back on.</span>
+    </p>
+  } @else if (emailsOff() === 'failed') {
+    <p class="tg-emails tg-emails--failed" role="status">
+      <span>That didn't work. You can turn tag emails off on <a routerLink="/malta/me">Me</a>.</span>
+    </p>
+  }
+
+  @switch (state()) {
+    @case ('loading') {
+      <div class="tg-skel" aria-hidden="true"><span class="tg-skel__photo"></span><span></span><span></span></div>
+    }
+    @case ('error') {
+      <div class="tg-state">
+        <p>This couldn't load.</p>
+        <button type="button" class="tg-btn" (click)="retry()">Try again</button>
+      </div>
+    }
+    @case ('missing') {
+      <div class="tg-state">
+        <span class="tg-state__icon"><app-icon name="compass" [size]="26" /></span>
+        <p class="tg-state__title">This link doesn't open anything</p>
+        <p>The photo may have been taken down, or the link was cut short. Ask for it again.</p>
+        <a class="tg-btn tg-btn--primary" routerLink="/malta">Open the Malta Map</a>
+      </div>
+    }
+    @case ('ready') {
+      @if (tag(); as t) {
+        <article class="tg-card">
+          @if (picture(); as pic) {
+            <div class="tg-photo" [style.aspect-ratio]="pic.ratio">
+              <img [src]="pic.src" [alt]="'Photo of ' + t.title + ' by ' + t.tagger.name" decoding="async">
+              @if (!t.approved) {
+                <span class="tg-photo__wait"><app-icon name="clock" [size]="12" /> {{ pic.own ? 'Waiting for approval: only you see it for now' : taggerFirst() + "'s photo shows here once approved" }}</span>
+              }
+            </div>
+          }
+
+          <div class="tg-body" [class.tg-body--bare]="!picture()">
+            <div class="tg-faces">
+              <a routerLink="/malta/passport" [queryParams]="{ id: t.tagger.id }" [attr.aria-label]="t.tagger.name + 's Malta Passport'">
+                <app-user-avatar [photoURL]="t.tagger.photo ?? ''" [displayName]="t.tagger.name" [level]="t.tagger.level" [isAdmin]="t.tagger.admin" size="lg" [clickable]="false" />
+              </a>
+              <span class="tg-faces__and"><app-icon name="plus" [size]="14" [stroke]="2.6" /></span>
+              @if (t.tagged; as m) {
+                <a routerLink="/malta/passport" [queryParams]="{ id: m.id }" [attr.aria-label]="m.name + 's Malta Passport'">
+                  <app-user-avatar [photoURL]="m.photo ?? ''" [displayName]="m.name" [level]="m.level" [isAdmin]="m.admin" size="lg" [clickable]="false" />
+                </a>
+              } @else {
+                <span class="tg-faces__you"><app-icon name="userPlus" [size]="22" /></span>
+              }
+            </div>
+
+            @if (where(); as w) {
+              <a class="tg-place" [routerLink]="w.link" [queryParams]="w.query">
+                <app-icon [name]="t.kind === 'place' ? 'pin' : 'camera'" [size]="13" /> {{ t.title }}
+              </a>
+            }
+
+            <h1 class="tg-title">{{ copy().heading }}</h1>
+            <p class="tg-lead">{{ copy().lead }}</p>
+            @if (answered()?.newMate) {
+              <p class="tg-mates"><app-icon name="userCheck" [size]="15" /> You and {{ taggerFirst() }} are Malta Mates now.</p>
+            }
+            @if (t.with.length && role() === 'view') { <app-with-line [people]="t.with" /> }
+
+            <div class="tg-actions">
+              @if (actions().yes) {
+                <button type="button" class="tg-btn tg-btn--primary tg-btn--wide" [disabled]="busy()" (click)="answer(true)">
+                  <app-icon name="check" [size]="16" [stroke]="2.6" /> {{ busy() ? 'Saying yes...' : yesLabel() }}
+                </button>
+              }
+              @if (actions().no) {
+                <button type="button" class="tg-btn tg-btn--wide" [disabled]="busy()" (click)="answer(false)">Not me</button>
+              }
+              @if (actions().resend) {
+                <button type="button" class="tg-btn tg-btn--primary tg-btn--wide" (click)="resend()">
+                  <app-icon name="share" [size]="16" /> Send the link again
+                </button>
+              }
+              @if (actions().passport) {
+                <a class="tg-btn tg-btn--primary tg-btn--wide" routerLink="/malta/passport"><app-icon name="award" [size]="16" /> See my Malta Passport</a>
+              }
+              @if (actions().start) {
+                <button type="button" class="tg-btn tg-btn--primary tg-btn--wide" (click)="startOwn()">Start my Malta Passport</button>
+              }
+            </div>
+            @if (copy().fine; as fine) { <p class="tg-fine">{{ fine }}</p> }
+          </div>
+        </article>
+
+        <section class="tg-how" aria-label="How exploring together works">
+          <p class="tg-how__title">Explore Malta together</p>
+          <ul>
+            <li><app-icon name="camera" [size]="16" /> Post a photo of a place and tag who you were with</li>
+            <li><app-icon name="check" [size]="16" /> They say yes, and you both get XP</li>
+            <li><app-icon name="award" [size]="16" /> The place goes in their Malta Passport too</li>
+          </ul>
+        </section>
+      }
+    }
+  }
+</div>
+
+@if (notice(); as n) { <p class="tg-notice" role="status">{{ n }}</p> }
+
+<app-tab-bar [fixed]="true" />

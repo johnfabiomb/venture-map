@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["src/app/map/features/community/with-line/with-line.component.ts"],
+  "sourcesContent": ["\n    :host { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: 12.5px; color: var(--color-text-muted); }\n    :host(:empty) { display: none; }\n    .wl__faces { display: flex; flex-shrink: 0; }\n    .wl__faces app-user-avatar { margin-left: -6px; border-radius: 50%; box-shadow: 0 0 0 2px var(--wl-ring, #fff); }\n    .wl__faces app-user-avatar:first-child { margin-left: 0; }\n    .wl__text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }\n    .wl__name { font-weight: 600; color: var(--color-text-base); text-decoration: none; }\n    .wl__name:hover { text-decoration: underline; }\n  "],
+  "mappings": ";AACI;AAAQ,WAAA;AAAe,eAAA;AAAqB,OAAA;AAAU,aAAA;AAAc,aAAA;AAAmB,SAAA,IAAA;;AACvF,MAAA,CAAA;AAAgB,WAAA;;AAChB,CAAA;AAAa,WAAA;AAAe,eAAA;;AAC5B,CADA,UACA;AAA6B,eAAA;AAAmB,iBAAA;AAAoB,cAAA,EAAA,EAAA,EAAA,IAAA,IAAA,SAAA,EAAA;;AACpE,CAFA,UAEA,eAAA;AAAyC,eAAA;;AACzC,CAAA;AAAY,aAAA;AAAc,eAAA;AAAqB,YAAA;AAAkB,iBAAA;;AACjE,CAAA;AAAY,eAAA;AAAkB,SAAA,IAAA;AAA+B,mBAAA;;AAC7D,CADA,QACA;AAAkB,mBAAA;;",
+  "names": []
+}

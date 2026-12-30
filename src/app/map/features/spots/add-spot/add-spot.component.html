@@ -18,7 +18,13 @@
         <p class="as-done__title">Your spot is on the map</p>
         <p>Everyone can see it now, credited to you.</p>
       }
-      <a class="as-btn as-btn--primary as-btn--wide" routerLink="/malta/spot" [queryParams]="{ id: a.id }">See your spot</a>
+      @if (tags().length) {
+        <button type="button" class="as-btn as-btn--primary as-btn--wide" (click)="sendOpen.set(true)">
+          <app-icon name="share" [size]="15" /> {{ tags().length === 1 && !tags()[0].mate ? 'Send your friend the invite' : 'Send your mates the link' }}
+        </button>
+      }
+      @if (error()) { <p class="as-error" role="alert">{{ error() }}</p> }
+      <a class="as-btn as-btn--wide" [class.as-btn--primary]="!tags().length" routerLink="/malta/spot" [queryParams]="{ id: a.id }">See your spot</a>
       <button type="button" class="as-btn as-btn--wide" (click)="another()"><app-icon name="plus" [size]="15" /> Add another</button>
     </div>
   } @else {
@@ -111,6 +117,14 @@
         </label>
       </section>
 
+      <!-- 4. Who was with you -->
+      @if (auth.isLoggedIn()) {
+        <section class="as-sec">
+          <h2 class="as-sec__title"><span class="as-step">4</span> Who was with you? <span class="as-optional">optional</span></h2>
+          <app-tag-mates [titled]="false" [(selected)]="tagMates" [(invite)]="tagInvite" />
+        </section>
+      }
+
       @if (error()) { <p class="as-error" role="alert">{{ error() }}</p> }
 
       <button type="button" class="as-btn as-btn--primary as-btn--wide as-submit" [disabled]="!ready()" (click)="submit()">
@@ -121,3 +135,7 @@
     </div>
   }
 </app-panel-shell>
+
+@if (sendOpen() && tags().length) {
+  <app-together-sheet [tags]="tags()" [title]="name().trim() || 'a spot in Malta'" [pending]="!!added()?.pending" (closed)="sendOpen.set(false)" />
+}

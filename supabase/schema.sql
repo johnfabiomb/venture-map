@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS public.users (
   xp              INTEGER NOT NULL DEFAULT 0,
   saved_locations TEXT[] DEFAULT '{}',
   receive_updates BOOLEAN DEFAULT TRUE,
+  email_tags      BOOLEAN NOT NULL DEFAULT TRUE,  -- email me when a mate tags me (2026-12-30-together-loop.sql)
   feature_access  JSONB DEFAULT '{"groups": true}',
   referral_code   TEXT UNIQUE,
   referred_by     UUID REFERENCES public.users(id) ON DELETE SET NULL,
@@ -820,7 +821,7 @@ GRANT EXECUTE ON FUNCTION public.get_my_notifications(INTEGER) TO authenticated;
 REVOKE INSERT, UPDATE ON public.users FROM authenticated;
 GRANT INSERT (id, email, display_name, photo_url, saved_locations, receive_updates)
   ON public.users TO authenticated;
-GRANT UPDATE (display_name, photo_url, saved_locations, receive_updates, phone)
+GRANT UPDATE (display_name, photo_url, saved_locations, receive_updates, phone, email_tags)
   ON public.users TO authenticated;
 
 -- The XP ledger is written only by _grant_xp(); a client insert could not move
@@ -946,6 +947,7 @@ INSERT INTO public.xp_rules (action, xp, once_per_ref, per_ref_cap, daily_cap, c
   ('photo_featured',       50, TRUE,  NULL, 500, FALSE, 21, 'Your photo is picked for the place''s gallery'),
   ('spot_added',           60, TRUE,  NULL, 300, FALSE, 22, 'Add a new spot to the map, once approved'),
   ('spot_photo_added',     20, TRUE,  NULL, 100, FALSE, 23, 'Add your photo to a spot someone found, once approved'),
+  ('explored_together',    40, TRUE,  NULL, 200, FALSE, 24, 'Explore together: tag a mate in your photo, they say yes, you both earn it'),
   ('quest_completed',      50, TRUE,  NULL, NULL, FALSE, 25, 'Weekly quest: your photo from one of its places is approved'),
   ('place_reviewed',       30, TRUE,  NULL, NULL, FALSE, 30, 'Write a review (40+ characters)'),
   ('place_rated',          10, TRUE,  NULL, NULL, FALSE, 31, 'Rate a place'),
@@ -975,7 +977,7 @@ CREATE UNIQUE INDEX xp_events_once ON public.xp_events (user_id, action, ref_id)
   WHERE action IN ('location_viewed','location_saved','place_shared','group_joined','group_created',
                    'group_completed','daily_active','friend_referred','joined_via_referral',
                    'place_visited','place_visited_onsite','place_visit_verified','photo_featured','place_rated','place_reviewed','like_received',
-                   'quest_completed','spot_added','spot_photo_added');
+                   'quest_completed','spot_added','spot_photo_added','explored_together');
 CREATE INDEX IF NOT EXISTS xp_events_month ON public.xp_events (earned_at, user_id);
 
 -- Every XP change goes through here: the ledger row and users.xp move together,
@@ -1291,6 +1293,38 @@ CREATE POLICY "mates: own" ON public.mates FOR SELECT USING (user_id = auth.uid(
 REVOKE ALL ON public.mates FROM anon, authenticated;
 GRANT SELECT ON public.mates TO authenticated;
 
+-- Explored together (2026-12-30-explored-together.sql): who else was there, tagged by a photo's
+-- author. A tag names one of their Malta Mates, or is an open invite link (tagged_id NULL) for
+-- someone who is not a mate or not on the map yet, claimed by whoever opens it and says yes.
+-- It counts once the tagged explorer says yes and the photo is approved: then it pays.
+CREATE TABLE IF NOT EXISTS public.photo_tags (
+  id            UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  photo_id      UUID        REFERENCES public.place_photos(id) ON DELETE CASCADE,  -- one of these three
+  spot_id       UUID        REFERENCES public.spots(id)        ON DELETE CASCADE,  -- (a spot's own photo)
+  spot_photo_id UUID        REFERENCES public.spot_photos(id)  ON DELETE CASCADE,
+  tagger_id     UUID        NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  tagged_id     UUID        REFERENCES public.users(id) ON DELETE CASCADE,        -- NULL = an invite nobody claimed yet
+  token         TEXT        NOT NULL UNIQUE DEFAULT replace(gen_random_uuid()::text, '-', ''),  -- the link that asks them
+  confirmed_at  TIMESTAMPTZ,                     -- they said yes, they were there
+  declined_at   TIMESTAMPTZ,                     -- they said no (or took themselves out later)
+  settled_at    TIMESTAMPTZ,                     -- yes + approved photo: paid
+  xp_tagger     INTEGER     NOT NULL DEFAULT 0,  -- what it paid each (an admin removal takes it back)
+  xp_tagged     INTEGER     NOT NULL DEFAULT 0,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (num_nonnulls(photo_id, spot_id, spot_photo_id) = 1),
+  CHECK (tagged_id IS DISTINCT FROM tagger_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS photo_tags_once ON public.photo_tags (COALESCE(photo_id, spot_id, spot_photo_id), tagged_id)
+  WHERE tagged_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS photo_tags_photo      ON public.photo_tags (photo_id)      WHERE photo_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS photo_tags_spot       ON public.photo_tags (spot_id)       WHERE spot_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS photo_tags_spot_photo ON public.photo_tags (spot_photo_id) WHERE spot_photo_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS photo_tags_tagged     ON public.photo_tags (tagged_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS photo_tags_tagger     ON public.photo_tags (tagger_id, created_at DESC);
+ALTER TABLE public.photo_tags ENABLE ROW LEVEL SECURITY;
+-- No policy: a token is the key to a tag, so every read and write goes through the RPCs below.
+REVOKE ALL ON public.photo_tags FROM anon, authenticated;
+
 
 -- ── 6. Community RPCs ────────────────────────────────────────
 
@@ -1482,6 +1516,124 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.photo_in_use(TEXT) FROM PUBLIC, anon;
 GRANT  EXECUTE ON FUNCTION public.photo_in_use(TEXT) TO authenticated;
 
+-- ── Explored together: helpers ──────────────────────────────
+-- What a tag is about: a place photo (kind 'place') or a spot or a photo of one (kind 'spot'),
+-- with its title, its page, its file, whose it is and whether everyone can see it.
+CREATE OR REPLACE FUNCTION public._tag_subject(p_photo UUID, p_spot UUID, p_spot_photo UUID)
+RETURNS TABLE (kind TEXT, place_slug TEXT, spot UUID, title TEXT, url TEXT, path TEXT, width INTEGER, height INTEGER,
+               owner UUID, approved BOOLEAN, visible BOOLEAN)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT 'place', p.slug, NULL::UUID, COALESCE(pl.title, p.slug), '/malta/locations/' || p.slug, p.path, p.width, p.height,
+         p.user_id, p.approved_at IS NOT NULL, p.hidden_at IS NULL
+  FROM place_photos p LEFT JOIN places pl ON pl.slug = p.slug WHERE p_photo IS NOT NULL AND p.id = p_photo
+  UNION ALL
+  SELECT 'spot', s.near_slug, s.id, _spot_title(s.name, s.near_slug), '/malta/spot?id=' || s.id, s.path, s.width, s.height,
+         s.user_id, s.approved_at IS NOT NULL, s.hidden_at IS NULL
+  FROM spots s WHERE p_spot IS NOT NULL AND s.id = p_spot
+  UNION ALL
+  SELECT 'spot', s.near_slug, s.id, _spot_title(s.name, s.near_slug), '/malta/spot?id=' || s.id, f.path, f.width, f.height,
+         f.user_id, f.approved_at IS NOT NULL AND s.approved_at IS NOT NULL, f.hidden_at IS NULL AND s.hidden_at IS NULL
+  FROM spot_photos f JOIN spots s ON s.id = f.spot_id WHERE p_spot_photo IS NOT NULL AND f.id = p_spot_photo;
+$$;
+REVOKE ALL ON FUNCTION public._tag_subject(UUID, UUID, UUID) FROM PUBLIC, anon, authenticated;
+
+-- The together bonus is paid once per pair and place (or spot): this is its ledger ref.
+CREATE OR REPLACE FUNCTION public._together_ref(p_kind TEXT, p_slug TEXT, p_spot UUID, p_other UUID)
+RETURNS TEXT LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE p_kind WHEN 'place' THEN 'place:' || p_slug ELSE 'spot:' || p_spot END || ':' || p_other;
+$$;
+REVOKE ALL ON FUNCTION public._together_ref(TEXT, TEXT, UUID, UUID) FROM PUBLIC, anon, authenticated;
+
+-- Who else is in a photo: the explorers its author tagged who said yes.
+CREATE OR REPLACE FUNCTION public._with(p_photo UUID, p_spot UUID, p_spot_photo UUID)
+RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT COALESCE(jsonb_agg(_author(t.tagged_id) ORDER BY t.confirmed_at, t.id), '[]'::jsonb)
+  FROM photo_tags t
+  WHERE t.tagged_id IS NOT NULL AND t.confirmed_at IS NOT NULL AND t.declined_at IS NULL
+    AND ((p_photo IS NOT NULL AND t.photo_id = p_photo)
+      OR (p_spot IS NOT NULL AND t.spot_id = p_spot)
+      OR (p_spot_photo IS NOT NULL AND t.spot_photo_id = p_spot_photo));
+$$;
+REVOKE ALL ON FUNCTION public._with(UUID, UUID, UUID) FROM PUBLIC, anon, authenticated;
+
+-- Everywhere someone explored with someone else: each paid tag they are in (as its author or
+-- the one tagged), with the other explorer and where. `ref` tells places and spots apart.
+CREATE OR REPLACE FUNCTION public._together_of(p_uid UUID)
+RETURNS TABLE (other UUID, ref TEXT, kind TEXT, slug TEXT, spot UUID, title TEXT, path TEXT, at TIMESTAMPTZ)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT CASE WHEN t.tagger_id = p_uid THEN t.tagged_id ELSE t.tagger_id END,
+         CASE s.kind WHEN 'place' THEN 'place:' || s.place_slug ELSE 'spot:' || s.spot END,
+         s.kind, s.place_slug, s.spot, s.title, s.path, t.settled_at
+  FROM photo_tags t, LATERAL _tag_subject(t.photo_id, t.spot_id, t.spot_photo_id) s
+  WHERE (t.tagger_id = p_uid OR t.tagged_id = p_uid)
+    AND t.settled_at IS NOT NULL AND t.declined_at IS NULL AND s.visible;
+$$;
+REVOKE ALL ON FUNCTION public._together_of(UUID) FROM PUBLIC, anon, authenticated;
+
+-- Pay a tag once both sides said yes and its photo is public: the tagged explorer gets the place
+-- as a verified visit (the photo shows they were there, and they said so) with its visit XP, and
+-- each of the two the together bonus, once per pair and place. Returns what the tagged explorer
+-- got; NULL when it is not ready, or was paid before.
+CREATE OR REPLACE FUNCTION public._settle_tag(p_tag UUID)
+RETURNS INTEGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  t        public.photo_tags;
+  s        RECORD;
+  v_tagged INTEGER := 0;
+  v_tagger INTEGER;
+BEGIN
+  SELECT * INTO t FROM photo_tags WHERE id = p_tag FOR UPDATE;
+  IF NOT FOUND OR t.tagged_id IS NULL OR t.confirmed_at IS NULL OR t.declined_at IS NOT NULL OR t.settled_at IS NOT NULL THEN
+    RETURN NULL;
+  END IF;
+  SELECT * INTO s FROM _tag_subject(t.photo_id, t.spot_id, t.spot_photo_id);
+  IF NOT FOUND OR NOT s.approved OR NOT s.visible THEN RETURN NULL; END IF;
+
+  IF s.kind = 'place' THEN
+    INSERT INTO place_visits (slug, user_id, verified) VALUES (s.place_slug, t.tagged_id, TRUE)
+    ON CONFLICT (slug, user_id) DO UPDATE SET verified = TRUE;
+    v_tagged := _grant_xp(t.tagged_id, 'place_visited', s.place_slug)
+              + _grant_xp(t.tagged_id, 'place_visit_verified', s.place_slug);
+  END IF;
+  v_tagged := v_tagged + _grant_xp(t.tagged_id, 'explored_together', _together_ref(s.kind, s.place_slug, s.spot, t.tagger_id));
+  v_tagger := _grant_xp(t.tagger_id, 'explored_together', _together_ref(s.kind, s.place_slug, s.spot, t.tagged_id));
+  UPDATE photo_tags SET settled_at = now(), xp_tagger = v_tagger, xp_tagged = v_tagged WHERE id = p_tag;
+  RETURN v_tagged;
+END $$;
+REVOKE ALL ON FUNCTION public._settle_tag(UUID) FROM PUBLIC, anon, authenticated;
+
+-- An admin removing a photo takes back what its tags paid, as it takes back the author's own:
+-- the together bonus from both, and the visit from the tagged explorer, whose stamp stays gold
+-- only with another proof (an approved photo of their own there, or another paid tag there).
+CREATE OR REPLACE FUNCTION public._unsettle_tags(p_type TEXT, p_id UUID)
+RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  t      RECORD;
+  v_slug TEXT;
+BEGIN
+  FOR t IN
+    SELECT g.* FROM photo_tags g
+    WHERE g.settled_at IS NOT NULL
+      AND ((p_type = 'photo' AND g.photo_id = p_id)
+        OR (p_type = 'spot' AND (g.spot_id = p_id OR g.spot_photo_id IN (SELECT f.id FROM spot_photos f WHERE f.spot_id = p_id)))
+        OR (p_type = 'spot_photo' AND g.spot_photo_id = p_id))
+  LOOP
+    IF t.xp_tagger > 0 THEN PERFORM _grant_xp(t.tagger_id, 'moderation', 'tag:' || t.id, -t.xp_tagger); END IF;
+    IF t.xp_tagged > 0 THEN PERFORM _grant_xp(t.tagged_id, 'moderation', 'tag:' || t.id, -t.xp_tagged); END IF;
+    UPDATE photo_tags SET xp_tagger = 0, xp_tagged = 0, settled_at = NULL, declined_at = COALESCE(declined_at, now()) WHERE id = t.id;
+    IF t.photo_id IS NOT NULL THEN
+      SELECT slug INTO v_slug FROM place_photos WHERE id = t.photo_id;
+      UPDATE place_visits SET verified = FALSE
+      WHERE slug = v_slug AND user_id = t.tagged_id
+        AND NOT EXISTS (SELECT 1 FROM place_photos f WHERE f.slug = v_slug AND f.user_id = t.tagged_id AND f.approved_at IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM photo_tags o JOIN place_photos f ON f.id = o.photo_id
+                        WHERE o.tagged_id = t.tagged_id AND o.id <> t.id AND o.settled_at IS NOT NULL AND o.declined_at IS NULL
+                          AND f.slug = v_slug AND f.id <> t.photo_id);
+    END IF;
+  END LOOP;
+END $$;
+REVOKE ALL ON FUNCTION public._unsettle_tags(TEXT, UUID) FROM PUBLIC, anon, authenticated;
+
 -- One place's community block: who found it, the summary, my state, photos, the gallery picks, reviews.
 CREATE OR REPLACE FUNCTION public.place_community(p_slug TEXT, p_limit INTEGER DEFAULT 30)
 RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
@@ -1510,7 +1662,7 @@ RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
                'caption', p.caption, 'like_count', p.like_count, 'created_at', p.created_at,
                'pending', p.approved_at IS NULL, 'featured', p.featured_at IS NOT NULL,
                'liked', EXISTS (SELECT 1 FROM community_likes l WHERE l.user_id = auth.uid() AND l.target_type = 'photo' AND l.target_id = p.id),
-               'author', _author(p.user_id)) AS x
+               'with', _with(p.id, NULL, NULL), 'author', _author(p.user_id)) AS x
       FROM place_photos p
       WHERE p.slug = p_slug AND p.hidden_at IS NULL AND (p.approved_at IS NOT NULL OR p.user_id = auth.uid())
       ORDER BY p.created_at DESC LIMIT LEAST(p_limit, 60)) t), '[]'::jsonb),
@@ -1562,7 +1714,7 @@ RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
                'width', p.width, 'height', p.height, 'caption', p.caption, 'like_count', p.like_count,
                'created_at', p.created_at,
                'liked', EXISTS (SELECT 1 FROM community_likes l WHERE l.user_id = auth.uid() AND l.target_type = 'photo' AND l.target_id = p.id),
-               'author', _author(p.user_id)) AS x, p.created_at AS at, p.user_id AS uid
+               'with', _with(p.id, NULL, NULL), 'author', _author(p.user_id)) AS x, p.created_at AS at, p.user_id AS uid
       FROM place_photos p
       WHERE p.hidden_at IS NULL AND p.approved_at IS NOT NULL AND (p_before IS NULL OR p.created_at < p_before)
       UNION ALL
@@ -1578,14 +1730,14 @@ RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
                'like_count', s.like_count, 'created_at', s.created_at,
                'comment_count', (SELECT count(*) FROM spot_comments c WHERE c.spot_id = s.id AND c.hidden_at IS NULL),
                'liked', EXISTS (SELECT 1 FROM community_likes l WHERE l.user_id = auth.uid() AND l.target_type = 'spot' AND l.target_id = s.id),
-               'author', _author(s.user_id)), s.created_at, s.user_id
+               'with', _with(NULL, s.id, NULL), 'author', _author(s.user_id)), s.created_at, s.user_id
       FROM spots s
       WHERE s.hidden_at IS NULL AND s.approved_at IS NOT NULL AND (p_before IS NULL OR s.created_at < p_before)
       UNION ALL
       SELECT jsonb_build_object('type', 'spot_photo', 'id', f.id, 'spot_id', f.spot_id, 'slug', s.near_slug,
                'path', f.path, 'width', f.width, 'height', f.height, 'title', _spot_title(s.name, s.near_slug),
                'caption', f.caption, 'like_count', 0, 'created_at', f.created_at, 'liked', false,
-               'author', _author(f.user_id)), f.created_at, f.user_id
+               'with', _with(NULL, NULL, f.id), 'author', _author(f.user_id)), f.created_at, f.user_id
       FROM spot_photos f JOIN spots s ON s.id = f.spot_id
       WHERE f.hidden_at IS NULL AND f.approved_at IS NOT NULL AND s.hidden_at IS NULL AND s.approved_at IS NOT NULL
         AND (p_before IS NULL OR f.created_at < p_before)
@@ -1625,7 +1777,9 @@ GRANT  EXECUTE ON FUNCTION public.my_community() TO authenticated;
 -- One explorer's public footprint (the Malta Passport a shared link opens), by account id or invite code.
 -- A visit's date is only its month: an exact time beside "on the spot" tells a stranger where someone was.
 -- The spots they added are public anyway (each is on the map with their name), and so are their
--- mates, the way a Top 8 always was; who added whom without being added back is not.
+-- mates, the way a Top 8 always was; who added whom without being added back is not. Explored
+-- together: the people they were tagged with (both said yes, the photo is public), how many places,
+-- and for a signed-in visitor the places the two of them explored together.
 CREATE OR REPLACE FUNCTION public.explorer_passport(p_user UUID DEFAULT NULL, p_code TEXT DEFAULT NULL)
 RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   WITH u AS (
@@ -1633,23 +1787,31 @@ RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
     WHERE (p_user IS NOT NULL AND id = p_user)
        OR (p_user IS NULL AND p_code IS NOT NULL AND referral_code = upper(trim(p_code)))
     LIMIT 1
-  )
+  ),
+  tog AS (SELECT t.* FROM u, _together_of(u.id) t),
+  tog_by AS (SELECT other, count(DISTINCT ref) AS n, max(at) AS last FROM tog GROUP BY other)
   SELECT jsonb_build_object(
     'author', _author(u.id),
     'code',   u.referral_code,
     'xp',     u.xp,
     'since',  u.created_at,
-    'visited', COALESCE((SELECT jsonb_agg(jsonb_build_object('slug', v.slug, 'onsite', v.onsite, 'verified', v.verified, 'at', date_trunc('month', v.created_at))
+    'visited', COALESCE((SELECT jsonb_agg(jsonb_build_object('slug', v.slug, 'onsite', v.onsite, 'verified', v.verified,
+                                          'together', EXISTS (SELECT 1 FROM tog WHERE tog.kind = 'place' AND tog.slug = v.slug),
+                                          'at', date_trunc('month', v.created_at))
                                           ORDER BY v.verified DESC, v.created_at DESC)
                          FROM place_visits v WHERE v.user_id = u.id), '[]'::jsonb),
+    -- Their own photos and the ones they were tagged in (and said yes to).
     'photos', COALESCE((SELECT jsonb_agg(x ORDER BY x->>'created_at' DESC) FROM (
       SELECT jsonb_build_object('id', p.id, 'slug', p.slug, 'path', p.path, 'width', p.width, 'height', p.height,
                'caption', p.caption, 'like_count', p.like_count, 'created_at', p.created_at,
                'featured', p.featured_at IS NOT NULL,
                'liked', EXISTS (SELECT 1 FROM community_likes l WHERE l.user_id = auth.uid() AND l.target_type = 'photo' AND l.target_id = p.id),
-               'author', _author(p.user_id)) AS x
+               'with', _with(p.id, NULL, NULL), 'author', _author(p.user_id)) AS x
       FROM place_photos p
-      WHERE p.user_id = u.id AND p.approved_at IS NOT NULL AND p.hidden_at IS NULL
+      WHERE (p.user_id = u.id
+             OR EXISTS (SELECT 1 FROM photo_tags g WHERE g.photo_id = p.id AND g.tagged_id = u.id
+                          AND g.confirmed_at IS NOT NULL AND g.declined_at IS NULL))
+        AND p.approved_at IS NOT NULL AND p.hidden_at IS NULL
       ORDER BY p.created_at DESC LIMIT 24) t), '[]'::jsonb),
     'photo_count', (SELECT count(*) FROM place_photos p WHERE p.user_id = u.id AND p.approved_at IS NOT NULL AND p.hidden_at IS NULL),
     'reviews',     (SELECT count(*) FROM place_reviews r WHERE r.user_id = u.id AND r.hidden_at IS NULL),
@@ -1663,8 +1825,25 @@ RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
     'places_found', (SELECT count(*) FROM places pl WHERE COALESCE(pl.found_by, _creator()) = u.id),
     'mate_status', _mate_status(auth.uid(), u.id),
     'mate_count', (SELECT count(*) FROM _mates_of(u.id)),
-    'top_mates', COALESCE((SELECT jsonb_agg(_author(m.mate_id) ORDER BY m.since, m.mate_id)
-                           FROM (SELECT * FROM _mates_of(u.id) LIMIT 8) m), '[]'::jsonb)
+    -- The Top 8: the creator first (everyone's first mate), then the mates they explored the most
+    -- places with, then mates with a face and a name, the most XP first, so a passport never opens
+    -- on empty "Explorer" circles while real faces wait behind them.
+    'top_mates', COALESCE((SELECT jsonb_agg(_author(t.mate_id) ORDER BY t.rank) FROM (
+                             SELECT m.mate_id, row_number() OVER (
+                                      ORDER BY m.mate_id = _creator() DESC, COALESCE(tb.n, 0) DESC,
+                                               (NULLIF(mu.photo_url, '') IS NOT NULL AND NULLIF(trim(mu.display_name), '') IS NOT NULL) DESC,
+                                               mu.xp DESC, m.since, m.mate_id) AS rank
+                             FROM _mates_of(u.id) m JOIN users mu ON mu.id = m.mate_id
+                             LEFT JOIN tog_by tb ON tb.other = m.mate_id
+                             ORDER BY rank LIMIT 8) t), '[]'::jsonb),
+    'together_count', (SELECT count(DISTINCT ref) FROM tog),
+    'explored_with', COALESCE((SELECT jsonb_agg(_author(w.other) || jsonb_build_object('places', w.n) ORDER BY w.n DESC, w.last DESC, w.other)
+                               FROM (SELECT * FROM tog_by ORDER BY n DESC, last DESC, other LIMIT 8) w), '[]'::jsonb),
+    'with_me', CASE WHEN auth.uid() IS NOT NULL AND auth.uid() <> u.id THEN (
+                 SELECT jsonb_build_object('count', count(*), 'places', COALESCE(jsonb_agg(jsonb_build_object(
+                          'kind', w.kind, 'slug', w.slug, 'spot_id', w.spot, 'title', w.title, 'path', w.path) ORDER BY w.at DESC), '[]'::jsonb))
+                 FROM (SELECT DISTINCT ON (ref) ref, kind, slug, spot, title, path, at FROM tog
+                       WHERE other = auth.uid() ORDER BY ref, at DESC) w) END
   ) FROM u;
 $$;
 REVOKE EXECUTE ON FUNCTION public.explorer_passport(UUID, TEXT) FROM PUBLIC;
@@ -1719,7 +1898,8 @@ CREATE TABLE IF NOT EXISTS public.weekly_quests (
   week_start DATE   PRIMARY KEY CHECK (extract(isodow FROM week_start) = 1),  -- a Monday
   title      TEXT   NOT NULL,
   blurb      TEXT   NOT NULL,
-  slugs      TEXT[] NOT NULL CHECK (cardinality(slugs) BETWEEN 2 AND 8)
+  slugs      TEXT[] NOT NULL CHECK (cardinality(slugs) BETWEEN 2 AND 8),
+  together   BOOLEAN NOT NULL DEFAULT FALSE  -- counts only with a mate tagged who says yes (2026-12-30-together-loop.sql)
 );
 ALTER TABLE public.weekly_quests ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "weekly_quests: public read" ON public.weekly_quests;
@@ -1728,44 +1908,89 @@ REVOKE ALL ON public.weekly_quests FROM anon, authenticated;
 GRANT SELECT ON public.weekly_quests TO anon, authenticated;
 
 -- Winter and spring 2027: walks, caves on foot, sunsets, forts and Gozo; no "swim here"
--- until the sea warms up. Every slug must be a place the map knows (checked below).
-INSERT INTO public.weekly_quests (week_start, title, blurb, slugs) VALUES
+-- until the sea warms up. Every third week or so is a together week. Every slug must be a place the map knows (checked below).
+INSERT INTO public.weekly_quests (week_start, title, blurb, slugs, together) VALUES
   ('2026-12-28', 'Last sunsets of the year',      'Watch one of the last sunsets of 2026, or the first of 2027, from the cliffs of the west coast.',
-     ARRAY['dingli-cliffs','migra-l-ferha','rdum-il-qammieh-viewpoint','qarraba-cliffs','ras-id-dawwara']),
-  ('2027-01-04', 'Caves you can walk into',       'No boat and no swim: caves you reach on foot, perfect for a winter morning.',
-     ARRAY['ghar-ir-rih','ghajn-tuffieha-cave','ras-id-dawwara-cave','secret-spot-cliffside-cave-above-pullicino-s-cove','ghar-ic-comb']),
+     ARRAY['dingli-cliffs','migra-l-ferha','rdum-il-qammieh-viewpoint','qarraba-cliffs','ras-id-dawwara'], FALSE),
+  ('2027-01-04', 'Caves you can walk into',       'Caves are better explored in pairs: no boat and no swim, just a winter morning walk with a mate.',
+     ARRAY['ghar-ir-rih','ghajn-tuffieha-cave','ras-id-dawwara-cave','secret-spot-cliffside-cave-above-pullicino-s-cove','ghar-ic-comb'], TRUE),
   ('2027-01-11', 'Valley walks',                  'Malta is at its greenest in winter. Walk one of these valleys and ridges while it lasts.',
-     ARRAY['wied-il-ghasel','babu-valley','wied-il-ghasri','victoria-lines-top-of-the-world','munxar-path']),
+     ARRAY['wied-il-ghasel','babu-valley','wied-il-ghasri','victoria-lines-top-of-the-world','munxar-path'], FALSE),
   ('2027-01-18', 'Fortress week',                 'Bastions, forts and harbour views: the stories behind the walls.',
-     ARRAY['fort-of-st-angelo','birgu-vittoriosa','st-michael-bastion','la-guardiola','cittadella-victoria-gozo']),
+     ARRAY['fort-of-st-angelo','birgu-vittoriosa','st-michael-bastion','la-guardiola','cittadella-victoria-gozo'], FALSE),
   ('2027-01-25', 'Windows and arches',            'Rock windows, arches and passages the sea carved out over thousands of years.',
-     ARRAY['ras-il-mignuna-window','wied-il-mielah-window','tas-simar-natural-arch','blata-tal-melh-rock-passage','ghar-hanex']),
-  ('2027-02-01', 'A day in Gozo',                 'Take the ferry: a citadel, salt pans, a coastal path and a cave with a view.',
-     ARRAY['cittadella-victoria-gozo','gozo-salt-pans-xwejni','fungus-rock','xlendi-tower-coastal-path','tal-mixta-cave']),
+     ARRAY['ras-il-mignuna-window','wied-il-mielah-window','tas-simar-natural-arch','blata-tal-melh-rock-passage','ghar-hanex'], FALSE),
+  ('2027-02-01', 'A day in Gozo',                 'Take the ferry together: a citadel, salt pans, a coastal path and a cave with a view.',
+     ARRAY['cittadella-victoria-gozo','gozo-salt-pans-xwejni','fungus-rock','xlendi-tower-coastal-path','tal-mixta-cave'], TRUE),
   ('2027-02-08', 'North west cliff walks',        'High cliffs, wide views and hardly anyone around in February.',
-     ARRAY['anchor-bay-popeye-cliffs','rdum-il-qammieh-viewpoint','qarraba-cliffs','blata-tal-melh','ras-id-dawwara']),
+     ARRAY['anchor-bay-popeye-cliffs','rdum-il-qammieh-viewpoint','qarraba-cliffs','blata-tal-melh','ras-id-dawwara'], FALSE),
   ('2027-02-15', 'The wild south east',           'Cliffs, a wind cave and quiet coves on the side of Malta most visitors miss.',
-     ARRAY['munxar-path','il-mara','ghar-ir-rih','ghar-hasan-trail-irdum-ta-hal-far','il-kalanka']),
-  ('2027-02-22', 'Gardens and quiet corners',     'Slow down: gardens, a harbour lift and the best benches over the water.',
-     ARRAY['argotti-botanic-gardens','lower-kalkara-gardens','chinese-garden-of-serenity','la-guardiola','bighi-cot-lift']),
+     ARRAY['munxar-path','il-mara','ghar-ir-rih','ghar-hasan-trail-irdum-ta-hal-far','il-kalanka'], FALSE),
+  ('2027-02-22', 'Gardens and quiet corners',     'Slow down with someone: gardens, a harbour lift and the best benches over the water.',
+     ARRAY['argotti-botanic-gardens','lower-kalkara-gardens','chinese-garden-of-serenity','la-guardiola','bighi-cot-lift'], TRUE),
   ('2027-03-01', 'Mġarr''s wild coast',           'Hidden caves, a rock passage and empty beaches below the Mġarr cliffs.',
-     ARRAY['ghajn-tuffieha-cave','secret-spot-cliffside-cave-above-pullicino-s-cove','hidden-rocky-beach-near-gnejna','fomm-ir-rih','blata-tal-melh-rock-passage']),
+     ARRAY['ghajn-tuffieha-cave','secret-spot-cliffside-cave-above-pullicino-s-cove','hidden-rocky-beach-near-gnejna','fomm-ir-rih','blata-tal-melh-rock-passage'], FALSE),
   ('2027-03-08', 'Old towns and towers',          'Walk the old streets and climb to the towers that watched the coast.',
-     ARRAY['mdina-the-silent-city','cittadella-victoria-gozo','birgu-vittoriosa','st-marks-tower','xlendi-tower-coastal-path']),
-  ('2027-03-15', 'Comino in the quiet season',    'Comino without the crowds: take the ferry and walk the island.',
-     ARRAY['elephant-rock','il-gebla-l-imtaqqba','natural-window','l-ghar-ta-bla-saqaf','santa-maria-caves-comino']),
+     ARRAY['mdina-the-silent-city','cittadella-victoria-gozo','birgu-vittoriosa','st-marks-tower','xlendi-tower-coastal-path'], FALSE),
+  ('2027-03-15', 'Comino in the quiet season',    'Comino without the crowds: take the ferry with a friend and walk the island.',
+     ARRAY['elephant-rock','il-gebla-l-imtaqqba','natural-window','l-ghar-ta-bla-saqaf','santa-maria-caves-comino'], TRUE),
   ('2027-03-22', 'Viewpoints over the sea',       'The highest, widest views of the islands. Go for the light at the end of the day.',
-     ARRAY['dingli-cliffs','victoria-lines-top-of-the-world','ix-xaqqa','rdum-il-qammieh-viewpoint','babu-valley']),
+     ARRAY['dingli-cliffs','victoria-lines-top-of-the-world','ix-xaqqa','rdum-il-qammieh-viewpoint','babu-valley'], FALSE),
   ('2027-03-29', 'Gozo''s west',                  'Dwejra and the valleys around it: a rock, a cave that faces it and a fjord.',
-     ARRAY['fungus-rock','cave-facing-fungus-rock','inland-sea','wied-il-mielah-window','wied-il-ghasri']),
-  ('2027-04-05', 'Spring walks',                  'Wild flowers on the paths: the best walks before the summer heat.',
-     ARRAY['wied-il-ghasel','victoria-lines-top-of-the-world','munxar-path','xlendi-tower-coastal-path','qarraba-cliffs']),
+     ARRAY['fungus-rock','cave-facing-fungus-rock','inland-sea','wied-il-mielah-window','wied-il-ghasri'], FALSE),
+  ('2027-04-05', 'Spring walks',                  'Wild flowers on the paths: bring a friend on one of the best walks before the summer heat.',
+     ARRAY['wied-il-ghasel','victoria-lines-top-of-the-world','munxar-path','xlendi-tower-coastal-path','qarraba-cliffs'], TRUE),
   ('2027-04-12', 'Sea caves from the cliffs',     'See the famous sea caves from above, and plan the swim for summer.',
-     ARRAY['ghar-hanex','mini-inland-sea','ta-kalanka-sea-cave','coral-lagoon','blue-grotto']),
+     ARRAY['ghar-hanex','mini-inland-sea','ta-kalanka-sea-cave','coral-lagoon','blue-grotto'], FALSE),
   ('2027-04-19', 'Spring sunsets',                'Longer days, warmer evenings: the best spots for an April sunset.',
-     ARRAY['migra-l-ferha','dingli-cliffs','ras-id-dawwara','rdum-il-qammieh-viewpoint','xlendi-tower-coastal-path']),
+     ARRAY['migra-l-ferha','dingli-cliffs','ras-id-dawwara','rdum-il-qammieh-viewpoint','xlendi-tower-coastal-path'], FALSE),
   ('2027-04-26', 'Pick your summer bay',          'Walk the bays while they are still empty and choose your spot for the summer.',
-     ARRAY['paradise-bay','mistra-bay','imgiebah-beach','hondoq-ir-rummien','ramla-bay-gozo'])
+     ARRAY['paradise-bay','mistra-bay','imgiebah-beach','hondoq-ir-rummien','ramla-bay-gozo'], FALSE),
+  -- May to September 2027 (2026-12-30-together-loop.sql): the sea is warm enough to say swim.
+  ('2027-05-03', 'First swim of the year',        'The sea is warming up. Brave the first swim of the year at an easy bay.',
+     ARRAY['paradise-bay','mistra-bay','imgiebah-beach','ramla-bay-gozo','xlendi-bay'], FALSE),
+  ('2027-05-10', 'Sea caves by kayak',            'Paddle into the caves with a friend: one steers, one takes the photo.',
+     ARRAY['santa-maria-caves-comino','coral-lagoon','hidden-sea-cave-near-fort-ricasoli','ta-marija-cave','carolina-grotto'], TRUE),
+  ('2027-05-17', 'Gozo''s quiet bays',            'Before the summer crowds: the calm bays and inlets of Gozo.',
+     ARRAY['hondoq-ir-rummien','wied-il-ghasri','xlendi-bay','inland-sea','ramla-bay-gozo'], FALSE),
+  ('2027-05-24', 'Hidden coves',                  'A walk down the cliffs to a cove most people never find.',
+     ARRAY['l-ghawseg','fomm-ir-rih','hidden-rocky-beach-near-gnejna','il-kalanka','imgiebah-beach'], FALSE),
+  ('2027-05-31', 'Sunset swim',                   'Swim with your mates, then watch the sun go down from the water.',
+     ARRAY['fomm-ir-rih','hidden-rocky-beach-near-gnejna','wied-il-ghasri','inland-sea','xlendi-bay'], TRUE),
+  ('2027-06-07', 'Clearest water',                'Mask on: the bays and caves with the clearest water on the islands.',
+     ARRAY['blue-grotto','coral-lagoon','santa-maria-caves-comino','hondoq-ir-rummien','il-kalanka'], FALSE),
+  ('2027-06-14', 'A day on Comino',               'Take the ferry with friends and explore the island beyond the lagoon.',
+     ARRAY['elephant-rock','il-gebla-l-imtaqqba','natural-window','l-ghar-ta-bla-saqaf','santa-maria-caves-comino'], TRUE),
+  ('2027-06-21', 'The longest days',              'The latest sunsets of the year, from the highest cliffs.',
+     ARRAY['dingli-cliffs','migra-l-ferha','rdum-il-qammieh-viewpoint','qarraba-cliffs','ras-id-dawwara'], FALSE),
+  ('2027-06-28', 'Early morning swims',           'Beat the heat and the crowds: be in the water before nine.',
+     ARRAY['paradise-bay','mistra-bay','il-kalanka','imgiebah-beach','ramla-bay-gozo'], FALSE),
+  ('2027-07-05', 'Gozo road trip',                'Share a car with friends and take in Gozo''s west in one day.',
+     ARRAY['fungus-rock','inland-sea','wied-il-mielah-window','tas-simar-natural-arch','cittadella-victoria-gozo','gozo-salt-pans-xwejni'], TRUE),
+  ('2027-07-12', 'Caves you swim into',           'Calm sea days only: the caves you reach by swimming in.',
+     ARRAY['mini-inland-sea','ta-kalanka-sea-cave','hidden-pool-qala','l-ghar-ta-santa-katarina','ghar-hanex'], FALSE),
+  ('2027-07-19', 'Evenings in the Three Cities',  'When the day cools down: bastions, a fort and the harbour lights.',
+     ARRAY['birgu-vittoriosa','fort-of-st-angelo','st-michael-bastion','la-guardiola','bighi-cot-lift','lower-kalkara-gardens'], FALSE),
+  ('2027-07-26', 'Boat day with friends',         'Share a boat: the caves and rocks you can only reach from the sea.',
+     ARRAY['blue-grotto','santa-maria-caves-comino','elephant-rock','hofriet-window','inland-sea'], TRUE),
+  ('2027-08-02', 'Gozo''s hidden swims',          'A pool in the rocks, a valley that ends in the sea and a cave with a view.',
+     ARRAY['hidden-pool-qala','wied-il-ghasri','carolina-grotto','l-ghar-ta-santa-katarina','tas-simar-natural-arch'], FALSE),
+  ('2027-08-09', 'Old towns after dark',          'Walk the old streets when the stone cools down and the lights come on.',
+     ARRAY['mdina-the-silent-city','cittadella-victoria-gozo','birgu-vittoriosa','la-guardiola'], FALSE),
+  ('2027-08-16', 'Swim with your mates',          'Pick a hidden cove, bring your friends and tag each other.',
+     ARRAY['l-ghawseg','fomm-ir-rih','il-kalanka','mistra-bay','imgiebah-beach'], TRUE),
+  ('2027-08-23', 'Snorkel Gozo',                  'The bays and inlets of Gozo, from under the water.',
+     ARRAY['hondoq-ir-rummien','xlendi-bay','wied-il-ghasri','inland-sea','hidden-pool-qala'], FALSE),
+  ('2027-08-30', 'End of summer sunsets',         'Gather your mates for one of the last long summer sunsets.',
+     ARRAY['dingli-cliffs','migra-l-ferha','rdum-il-qammieh-viewpoint','qarraba-cliffs','ras-id-dawwara','xlendi-tower-coastal-path'], TRUE),
+  ('2027-09-06', 'September swims',               'The sea is at its warmest and the crowds have gone home.',
+     ARRAY['paradise-bay','ramla-bay-gozo','xlendi-bay','mistra-bay','hondoq-ir-rummien'], FALSE),
+  ('2027-09-13', 'Windows by the sea',            'Rock windows and arches the waves carved out, seen from the coast.',
+     ARRAY['ras-il-mignuna-window','wied-il-mielah-window','tas-simar-natural-arch','natural-window','hofriet-window'], FALSE),
+  ('2027-09-20', 'Kayak the coast',               'Rent a double kayak: caves and coves from the water, with a friend.',
+     ARRAY['ghar-hanex','coral-lagoon','santa-maria-caves-comino','carolina-grotto','ta-marija-cave','hidden-sea-cave-near-fort-ricasoli'], TRUE),
+  ('2027-09-27', 'Back to the trails',            'Cooler mornings are back: the first walks of the autumn.',
+     ARRAY['wied-il-ghasel','victoria-lines-top-of-the-world','munxar-path','babu-valley','il-mara'], FALSE)
 ON CONFLICT (week_start) DO NOTHING;
 
 DO $$
@@ -1777,10 +2002,11 @@ BEGIN
   IF v_bad IS NOT NULL AND EXISTS (SELECT 1 FROM places) THEN RAISE EXCEPTION 'weekly_quests name places the map does not know: %', v_bad; END IF;
 END $$;
 
--- This week's quest, or null. The week runs Monday to Sunday in Malta.
+-- This week's quest, or null. The week runs Monday to Sunday in Malta; `together` says it needs a mate.
 CREATE OR REPLACE FUNCTION public.current_quest()
 RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT jsonb_build_object('week_start', q.week_start, 'title', q.title, 'blurb', q.blurb, 'slugs', to_jsonb(q.slugs),
+           'together', q.together,
            'xp', (SELECT xp FROM xp_rules WHERE action = 'quest_completed'),
            'done', auth.uid() IS NOT NULL AND EXISTS (SELECT 1 FROM xp_events e WHERE e.user_id = auth.uid()
                      AND e.action = 'quest_completed' AND e.ref_id = q.week_start::text))
@@ -1791,7 +2017,8 @@ REVOKE EXECUTE ON FUNCTION public.current_quest() FROM PUBLIC;
 GRANT  EXECUTE ON FUNCTION public.current_quest() TO anon, authenticated;
 
 -- Whichever way a photo becomes approved (an admin approving it, or an admin's own photo
--- approved at once), the week it was posted decides the quest.
+-- approved at once), the week it was posted decides the quest. A together week is paid by
+-- _photo_tags_quest instead, once a mate tagged in the photo said yes.
 CREATE OR REPLACE FUNCTION public.place_photos_quest()
 RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
@@ -1801,7 +2028,8 @@ BEGIN
   IF NEW.approved_at IS NULL OR NEW.hidden_at IS NOT NULL THEN RETURN NEW; END IF;
   IF TG_OP = 'UPDATE' AND OLD.approved_at IS NOT NULL THEN RETURN NEW; END IF;
   SELECT * INTO v_quest FROM weekly_quests
-  WHERE week_start = date_trunc('week', (NEW.created_at AT TIME ZONE 'Europe/Malta'))::date AND NEW.slug = ANY(slugs);
+  WHERE week_start = date_trunc('week', (NEW.created_at AT TIME ZONE 'Europe/Malta'))::date AND NEW.slug = ANY(slugs)
+    AND NOT together;
   IF NOT FOUND THEN RETURN NEW; END IF;
   v_gain := _grant_xp(NEW.user_id, 'quest_completed', v_quest.week_start::text);
   IF v_gain > 0 THEN
@@ -2037,13 +2265,13 @@ RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $
     'like_count', s.like_count, 'created_at', s.created_at,
     'pending', s.approved_at IS NULL, 'hidden', s.hidden_at IS NOT NULL, 'mine', s.user_id = auth.uid(),
     'liked', EXISTS (SELECT 1 FROM community_likes l WHERE l.user_id = auth.uid() AND l.target_type = 'spot' AND l.target_id = s.id),
-    'author', _author(s.user_id),
+    'author', _author(s.user_id), 'with', _with(NULL, s.id, NULL),
     'near', (SELECT jsonb_build_object('slug', p.slug, 'title', p.title, 'm', round(_metres(s.lat, s.lon, p.lat, p.lon)))
              FROM places p WHERE p.slug = s.near_slug),
     'photos', COALESCE((SELECT jsonb_agg(jsonb_build_object(
                    'id', f.id, 'path', f.path, 'width', f.width, 'height', f.height, 'caption', f.caption,
                    'created_at', f.created_at, 'pending', f.approved_at IS NULL,
-                   'mine', f.user_id = auth.uid(), 'author', _author(f.user_id)) ORDER BY f.created_at)
+                   'mine', f.user_id = auth.uid(), 'with', _with(NULL, NULL, f.id), 'author', _author(f.user_id)) ORDER BY f.created_at)
                  FROM spot_photos f
                  WHERE f.spot_id = s.id AND f.hidden_at IS NULL
                    AND (f.approved_at IS NOT NULL OR f.user_id = auth.uid())), '[]'::jsonb),
@@ -2146,6 +2374,7 @@ BEGIN
                           WHERE user_id = v_owner AND action IN ('place_rated', 'place_reviewed') AND ref_id = v_slug), 0)
       ELSE v_paid END;
     IF v_back > 0 THEN PERFORM _grant_xp(v_owner, 'moderation', p_type || ':' || p_id, -v_back); END IF;
+    IF p_type IN ('photo', 'spot', 'spot_photo') THEN PERFORM _unsettle_tags(p_type, p_id); END IF;
     IF p_type = 'photo' THEN
       UPDATE place_visits SET verified = FALSE
       WHERE slug = v_slug AND user_id = v_owner
@@ -2707,3 +2936,475 @@ CREATE TRIGGER trg_spot_photos_tell_mates AFTER UPDATE OF approved_at ON public.
 DROP TRIGGER IF EXISTS trg_place_photos_tell_mates ON public.place_photos;
 CREATE TRIGGER trg_place_photos_tell_mates AFTER UPDATE OF approved_at ON public.place_photos
   FOR EACH ROW EXECUTE FUNCTION public._tell_mates();
+
+
+-- ── Explored together (2026-12-30-explored-together.sql) ─────
+-- Tag who you were with in your photo (a place photo, a spot or a photo of a spot): your Malta
+-- Mates, five people a photo at most. Each is asked "were you there?" with a link, and counts only
+-- once they say yes. Returns each new tag with its link's token.
+CREATE OR REPLACE FUNCTION public.tag_mates(p_type TEXT, p_id UUID, p_mates UUID[])
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_uid   UUID := auth.uid();
+  s       RECORD;
+  v_mates UUID[];
+  v_mate  UUID;
+  v_name  TEXT;
+  v_xp    INTEGER;
+  v_id    UUID;
+  v_token TEXT;
+  v_out   JSONB := '[]';
+BEGIN
+  IF v_uid IS NULL THEN RETURN '{"error":"unauthenticated"}'; END IF;
+  IF p_type NOT IN ('photo', 'spot', 'spot_photo') THEN RETURN '{"error":"invalid_type"}'; END IF;
+  SELECT * INTO s FROM _tag_subject(CASE WHEN p_type = 'photo' THEN p_id END, CASE WHEN p_type = 'spot' THEN p_id END,
+                                    CASE WHEN p_type = 'spot_photo' THEN p_id END);
+  IF NOT FOUND OR s.owner <> v_uid OR NOT s.visible THEN RETURN '{"error":"not_found"}'; END IF;
+  SELECT array_agg(DISTINCT m) INTO v_mates FROM unnest(COALESCE(p_mates, '{}')) m WHERE m IS NOT NULL AND m <> v_uid;
+  IF v_mates IS NULL THEN RETURN '{"ok":true,"tags":[]}'; END IF;
+  IF EXISTS (SELECT 1 FROM unnest(v_mates) m WHERE _mate_status(v_uid, m) <> 'mates') THEN RETURN '{"error":"not_mates"}'; END IF;
+  IF (SELECT count(*) FROM photo_tags WHERE tagged_id IS NOT NULL
+        AND COALESCE(photo_id, spot_id, spot_photo_id) = p_id AND tagged_id <> ALL (v_mates)) + cardinality(v_mates) > 5
+     OR (SELECT count(*) FROM photo_tags WHERE tagger_id = v_uid AND created_at > now() - INTERVAL '1 day') + cardinality(v_mates) > 30 THEN
+    RETURN '{"error":"too_many_tags"}';
+  END IF;
+
+  SELECT COALESCE(NULLIF(trim(display_name), ''), 'An explorer') INTO v_name FROM users WHERE id = v_uid;
+  SELECT xp INTO v_xp FROM xp_rules WHERE action = 'explored_together';
+  FOREACH v_mate IN ARRAY v_mates LOOP
+    INSERT INTO photo_tags (photo_id, spot_id, spot_photo_id, tagger_id, tagged_id)
+    VALUES (CASE WHEN p_type = 'photo' THEN p_id END, CASE WHEN p_type = 'spot' THEN p_id END,
+            CASE WHEN p_type = 'spot_photo' THEN p_id END, v_uid, v_mate)
+    ON CONFLICT DO NOTHING
+    RETURNING id, token INTO v_id, v_token;
+    IF NOT FOUND THEN CONTINUE; END IF;
+    PERFORM _notify(v_mate, 'info', format('%s tagged you at %s', v_name, s.title),
+      format('<p>Were you there together? Say yes and you both get <strong>+%s XP</strong>%s.</p>', v_xp,
+             CASE WHEN s.kind = 'place' THEN format(', and %s goes in your Malta Passport', _html(s.title)) ELSE '' END),
+      '/malta/together?t=' || v_token, 'Were you there?');
+    v_out := v_out || jsonb_build_array(jsonb_build_object('id', v_id, 'token', v_token, 'mate', _author(v_mate)));
+  END LOOP;
+  RETURN jsonb_build_object('ok', true, 'tags', v_out);
+END $$;
+REVOKE EXECUTE ON FUNCTION public.tag_mates(TEXT, UUID, UUID[]) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.tag_mates(TEXT, UUID, UUID[]) TO authenticated;
+
+-- A link for someone who was there but is not your mate, or not on the map yet: whoever opens it
+-- and says yes is tagged and becomes your Malta Mate. Five open links a photo, twenty a day.
+CREATE OR REPLACE FUNCTION public.invite_to_photo(p_type TEXT, p_id UUID)
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_uid   UUID := auth.uid();
+  s       RECORD;
+  v_token TEXT;
+BEGIN
+  IF v_uid IS NULL THEN RETURN '{"error":"unauthenticated"}'; END IF;
+  IF p_type NOT IN ('photo', 'spot', 'spot_photo') THEN RETURN '{"error":"invalid_type"}'; END IF;
+  SELECT * INTO s FROM _tag_subject(CASE WHEN p_type = 'photo' THEN p_id END, CASE WHEN p_type = 'spot' THEN p_id END,
+                                    CASE WHEN p_type = 'spot_photo' THEN p_id END);
+  IF NOT FOUND OR s.owner <> v_uid OR NOT s.visible THEN RETURN '{"error":"not_found"}'; END IF;
+  IF (SELECT count(*) FROM photo_tags WHERE tagged_id IS NULL AND COALESCE(photo_id, spot_id, spot_photo_id) = p_id) >= 5
+     OR (SELECT count(*) FROM photo_tags WHERE tagger_id = v_uid AND tagged_id IS NULL AND created_at > now() - INTERVAL '1 day') >= 20 THEN
+    RETURN '{"error":"too_many_tags"}';
+  END IF;
+  INSERT INTO photo_tags (photo_id, spot_id, spot_photo_id, tagger_id)
+  VALUES (CASE WHEN p_type = 'photo' THEN p_id END, CASE WHEN p_type = 'spot' THEN p_id END,
+          CASE WHEN p_type = 'spot_photo' THEN p_id END, v_uid)
+  RETURNING token INTO v_token;
+  RETURN jsonb_build_object('ok', true, 'token', v_token);
+END $$;
+REVOKE EXECUTE ON FUNCTION public.invite_to_photo(TEXT, UUID) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.invite_to_photo(TEXT, UUID) TO authenticated;
+
+-- What a tag link shows: whose photo, of where, whom it asks and where it stands, and what saying
+-- yes pays the reader. Anyone holding the link may read it (it was sent to them), but a photo
+-- still waiting for approval shows only to its author and admins, as everywhere else on the map:
+-- a link must never put an unmoderated picture in front of whoever it reaches (the page shows the
+-- place's own picture meanwhile). Only the explorer it names, or anyone for an open invite, can
+-- answer it.
+CREATE OR REPLACE FUNCTION public.together_tag(p_token TEXT)
+RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT jsonb_build_object(
+    'id', t.id,
+    'tagger', _author(t.tagger_id),
+    'code', (SELECT referral_code FROM users WHERE id = t.tagger_id),
+    'tagged', CASE WHEN t.tagged_id IS NOT NULL THEN _author(t.tagged_id) END,
+    'state', CASE WHEN t.declined_at IS NOT NULL THEN 'declined'
+                  WHEN t.settled_at  IS NOT NULL THEN 'settled'
+                  WHEN t.confirmed_at IS NOT NULL THEN 'confirmed'
+                  WHEN t.tagged_id IS NULL THEN 'open' ELSE 'asked' END,
+    'expired', t.tagged_id IS NULL AND t.created_at < now() - INTERVAL '30 days',
+    'kind', s.kind, 'slug', s.place_slug, 'spot_id', s.spot, 'title', s.title,
+    'path', CASE WHEN s.visible AND (s.approved OR s.owner = auth.uid() OR is_admin()) THEN s.path END,
+    'width', s.width, 'height', s.height,
+    'approved', s.approved,
+    'with', _with(t.photo_id, t.spot_id, t.spot_photo_id),
+    'mine', t.tagged_id IS NOT DISTINCT FROM auth.uid() AND auth.uid() IS NOT NULL,
+    'own', t.tagger_id = auth.uid(),
+    'xp', (SELECT xp FROM xp_rules WHERE action = 'explored_together'),
+    'reward', (SELECT xp FROM xp_rules WHERE action = 'explored_together')
+      + CASE WHEN s.kind <> 'place' THEN 0 ELSE
+          (SELECT COALESCE(sum(r.xp), 0) FROM xp_rules r
+           WHERE r.action IN ('place_visited', 'place_visit_verified')
+             AND NOT EXISTS (SELECT 1 FROM xp_events e WHERE e.user_id = auth.uid() AND e.action = r.action AND e.ref_id = s.place_slug))
+        END
+  )
+  FROM photo_tags t, LATERAL _tag_subject(t.photo_id, t.spot_id, t.spot_photo_id) s
+  WHERE t.token = p_token;
+$$;
+REVOKE EXECUTE ON FUNCTION public.together_tag(TEXT) FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION public.together_tag(TEXT) TO anon, authenticated;
+
+-- Answer a tag: yes, I was there with them; or no. An open invite is claimed by whoever says yes
+-- (never its author, nor someone already in the photo), and the two become Malta Mates. A yes on
+-- an approved photo pays at once, on one still waiting once it is approved; the author hears it.
+-- A no later on takes you out of the photo; what it paid stays, as a verified visit does.
+CREATE OR REPLACE FUNCTION public.answer_tag(p_token TEXT, p_yes BOOLEAN)
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_uid   UUID := auth.uid();
+  t       public.photo_tags;
+  s       RECORD;
+  v_gain  INTEGER;
+  v_name  TEXT;
+  v_new   BOOLEAN := FALSE;
+  v_paid  INTEGER;
+  v_state TEXT;
+BEGIN
+  IF v_uid IS NULL THEN RETURN '{"error":"unauthenticated"}'; END IF;
+  SELECT * INTO t FROM photo_tags WHERE token = p_token FOR UPDATE;
+  IF NOT FOUND THEN RETURN '{"error":"tag_gone"}'; END IF;
+  IF t.tagger_id = v_uid THEN RETURN '{"error":"own_tag"}'; END IF;
+  SELECT * INTO s FROM _tag_subject(t.photo_id, t.spot_id, t.spot_photo_id);
+  IF NOT FOUND OR NOT s.visible THEN RETURN '{"error":"tag_gone"}'; END IF;
+
+  IF t.tagged_id IS NULL THEN
+    -- Someone else's invite: a no leaves it open for the person it was meant for.
+    IF NOT p_yes THEN RETURN '{"ok":true,"state":"open"}'; END IF;
+    IF t.created_at < now() - INTERVAL '30 days' THEN RETURN '{"error":"tag_expired"}'; END IF;
+    IF EXISTS (SELECT 1 FROM photo_tags o WHERE o.tagged_id = v_uid
+                 AND COALESCE(o.photo_id, o.spot_id, o.spot_photo_id) = COALESCE(t.photo_id, t.spot_id, t.spot_photo_id)) THEN
+      RETURN '{"error":"already_tagged"}';
+    END IF;
+    UPDATE photo_tags SET tagged_id = v_uid WHERE id = t.id;
+    t.tagged_id := v_uid;
+    v_new := _mate_status(v_uid, t.tagger_id) <> 'mates';
+    INSERT INTO mates (user_id, mate_id) VALUES (v_uid, t.tagger_id), (t.tagger_id, v_uid) ON CONFLICT DO NOTHING;
+  ELSIF t.tagged_id <> v_uid THEN
+    RETURN '{"error":"not_your_tag"}';
+  END IF;
+
+  IF NOT p_yes THEN
+    UPDATE photo_tags SET declined_at = COALESCE(declined_at, now()) WHERE id = t.id;
+    RETURN '{"ok":true,"state":"declined"}';
+  END IF;
+
+  UPDATE photo_tags SET confirmed_at = COALESCE(confirmed_at, now()), declined_at = NULL WHERE id = t.id;
+  v_gain := _settle_tag(t.id);
+  SELECT CASE WHEN settled_at IS NOT NULL THEN 'settled' ELSE 'confirmed' END, xp_tagger
+  INTO v_state, v_paid FROM photo_tags WHERE id = t.id;
+
+  IF t.confirmed_at IS NULL THEN  -- the first yes: tell the author
+    SELECT COALESCE(NULLIF(trim(display_name), ''), 'An explorer') INTO v_name FROM users WHERE id = v_uid;
+    PERFORM _notify(t.tagger_id, 'achievement', format('%s says yes: you explored %s together', v_name, s.title),
+      format('<p>%s%s</p>',
+             CASE WHEN v_state = 'settled' AND v_paid > 0 THEN format('You earned <strong>+%s XP</strong>.', v_paid)
+                  WHEN v_state = 'settled' THEN 'It is on both your passports.'
+                  ELSE 'You both get the XP once your photo is approved.' END,
+             CASE WHEN v_new THEN ' You are Malta Mates now.' ELSE '' END),
+      '/malta/passport?id=' || v_uid, 'See their passport');
+  END IF;
+  RETURN _xp_result(v_uid, COALESCE(v_gain, 0)) || jsonb_build_object('ok', true, 'state', v_state, 'new_mate', v_new);
+END $$;
+REVOKE EXECUTE ON FUNCTION public.answer_tag(TEXT, BOOLEAN) FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.answer_tag(TEXT, BOOLEAN) TO authenticated;
+
+-- Tags waiting for my answer, newest first (the Me page).
+CREATE OR REPLACE FUNCTION public.my_tags()
+RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+           'id', t.id, 'token', t.token, 'tagger', _author(t.tagger_id),
+           'kind', s.kind, 'slug', s.place_slug, 'spot_id', s.spot, 'title', s.title,
+           'path', CASE WHEN s.approved THEN s.path END,  -- a waiting photo is its author's and the admins' only
+           'approved', s.approved, 'created_at', t.created_at) ORDER BY t.created_at DESC), '[]'::jsonb)
+  FROM photo_tags t, LATERAL _tag_subject(t.photo_id, t.spot_id, t.spot_photo_id) s
+  WHERE auth.uid() IS NOT NULL AND t.tagged_id = auth.uid()
+    AND t.confirmed_at IS NULL AND t.declined_at IS NULL AND s.visible;
+$$;
+REVOKE EXECUTE ON FUNCTION public.my_tags() FROM PUBLIC, anon;
+GRANT  EXECUTE ON FUNCTION public.my_tags() TO authenticated;
+
+-- A photo with tags just went public: pay every tag its explorer already said yes to, tell each of
+-- them, and tell the author once for the whole photo.
+CREATE OR REPLACE FUNCTION public._settle_tags_on_approval()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  t       RECORD;
+  s       RECORD;
+  v_gain  INTEGER;
+  v_from  TEXT;
+  v_names TEXT[] := '{}';
+  v_total INTEGER := 0;
+  v_n     INTEGER;
+BEGIN
+  IF OLD.approved_at IS NOT NULL OR NEW.approved_at IS NULL OR NEW.hidden_at IS NOT NULL THEN RETURN NEW; END IF;
+  SELECT COALESCE(NULLIF(trim(display_name), ''), 'An explorer') INTO v_from FROM users WHERE id = NEW.user_id;
+  FOR t IN
+    SELECT g.id, g.tagged_id, g.photo_id, g.spot_id, g.spot_photo_id FROM photo_tags g
+    WHERE g.confirmed_at IS NOT NULL AND g.declined_at IS NULL AND g.settled_at IS NULL
+      AND CASE TG_TABLE_NAME WHEN 'place_photos' THEN g.photo_id WHEN 'spots' THEN g.spot_id ELSE g.spot_photo_id END = NEW.id
+    ORDER BY g.confirmed_at, g.id
+  LOOP
+    v_gain := _settle_tag(t.id);
+    IF v_gain IS NULL THEN CONTINUE; END IF;
+    SELECT * INTO s FROM _tag_subject(t.photo_id, t.spot_id, t.spot_photo_id);
+    v_names := v_names || (SELECT COALESCE(NULLIF(trim(display_name), ''), 'an explorer') FROM users WHERE id = t.tagged_id);
+    v_total := v_total + (SELECT xp_tagger FROM photo_tags WHERE id = t.id);
+    PERFORM _notify(t.tagged_id, 'achievement',
+      CASE WHEN s.kind = 'place' THEN format('%s is in your Malta Passport', s.title)
+           ELSE format('You explored %s with %s', s.title, v_from) END,
+      format('<p>%s''s photo of you both is approved%s.%s</p>', _html(v_from),
+             CASE WHEN s.kind = 'place' THEN ': a verified visit, explored together' ELSE '' END,
+             CASE WHEN v_gain > 0 THEN format(' You earned <strong>+%s XP</strong>.', v_gain) ELSE '' END),
+      s.url, 'See it');
+  END LOOP;
+  v_n := cardinality(v_names);
+  IF v_n > 0 THEN
+    PERFORM _notify(NEW.user_id, 'achievement',
+      format('You explored %s with %s', s.title,
+             CASE WHEN v_n = 1 THEN v_names[1]
+                  ELSE array_to_string(v_names[1:v_n - 1], ', ') || ' and ' || v_names[v_n] END),
+      CASE WHEN v_total > 0 THEN format('<p>Your photo is approved and they said yes. You earned <strong>+%s XP</strong> for exploring together.</p>', v_total)
+           ELSE '<p>Your photo is approved and they said yes: it is on your passports.</p>' END,
+      s.url, 'See it');
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public._settle_tags_on_approval() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS trg_place_photos_settle_tags ON public.place_photos;
+CREATE TRIGGER trg_place_photos_settle_tags AFTER UPDATE OF approved_at ON public.place_photos
+  FOR EACH ROW EXECUTE FUNCTION public._settle_tags_on_approval();
+DROP TRIGGER IF EXISTS trg_spots_settle_tags ON public.spots;
+CREATE TRIGGER trg_spots_settle_tags AFTER UPDATE OF approved_at ON public.spots
+  FOR EACH ROW EXECUTE FUNCTION public._settle_tags_on_approval();
+DROP TRIGGER IF EXISTS trg_spot_photos_settle_tags ON public.spot_photos;
+CREATE TRIGGER trg_spot_photos_settle_tags AFTER UPDATE OF approved_at ON public.spot_photos
+  FOR EACH ROW EXECUTE FUNCTION public._settle_tags_on_approval();
+
+-- ============================================================
+-- The together loop (2026-12-30-together-loop.sql): a tagged mate gets an email, together
+-- weeks of the weekly quest, and the top duos. users.email_tags and weekly_quests.together
+-- are above with their tables.
+-- ============================================================
+
+-- pg_net sends the emails (already on in the live project; a database without it skips this).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'pg_net') THEN
+    CREATE EXTENSION IF NOT EXISTS pg_net;
+  END IF;
+END $$;
+
+
+-- Every email the map sends from the database: what it was, to whom, and whether it went.
+-- The tag email's limits read it. Nobody reads it through the API.
+CREATE TABLE IF NOT EXISTS public.email_log (
+  id         BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id    UUID        NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
+  kind       TEXT        NOT NULL,                 -- 'tag'
+  ref        UUID,                                 -- the tag
+  sender     UUID        REFERENCES public.users(id) ON DELETE SET NULL,  -- whose action sent it
+  status     TEXT        NOT NULL CHECK (status IN ('sent', 'no_key', 'failed')),
+  request_id BIGINT,                               -- pg_net's request (its reply: net._http_response)
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS email_log_user ON public.email_log (user_id, kind, created_at DESC);
+ALTER TABLE public.email_log ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.email_log FROM anon, authenticated;
+
+-- Sends one email through Resend. Returns pg_net's request id, or NULL when there is no key
+-- yet. The request leaves only once the transaction commits.
+CREATE OR REPLACE FUNCTION public._send_email(p_to TEXT, p_subject TEXT, p_html TEXT, p_text TEXT,
+                                              p_unsubscribe TEXT, p_idempotency TEXT)
+RETURNS BIGINT LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_key TEXT;
+BEGIN
+  SELECT decrypted_secret INTO v_key FROM vault.decrypted_secrets WHERE name = 'resend_api_key';
+  IF v_key IS NULL OR v_key = '' OR p_to IS NULL THEN RETURN NULL; END IF;
+  RETURN net.http_post(
+    url     := 'https://api.resend.com/emails',
+    body    := jsonb_build_object(
+                 'from', 'Malta Map <noreply@send.johnfabiomb.com>',
+                 'to', jsonb_build_array(p_to),
+                 'subject', p_subject, 'html', p_html, 'text', p_text,
+                 'headers', CASE WHEN p_unsubscribe IS NULL THEN '{}'::jsonb
+                                 ELSE jsonb_build_object('List-Unsubscribe', '<' || p_unsubscribe || '>') END),
+    headers := jsonb_build_object('Authorization', 'Bearer ' || v_key, 'Content-Type', 'application/json',
+                                  'Idempotency-Key', p_idempotency),
+    timeout_milliseconds := 10000);
+END $$;
+REVOKE ALL ON FUNCTION public._send_email(TEXT, TEXT, TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon, authenticated;
+
+-- "Maria tagged you at Blue Grotto": the email a new tag sends the mate it names. Never for an
+-- open invite (it has no one to send to; its author shares that link). A mail problem never
+-- stops the tag: anything failing here is logged and the tag stands.
+CREATE OR REPLACE FUNCTION public._email_tag()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_to    TEXT;
+  v_on    BOOLEAN;
+  s       RECORD;
+  v_name  TEXT;
+  v_first TEXT;
+  v_photo TEXT;
+  v_xp    INTEGER;
+  v_link  TEXT;
+  v_stop  TEXT;
+  v_pay   TEXT;
+  v_head  TEXT;
+  v_req   BIGINT;
+BEGIN
+  IF NEW.tagged_id IS NULL THEN RETURN NEW; END IF;
+  SELECT COALESCE(NULLIF(trim(u.email), ''), a.email), u.email_tags INTO v_to, v_on
+  FROM users u LEFT JOIN auth.users a ON a.id = u.id WHERE u.id = NEW.tagged_id;
+  IF NOT COALESCE(v_on, FALSE) OR v_to IS NULL OR v_to !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' THEN RETURN NEW; END IF;
+  -- Out together, people post several photos: the first one asks, the rest wait on Me.
+  IF EXISTS (SELECT 1 FROM email_log WHERE user_id = NEW.tagged_id AND kind = 'tag' AND sender = NEW.tagger_id
+               AND status = 'sent' AND created_at > now() - INTERVAL '12 hours')
+     OR (SELECT count(*) FROM email_log WHERE user_id = NEW.tagged_id AND kind = 'tag' AND status = 'sent'
+           AND created_at > now() - INTERVAL '1 day') >= 3 THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT * INTO s FROM _tag_subject(NEW.photo_id, NEW.spot_id, NEW.spot_photo_id);
+  IF NOT FOUND OR NOT s.visible THEN RETURN NEW; END IF;
+  SELECT left(regexp_replace(COALESCE(NULLIF(trim(display_name), ''), 'An explorer'), '[[:cntrl:]]', ' ', 'g'), 60),
+         CASE WHEN photo_url ~ '^https://[^"''<>\s]+$' THEN photo_url END
+  INTO v_name, v_photo FROM users WHERE id = NEW.tagger_id;
+  v_first := split_part(v_name, ' ', 1);
+  SELECT xp INTO v_xp FROM xp_rules WHERE action = 'explored_together';
+  v_link := 'https://johnfabiomb.com/malta/together/?t=' || NEW.token;
+  v_stop := v_link || '&emails=off';
+  v_pay  := format('you both get +%s XP', COALESCE(v_xp, 0))
+         || CASE WHEN s.kind = 'place' THEN format(', and %s goes in your Malta Passport', s.title) ELSE '' END;
+  v_head := format('Were you at %s with %s?', s.title, v_first);
+
+  BEGIN
+    v_req := _send_email(
+      v_to,
+      format('%s tagged you at %s', v_first, s.title),
+      '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#fbf7ef;">'
+      || '<div style="display:none;max-height:0;overflow:hidden;">' || _html(format('Say yes and %s.', v_pay)) || '</div>'
+      || '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fbf7ef;"><tr><td align="center" style="padding:32px 16px;">'
+      || '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:20px;font-family:-apple-system,BlinkMacSystemFont,''Segoe UI'',Roboto,Helvetica,Arial,sans-serif;color:#15171c;">'
+      || '<tr><td style="padding:28px 28px 0;font-size:12px;font-weight:800;letter-spacing:2px;color:#d98e12;">MALTA MAP</td></tr>'
+      || CASE WHEN v_photo IS NULL THEN ''
+              ELSE '<tr><td style="padding:20px 28px 0;"><img src="' || v_photo || '" width="72" height="72" alt="" style="display:block;width:72px;height:72px;border-radius:36px;object-fit:cover;border:3px solid #F4A922;"></td></tr>' END
+      || '<tr><td style="padding:16px 28px 0;font-size:24px;line-height:1.25;font-weight:800;">' || _html(v_head) || '</td></tr>'
+      || '<tr><td style="padding:12px 28px 0;font-size:16px;line-height:1.5;color:#374151;">'
+      || _html(format('%s tagged you in their photo on the Malta Map. Say yes and %s.', v_name, v_pay)) || '</td></tr>'
+      || '<tr><td style="padding:24px 28px 0;"><a href="' || v_link || '" style="display:inline-block;padding:14px 22px;border-radius:999px;background:#F4A922;color:#15171c;font-size:16px;font-weight:800;text-decoration:none;">Yes, I was there</a></td></tr>'
+      || '<tr><td style="padding:14px 28px 28px;font-size:13px;line-height:1.5;color:#6b7280;">Not you? Open the link and tap Not me.</td></tr>'
+      || '</table>'
+      || '<p style="max-width:480px;margin:16px auto 0;font-family:-apple-system,BlinkMacSystemFont,''Segoe UI'',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;color:#9ca3af;">'
+      || _html(format('You get this because %s is your Malta Mate.', v_first))
+      || ' <a href="' || v_stop || '" style="color:#9ca3af;">Stop emails when a mate tags me</a></p>'
+      || '</td></tr></table></body></html>',
+      format(E'%s\n\n%s tagged you in their photo on the Malta Map. Say yes and %s.\n\nYes, I was there: %s\n\nNot you? Open the link and tap Not me.\n\nStop emails when a mate tags me: %s',
+             v_head, v_name, v_pay, v_link, v_stop),
+      v_stop,
+      'tag-' || NEW.id);
+    INSERT INTO email_log (user_id, kind, ref, sender, status, request_id)
+    VALUES (NEW.tagged_id, 'tag', NEW.id, NEW.tagger_id, CASE WHEN v_req IS NULL THEN 'no_key' ELSE 'sent' END, v_req);
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO email_log (user_id, kind, ref, sender, status) VALUES (NEW.tagged_id, 'tag', NEW.id, NEW.tagger_id, 'failed');
+  END;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public._email_tag() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS trg_photo_tags_email ON public.photo_tags;
+CREATE TRIGGER trg_photo_tags_email AFTER INSERT ON public.photo_tags
+  FOR EACH ROW EXECUTE FUNCTION public._email_tag();
+
+-- The "stop these emails" link in a tag email: the tag's own token names whom it was sent to,
+-- so it works with one tap, without signing in. Me turns them back on.
+CREATE OR REPLACE FUNCTION public.stop_tag_emails(p_token TEXT)
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_uid UUID;
+BEGIN
+  SELECT tagged_id INTO v_uid FROM photo_tags WHERE token = p_token AND tagged_id IS NOT NULL;
+  IF v_uid IS NULL THEN RETURN '{"error":"tag_gone"}'; END IF;
+  UPDATE users SET email_tags = FALSE WHERE id = v_uid;
+  RETURN '{"ok":true}';
+END $$;
+REVOKE EXECUTE ON FUNCTION public.stop_tag_emails(TEXT) FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION public.stop_tag_emails(TEXT) TO anon, authenticated;
+
+-- ── Together quests (2026-12-30-together-loop.sql) ───────────
+-- A tag just paid (the mate said yes and the photo is approved): if the photo was posted during a
+-- together week at one of its places, the quest is done for both of them.
+CREATE OR REPLACE FUNCTION public._photo_tags_quest()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_photo place_photos%ROWTYPE;
+  v_quest weekly_quests%ROWTYPE;
+  v_title TEXT;
+  v_pair  UUID[];
+  v_gain  INTEGER;
+BEGIN
+  IF NEW.photo_id IS NULL OR NEW.tagged_id IS NULL OR NEW.settled_at IS NULL OR OLD.settled_at IS NOT NULL THEN RETURN NEW; END IF;
+  SELECT * INTO v_photo FROM place_photos WHERE id = NEW.photo_id;
+  IF NOT FOUND THEN RETURN NEW; END IF;
+  SELECT * INTO v_quest FROM weekly_quests
+  WHERE together AND week_start = date_trunc('week', (v_photo.created_at AT TIME ZONE 'Europe/Malta'))::date
+    AND v_photo.slug = ANY(slugs);
+  IF NOT FOUND THEN RETURN NEW; END IF;
+  SELECT title INTO v_title FROM places WHERE slug = v_photo.slug;
+  v_pair := ARRAY[NEW.tagger_id, NEW.tagged_id];
+  FOR i IN 1..2 LOOP
+    v_gain := _grant_xp(v_pair[i], 'quest_completed', v_quest.week_start::text);
+    IF v_gain > 0 THEN
+      PERFORM _notify(v_pair[i], 'achievement', format('Quest done together: +%s XP', v_gain),
+        format('<p>You and %s explored %s together for this week''s quest, <strong>%s</strong>. A new quest starts on Monday.</p>',
+               _html((SELECT COALESCE(NULLIF(trim(display_name), ''), 'your mate') FROM users WHERE id = v_pair[3 - i])),
+               _html(v_title), _html(v_quest.title)),
+        '/malta/passport', 'My passport');
+    END IF;
+  END LOOP;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION public._photo_tags_quest() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS trg_photo_tags_quest ON public.photo_tags;
+CREATE TRIGGER trg_photo_tags_quest AFTER UPDATE OF settled_at ON public.photo_tags
+  FOR EACH ROW EXECUTE FUNCTION public._photo_tags_quest();
+
+-- ── Top duos (2026-12-30-together-loop.sql) ──────────────────
+-- The pairs who explored the most places (and spots) together: this month (Malta time) or of all
+-- time. Each place counts once per pair; first to reach their count ranks first. Like the
+-- rankings, the map's admins are not on it. Only what passports already show publicly.
+CREATE OR REPLACE FUNCTION public.top_duos(p_period TEXT DEFAULT 'month', p_limit INTEGER DEFAULT 10)
+RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  WITH paid AS (
+    SELECT LEAST(t.tagger_id, t.tagged_id) AS a, GREATEST(t.tagger_id, t.tagged_id) AS b,
+           CASE s.kind WHEN 'place' THEN 'place:' || s.place_slug ELSE 'spot:' || s.spot END AS ref,
+           t.settled_at
+    FROM photo_tags t, LATERAL _tag_subject(t.photo_id, t.spot_id, t.spot_photo_id) s
+    WHERE t.tagged_id IS NOT NULL AND t.settled_at IS NOT NULL AND t.declined_at IS NULL AND s.visible
+      AND (p_period <> 'month'
+           OR t.settled_at >= date_trunc('month', now() AT TIME ZONE 'Europe/Malta') AT TIME ZONE 'Europe/Malta')
+  ), duos AS (
+    SELECT a, b, count(DISTINCT ref)::INTEGER AS places, max(settled_at) AS reached
+    FROM paid p
+    WHERE NOT EXISTS (SELECT 1 FROM users u WHERE u.id IN (p.a, p.b) AND u.role = 'admin')
+    GROUP BY a, b
+  ), ranked AS (
+    SELECT a, b, places, ROW_NUMBER() OVER (ORDER BY places DESC, reached ASC, a, b) AS rank FROM duos
+  )
+  SELECT COALESCE(jsonb_agg(jsonb_build_object('rank', rank, 'a', _author(a), 'b', _author(b), 'places', places)
+                            ORDER BY rank), '[]'::jsonb)
+  FROM ranked WHERE rank <= LEAST(GREATEST(COALESCE(p_limit, 10), 1), 50);
+$$;
+REVOKE EXECUTE ON FUNCTION public.top_duos(TEXT, INTEGER) FROM PUBLIC;
+GRANT  EXECUTE ON FUNCTION public.top_duos(TEXT, INTEGER) TO anon, authenticated;

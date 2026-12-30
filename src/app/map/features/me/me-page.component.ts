@@ -3,7 +3,7 @@ import { DecimalPipe, isPlatformBrowser } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { locations } from '@assets/locations.json';
-import { CommunityError, Location, Mate, MyCommunity, MyMates } from '@map/core/models';
+import { CommunityError, Location, Mate, MyCommunity, MyMates, WaitingTag } from '@map/core/models';
 import { PanelShellComponent } from '@map/ui/panel-shell/panel-shell.component';
 import { UserAvatarComponent } from '@map/ui/user-avatar/user-avatar.component';
 import { IconComponent } from '@map/ui/icon/icon.component';
@@ -65,6 +65,11 @@ export class MePageComponent implements OnInit {
   /** My Malta Mates and who added me; null until loaded, and left out if it fails. */
   readonly mates = signal<MyMates | null>(null);
   readonly mateBusy = signal<string | null>(null);
+  /** Mates who tagged me in a photo and wait for my yes. */
+  readonly tagsWaiting = signal<WaitingTag[]>([]);
+  readonly tagBusy = signal<string | null>(null);
+  /** What the last answer did, under the list. */
+  readonly tagNote = signal<string | null>(null);
   readonly copied = signal(false);
   readonly signOutState = signal<'idle' | 'busy' | 'done'>('idle');
 
@@ -85,8 +90,8 @@ export class MePageComponent implements OnInit {
     effect(() => {
       const signedIn = this.auth.isLoggedIn();
       untracked(() => signedIn
-        ? (void this.loadStats(), void this.loadMates())
-        : (this.stats.set(null), this.statsFailed.set(false), this.mates.set(null)));
+        ? (void this.loadStats(), void this.loadMates(), void this.loadTags())
+        : (this.stats.set(null), this.statsFailed.set(false), this.mates.set(null), this.tagsWaiting.set([])));
     });
   }
 
@@ -106,6 +111,35 @@ export class MePageComponent implements OnInit {
 
   private async loadMates(): Promise<void> {
     try { this.mates.set(await this.community.myMates()); } catch { this.mates.set(null); }
+  }
+
+  private async loadTags(): Promise<void> {
+    try { this.tagsWaiting.set(await this.community.myTags()); } catch { this.tagsWaiting.set([]); /* the link in the note still works */ }
+  }
+
+  /** The tag's photo, or the place's own picture while the photo waits for approval. */
+  tagThumb(t: WaitingTag): string | null {
+    if (t.thumbUrl) return t.thumbUrl;
+    const loc = t.slug ? BY_SLUG.get(t.slug) : undefined;
+    return loc?.thumb ?? loc?.card ?? null;
+  }
+
+  async answerTag(t: WaitingTag, yes: boolean): Promise<void> {
+    this.tagBusy.set(t.id);
+    try {
+      const r = await this.community.answerTag(t.token, yes);
+      this.tagsWaiting.update(list => list.filter(x => x.id !== t.id));
+      const who = this.firstOf(t.tagger.name);
+      this.tagNote.set(!yes ? `Done. ${who} sees it was not you.`
+        : r.state === 'settled' ? `You explored ${t.title} with ${who}.`
+        : `Thanks. It counts once ${who}'s photo is approved.`);
+      if (yes && t.kind === 'place') void this.loadStats();
+    } catch (e) {
+      this.tagNote.set(e instanceof CommunityError ? e.message : 'Something went wrong. Try again.');
+      void this.loadTags();
+    } finally {
+      this.tagBusy.set(null);
+    }
   }
 
   firstOf(name: string): string {
@@ -162,6 +196,10 @@ export class MePageComponent implements OnInit {
 
   toggleUpdates(): void {
     this.userData.setReceiveUpdates(!this.userData.receiveUpdates());
+  }
+
+  toggleTagEmails(): void {
+    void this.userData.setEmailTags(!this.userData.emailTags());
   }
 
   async signOut(): Promise<void> {

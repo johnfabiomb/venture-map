@@ -6,9 +6,9 @@ import { AuthService } from '@map/core/services/auth.service';
 import { UserDataService } from '@map/core/services/user-data.service';
 import { AnalyticsService } from '@map/core/services/analytics.service';
 import {
-  CommunityAuthor, CommunityError, ExplorerFace, ExplorerPassport, FeedItem, FeedSpot, FeedSpotPhoto, LeaderboardEntry, MapSpot, Mate,
+  CommunityAuthor, CommunityError, ExplorerFace, ExplorerPassport, FeedItem, FeedSpot, FeedSpotPhoto, LeaderboardEntry, MadeTag, MapSpot, Mate,
   MateStatus, ModerationItem, MyCommunity, MyMates, PlaceCommunity, PlacePhoto, PlaceRating, PlaceReview, PlaceVisit, PostType,
-  SpotComment, SpotDetail, SpotPhoto, WeeklyQuest, WrappedYear, XpResult, XpRule,
+  SpotComment, SpotDetail, SpotPhoto, TagTarget, TogetherPlace, TogetherTag, TopDuo, WaitingTag, WeeklyQuest, WrappedYear, XpResult, XpRule,
 } from '@map/core/models';
 
 type Row = Record<string, unknown>;
@@ -33,6 +33,13 @@ const MESSAGES: Record<string, string> = {
   hidden:          'A hidden photo cannot go in the gallery.',
   others_photos:   'Other explorers have added their photos to this spot, so it stays on the map for them. You can still remove your own photos.',
   invalid_mate:    "That's you!",
+  not_mates:       'You can tag your Malta Mates. For anyone else, send them an invite link.',
+  too_many_tags:   'That is as many people as one photo can have.',
+  tag_gone:        'This photo is gone, so its tag is too.',
+  tag_expired:     'This invite has run out. Ask for a new one.',
+  already_tagged:  "You're already tagged in this photo.",
+  not_your_tag:    'This tag is for someone else.',
+  own_tag:         "That's your own photo.",
 };
 
 /**
@@ -184,6 +191,7 @@ export class CommunityService {
         blurb: d['blurb'] as string,
         slugs: (d['slugs'] as string[]) ?? [],
         xp: Number(d['xp'] ?? 0),
+        together: !!d['together'],
         done: !!d['done'],
       } : null);
     } catch {
@@ -232,7 +240,106 @@ export class CommunityService {
       mateStatus: (data['mate_status'] as MateStatus | undefined) ?? 'none',
       mateCount: Number(data['mate_count'] ?? 0),
       topMates: ((data['top_mates'] as Row[]) ?? []).map(a => this.toAuthor(a)),
+      togetherCount: Number(data['together_count'] ?? 0),
+      exploredWith: ((data['explored_with'] as Row[]) ?? []).map(a => ({ ...this.toAuthor(a), places: Number(a['places'] ?? 0) })),
+      withMe: data['with_me'] ? {
+        count: Number((data['with_me'] as Row)['count'] ?? 0),
+        places: (((data['with_me'] as Row)['places'] as Row[]) ?? []).map(p => this.toTogetherPlace(p)),
+      } : null,
     };
+  }
+
+  // ── Explored together ──────────────────────────────────────────────────────
+
+  /**
+   * Tags who was there in a photo I just posted: my mates (each is asked, with a link) and, when
+   * `invite`, an open link for someone who is not a mate or not on the map yet. Returns every tag
+   * made, the invite last, so the caller can offer to send each link.
+   */
+  async tagPhoto(type: TagTarget, id: string, mates: string[], invite: boolean): Promise<MadeTag[]> {
+    const made: MadeTag[] = [];
+    if (mates.length) {
+      const r = await this.call<Row>('tag_mates', { p_type: type, p_id: id, p_mates: mates });
+      for (const t of (r['tags'] as Row[]) ?? []) {
+        made.push({ id: t['id'] as string, token: t['token'] as string, mate: this.toAuthor(t['mate'] as Row) });
+      }
+      this.analytics.event('mates_tagged', { type, mates: made.length });
+    }
+    if (invite) {
+      const r = await this.call<Row>('invite_to_photo', { p_type: type, p_id: id });
+      made.push({ id: null, token: r['token'] as string, mate: null });
+      this.analytics.event('tag_invite_made', { type });
+    }
+    return made;
+  }
+
+  /** What a tag link shows; null when the link is wrong or its photo is gone. */
+  async togetherTag(token: string): Promise<TogetherTag | null> {
+    const r = await this.call<Row | null>('together_tag', { p_token: token });
+    if (!r) return null;
+    const path = (r['path'] as string | null) ?? null;
+    return {
+      id: r['id'] as string,
+      tagger: this.toAuthor(r['tagger'] as Row),
+      code: (r['code'] as string | null) ?? null,
+      tagged: r['tagged'] ? this.toAuthor(r['tagged'] as Row) : null,
+      state: r['state'] as TogetherTag['state'],
+      expired: !!r['expired'],
+      kind: r['kind'] as TogetherTag['kind'],
+      slug: (r['slug'] as string | null) ?? null,
+      spotId: (r['spot_id'] as string | null) ?? null,
+      title: r['title'] as string,
+      url: path ? this.photoUrl(path) : null,
+      width: (r['width'] as number | null) ?? null,
+      height: (r['height'] as number | null) ?? null,
+      approved: !!r['approved'],
+      with: this.toAuthors(r['with']),
+      mine: !!r['mine'],
+      own: !!r['own'],
+      xp: Number(r['xp'] ?? 0),
+      reward: Number(r['reward'] ?? 0),
+    };
+  }
+
+  /** Yes (I was there with them) or no. A yes on an approved photo pays at once and shows the XP. */
+  async answerTag(token: string, yes: boolean): Promise<{ state: TogetherTag['state']; newMate: boolean }> {
+    const r = await this.call<Row>('answer_tag', { p_token: token, p_yes: yes });
+    if (yes && r['gained'] !== undefined) this.userData.applyXpResult(this.toXp(r), 'Explored together');
+    this.analytics.event('tag_answered', { yes, state: r['state'] as string });
+    return { state: r['state'] as TogetherTag['state'], newMate: !!r['new_mate'] };
+  }
+
+  /** The tags waiting for my answer, newest first. */
+  async myTags(): Promise<WaitingTag[]> {
+    const rows = await this.call<Row[]>('my_tags', {});
+    return (rows ?? []).map(t => ({
+      id: t['id'] as string,
+      token: t['token'] as string,
+      tagger: this.toAuthor(t['tagger'] as Row),
+      kind: t['kind'] as WaitingTag['kind'],
+      slug: (t['slug'] as string | null) ?? null,
+      spotId: (t['spot_id'] as string | null) ?? null,
+      title: t['title'] as string,
+      thumbUrl: t['path'] ? this.photoStore.thumbUrl(t['path'] as string) : null,
+      createdAt: t['created_at'] as string,
+    }));
+  }
+
+  /** The link in a tag email: no more emails when a mate tags them, without signing in. */
+  async stopTagEmails(token: string): Promise<void> {
+    await this.call('stop_tag_emails', { p_token: token });
+    this.analytics.event('tag_emails_stopped', {});
+  }
+
+  /** The pairs who explored the most places together, this month or of all time. */
+  async topDuos(period: 'all' | 'month', limit = 10): Promise<TopDuo[]> {
+    const rows = await this.call<Row[]>('top_duos', { p_period: period, p_limit: limit });
+    return (rows ?? []).map(d => ({
+      rank: Number(d['rank']),
+      a: this.toAuthor(d['a'] as Row),
+      b: this.toAuthor(d['b'] as Row),
+      places: Number(d['places'] ?? 0),
+    }));
   }
 
   // ── Malta Mates ────────────────────────────────────────────────────────────
@@ -295,7 +402,7 @@ export class CommunityService {
    * Resolves `pending: true` when the photo waits for an admin (anyone but an admin): it pays,
    * and counts as a verified visit, once approved. An admin's own photo is approved at once.
    */
-  async uploadPhoto(slug: string, file: File, caption: string): Promise<{ pending: boolean }> {
+  async uploadPhoto(slug: string, file: File, caption: string): Promise<{ id: string; pending: boolean }> {
     if (!this.auth.user()) throw new CommunityError('unauthenticated', MESSAGES['unauthenticated']);
     const { path, proof, width, height } = await this.photoStore.uploadPhoto(file);
     try {
@@ -305,7 +412,7 @@ export class CommunityService {
       const pending = !!r['pending'];
       if (!pending) this.userData.applyXpResult(this.toXp(r), 'Photo posted');
       this.analytics.event('photo_posted', { location_slug: slug, pending });
-      return { pending };
+      return { id: r['id'] as string, pending };
     } catch (e) {
       // A file nothing points at is never shown and never cleaned up, so take it back.
       await this.photoStore.request('DELETE', path).catch(() => undefined);
@@ -384,6 +491,7 @@ export class CommunityService {
       hidden: !!r['hidden'],
       liked: !!r['liked'],
       author: this.toAuthor(r['author'] as Row),
+      with: this.toAuthors(r['with']),
       near: near ? { slug: near['slug'] as string, title: near['title'] as string, m: Number(near['m'] ?? 0) } : null,
       photos: ((r['photos'] as Row[]) ?? []).map(f => this.toSpotPhoto(f)),
       comments: ((r['comments'] as Row[]) ?? []).map(c => this.toComment(c)),
@@ -547,7 +655,22 @@ export class CommunityService {
   }
 
   private toVisit(v: Row): PlaceVisit {
-    return { slug: v['slug'] as string, onsite: !!v['onsite'], verified: !!v['verified'], at: v['at'] as string };
+    return { slug: v['slug'] as string, onsite: !!v['onsite'], verified: !!v['verified'], at: v['at'] as string, together: !!v['together'] };
+  }
+
+  private toAuthors(list: unknown): CommunityAuthor[] {
+    return ((list as Row[] | null) ?? []).map(a => this.toAuthor(a));
+  }
+
+  private toTogetherPlace(p: Row): TogetherPlace {
+    const path = (p['path'] as string | null) ?? null;
+    return {
+      kind: p['kind'] as TogetherPlace['kind'],
+      slug: (p['slug'] as string | null) ?? null,
+      spotId: (p['spot_id'] as string | null) ?? null,
+      title: p['title'] as string,
+      thumbUrl: path ? this.photoStore.thumbUrl(path) : null,
+    };
   }
 
   private toPhoto(r: Row, slug: string): PlacePhoto {
@@ -565,6 +688,7 @@ export class CommunityService {
       pending: !!r['pending'],
       featured: !!r['featured'],
       author: this.toAuthor(r['author'] as Row),
+      with: this.toAuthors(r['with']),
     };
   }
 
@@ -612,6 +736,7 @@ export class CommunityService {
       pending: !!f['pending'],
       mine: !!f['mine'],
       author: this.toAuthor(f['author'] as Row),
+      with: this.toAuthors(f['with']),
     };
   }
 

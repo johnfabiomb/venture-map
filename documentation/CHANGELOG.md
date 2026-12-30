@@ -4,6 +4,36 @@ All notable changes to Venture Map are recorded here.
 
 ---
 
+## Unreleased
+
+## 2.6.0 (30 Dec 2026)
+
+### Added (Malta Map: explore together, 30 Dec 2026)
+- **Tag who you were with**: posting a photo of a place, a new spot or a photo of a spot asks "Who were you with?" (`features/community/tag-mates/`): your Malta Mates as faces to tick (up to 5; the creator last), plus **Someone else** for a friend not on the map yet. Migration: `supabase/map-migrations/2026-12-30-explored-together.sql` (apply AFTER `2026-12-29-top-mates-faces.sql`).
+- **Both say yes, both earn**: the tagged mate gets a note and a link (`/malta/together?t=`, prerendered, `noindex`) asking "Were you at Blue Grotto with Maria?" with Yes / Not me. A yes counts once the photo is approved: +40 XP each (`explored_together`, once per pair per place) and, for a map place, the stamp as a verified visit in the mate's passport. Tags only exist on photos, so marking visits cannot farm it. Deleting or rejecting the photo takes it all back.
+- **Invites that bring friends in**: "Someone else" makes an open link; a friend who opens it joins the map, says yes and becomes the poster's Malta Mate, and the poster's invite code rides along so the referral is paid too. A yes tapped before signing in is kept (`vm_together_yes`) and given when they come back, also from a magic link in a new tab. Invites last 30 days.
+- **Send the link**: after posting, a sheet offers one row per tag to send its link through the phone's share sheet, or to copy it on a computer (`features/community/together-sheet/`, `core/utils/share.util.ts`).
+- **"with Noah and Maria"** under photos in the viewer, the Explorers feed and on spots (`features/community/with-line/`), and a mates count on place photo thumbnails.
+- **Me** lists the tags waiting for you ("Were you there?") with Yes and Not me in place.
+- **Passports**: an **Explored together** section (who they went places with, the most places first), a mark on stamps earned together, the Top 8 putting the mates you explored with first, and on someone else's passport **"You and Maria explored 3 places in Malta together"** with the places and **Share our Malta**: a 1080 x 1920 story picture of the two of you (`core/utils/together-card.util.ts`).
+- `story-canvas.util.ts` gained the pieces the story pictures share (`heroFade`, `kicker`, `ringedAvatar`, `stampRow`); the passport picture uses them.
+
+### Added (Malta Map: the together loop, 30 Dec 2026)
+- **A mate's tag comes by email**: "Maria tagged you at Il-Mara", one card with **Yes, I was there**, sent from the database through Resend (`pg_net`, key in Vault `resend_api_key`; without the key nothing is sent and the attempt is logged). At most one per mate in 12 hours and three a day; open invites never email. Every attempt is in `email_log`. Migration: `supabase/map-migrations/2026-12-30-together-loop.sql` (apply AFTER `2026-12-30-explored-together.sql`).
+- **Stop in one tap**: the email's link (`/malta/together/?t=&emails=off`, `stop_tag_emails`) turns them off without signing in, and Me has **Email me when a mate tags me** to turn them back on (`users.email_tags`, on by default).
+- **Together quests**: some weeks of This week in Malta are done with a mate: post a photo at one of the week's places, tag them, and when they say yes you both get the quest XP. The quest card says **Together**, the place bar reads "Together quest · +N XP" and the tag picker reminds you (`weekly_quests.together`, `trg_photo_tags_quest`). The plan now runs to 27 Sep 2027 (8 together weeks among the new summer weeks, 5 winter weeks turned together).
+- **Best Malta Mates** on Explorers: the five pairs who explored the most places together this month or of all time, both faces linking to their passports (`top_duos`).
+- Privacy policy: tags and tag emails, and Cloudflare and Resend in the list of service providers.
+
+### Changed (30 Dec 2026)
+- The action-sheet rows (`.sheet-item`, `.sheet-note`) moved from the place page into `styles.scss`, so every sheet uses the same rows.
+
+### Fixed (30 Dec 2026)
+- An email sign-in comes back to the page it started from (`vm_email_return`, one hour), not always to `/malta`: the magic link opens a new tab, which has no session storage.
+
+### Changed
+- A passport's Top 8 shows the map's creator first, then mates with a face and a name, the most XP first, instead of the oldest friendships (database only: `2026-12-29-top-mates-faces.sql`).
+
 ## 2.5.0 (29 Dec 2026)
 
 ### Added (Malta Map: spots explorers add, 29 Dec 2026)

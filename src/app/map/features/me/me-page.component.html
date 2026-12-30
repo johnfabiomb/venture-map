@@ -62,6 +62,27 @@
         </span>
         <app-icon class="me-link__chev" name="forward" [size]="15" />
       </a>
+      <!-- Tagged by a mate: one tap says yes, and both of you earn the XP -->
+      @if (tagsWaiting().length || tagNote()) {
+        <section class="me-sec">
+          <div class="me-sec__head">
+            <h3><app-icon name="tag" [size]="15" /> Were you there? @if (tagsWaiting().length) { <span class="me-sec__count">{{ tagsWaiting().length }}</span> }</h3>
+          </div>
+          @for (t of tagsWaiting(); track t.id) {
+            <div class="me-mate-req">
+              <a class="me-mate-req__who" routerLink="/malta/together" [queryParams]="{ t: t.token }">
+                @if (tagThumb(t); as src) { <img class="me-tag__thumb" [src]="src" alt="" width="34" height="34" loading="lazy"> }
+                <span><strong>{{ firstOf(t.tagger.name) }}</strong> tagged you at {{ t.title }}</span>
+              </a>
+              <button type="button" class="me-mate-req__add" [disabled]="tagBusy() === t.id" (click)="answerTag(t, true)">Yes</button>
+              <button type="button" class="me-mate-req__no" [disabled]="tagBusy() === t.id" (click)="answerTag(t, false)" aria-label="Not me">
+                <app-icon name="close" [size]="15" />
+              </button>
+            </div>
+          }
+          @if (tagNote(); as n) { <p class="me-empty">{{ n }}</p> }
+        </section>
+      }
       <a class="me-link me-link--soft" routerLink="/malta/explorers">
         <app-icon name="trophy" [size]="16" /> See where you rank <app-icon class="me-link__chev" name="forward" [size]="14" />
       </a>
@@ -205,6 +226,10 @@
         <button type="button" class="me-row" (click)="toggleUpdates()" role="switch" [attr.aria-checked]="userData.receiveUpdates()">
           <app-icon name="mail" [size]="17" /> <span>Email me new spots</span>
           <span class="me-switch" [class.on]="userData.receiveUpdates()"><span></span></span>
+        </button>
+        <button type="button" class="me-row" (click)="toggleTagEmails()" role="switch" [attr.aria-checked]="userData.emailTags()">
+          <app-icon name="users" [size]="17" /> <span>Email me when a mate tags me</span>
+          <span class="me-switch" [class.on]="userData.emailTags()"><span></span></span>
         </button>
         <button type="button" class="me-row" (click)="editProfileModal.open('edit')">
           <app-icon name="edit" [size]="17" /> <span>Edit profile</span>

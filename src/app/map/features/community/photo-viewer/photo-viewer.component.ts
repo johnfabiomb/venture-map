@@ -4,15 +4,16 @@ import { PlacePhoto } from '@map/core/models';
 import { IconComponent } from '@map/ui/icon/icon.component';
 import { PostAuthorComponent } from '@map/features/community/post-author/post-author.component';
 import { OnTopDirective } from '@map/ui/on-top/on-top.directive';
+import { WithLineComponent } from '@map/features/community/with-line/with-line.component';
 
 /**
- * One explorer photo, full screen, with its author, caption and like. Swipe-free on
+ * One explorer photo, full screen, with its author, who they were with, caption and like. Swipe-free on
  * purpose: arrows and keys move through the set, Escape or the backdrop closes it.
  */
 @Component({
   selector: 'app-photo-viewer',
   standalone: true,
-  imports: [IconComponent, PostAuthorComponent, RouterLink, OnTopDirective],
+  imports: [IconComponent, PostAuthorComponent, RouterLink, OnTopDirective, WithLineComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="pv" appOnTop (click)="closed.emit()" role="dialog" aria-modal="true" aria-label="Explorer photo">
@@ -25,6 +26,7 @@ import { OnTopDirective } from '@map/ui/on-top/on-top.directive';
         <img class="pv__img" [src]="p.url" [alt]="p.caption || 'Photo by ' + p.author.name" (click)="$event.stopPropagation()">
         <div class="pv__bar" (click)="$event.stopPropagation()">
           <app-post-author [author]="p.author" [at]="p.createdAt" />
+          @if (p.with.length) { <app-with-line [people]="p.with" (opened)="closed.emit()" /> }
           @if (placeTitle()) {
             <a class="pv__place" [routerLink]="['/malta/locations', p.slug]" (click)="closed.emit()">
               <app-icon name="pin" [size]="12" /> {{ placeTitle() }}

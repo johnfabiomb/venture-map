@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["src/app/map/features/community/together-sheet/together-sheet.component.ts"],
+  "sourcesContent": ["\n    .ts__state { display: grid; place-items: center; width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; color: var(--color-text-light); }\n    .ts__state--done { background: var(--color-primary); color: var(--color-charcoal); }\n  "],
+  "mappings": ";AACI,CAAA;AAAa,WAAA;AAAe,eAAA;AAAqB,SAAA;AAAa,UAAA;AAAc,eAAA;AAAgB,iBAAA;AAAoB,SAAA,IAAA;;AAChH,CAAA;AAAmB,cAAA,IAAA;AAAkC,SAAA,IAAA;;",
+  "names": []
+}

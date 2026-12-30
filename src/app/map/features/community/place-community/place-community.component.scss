@@ -99,11 +99,13 @@
 
 // ── Photo draft ──────────────────────────────────────────────────────────────
 .pc__draft {
-  display: flex; gap: 12px; padding: 10px;
+  display: flex; flex-wrap: wrap; gap: 12px; padding: 10px;
   border-radius: var(--radius-xl); background: var(--color-bg-light); border: 1px solid var(--color-border);
 }
 .pc__draft-img { width: 92px; height: 92px; object-fit: cover; border-radius: var(--radius-md); flex-shrink: 0; }
 .pc__draft-side { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+// "Who were you with?" takes the draft's full width under the photo and its caption.
+.pc__draft-tags { flex-basis: 100%; padding-top: 10px; border-top: 1px solid var(--color-border); }
 
 .pc__input {
   width: 100%; box-sizing: border-box;
@@ -148,6 +150,12 @@
   position: absolute; right: 6px; top: 6px;
   display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
   background: var(--color-primary); color: var(--color-charcoal);
+}
+.pc__thumb-with {
+  position: absolute; right: 6px; bottom: 6px;
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 2px 6px; border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 11px; font-weight: 600;
 }
 .pc__thumb-likes {
   position: absolute; left: 6px; bottom: 6px;

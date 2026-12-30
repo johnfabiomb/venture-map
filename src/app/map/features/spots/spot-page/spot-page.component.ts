@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnDestroy, 
 import { isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { CommunityError, PostType, SpotComment, SpotDetail, SpotPhoto } from '@map/core/models';
+import { CommunityError, MadeTag, PostType, SpotComment, SpotDetail, SpotPhoto } from '@map/core/models';
 import { MapBridgeService } from '@map/core/services/map-bridge.service';
 import { AuthService } from '@map/core/services/auth.service';
 import { UserDataService } from '@map/core/services/user-data.service';
@@ -19,6 +19,9 @@ import { IconComponent } from '@map/ui/icon/icon.component';
 import { ShareButtonComponent } from '@map/ui/share-button/share-button.component';
 import { PostAuthorComponent } from '@map/features/community/post-author/post-author.component';
 import { PostMenuComponent } from '@map/features/community/post-menu/post-menu.component';
+import { TagMatesComponent } from '@map/features/community/tag-mates/tag-mates.component';
+import { TogetherSheetComponent } from '@map/features/community/together-sheet/together-sheet.component';
+import { WithLineComponent } from '@map/features/community/with-line/with-line.component';
 import { BASE_URL } from '@map/core/services/seo.config';
 
 /** Time on someone's spot before the invitation to comment. */
@@ -39,7 +42,7 @@ interface MenuTarget { type: Extract<PostType, 'spot' | 'spot_photo' | 'comment'
 @Component({
   selector: 'app-spot-page',
   standalone: true,
-  imports: [RouterLink, PanelShellComponent, ImageGalleryComponent, IconComponent, ShareButtonComponent, PostAuthorComponent, PostMenuComponent, TipBubbleComponent],
+  imports: [RouterLink, PanelShellComponent, ImageGalleryComponent, IconComponent, ShareButtonComponent, PostAuthorComponent, PostMenuComponent, TipBubbleComponent, TagMatesComponent, TogetherSheetComponent, WithLineComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './spot-page.component.html',
   styleUrl: './spot-page.component.scss',
@@ -70,6 +73,10 @@ export class SpotPageComponent implements OnInit, OnDestroy {
   readonly photoPreview = signal<string | null>(null);
   readonly photoCaption = signal('');
   readonly photoSending = signal(false);
+  /** Who I was there with, sent with my photo, and the tags it made, offered as links to send. */
+  readonly tagMates  = signal<string[]>([]);
+  readonly tagInvite = signal(false);
+  readonly together  = signal<{ tags: MadeTag[]; pending: boolean } | null>(null);
 
   readonly myId    = computed(() => this.auth.user()?.id ?? null);
   readonly isMine  = computed(() => !!this.spot() && this.spot()!.author.id === this.myId());
@@ -214,6 +221,8 @@ export class SpotPageComponent implements OnInit, OnDestroy {
     this.photoFile.set(null);
     this.photoPreview.set(null);
     this.photoCaption.set('');
+    this.tagMates.set([]);
+    this.tagInvite.set(false);
   }
 
   async sendPhoto(): Promise<void> {
@@ -223,11 +232,19 @@ export class SpotPageComponent implements OnInit, OnDestroy {
     if (!this.auth.isLoggedIn()) { this.auth.openLoginModal('Sign in to add your photo, with your name on it'); return; }
     this.photoSending.set(true);
     try {
-      const { pending } = await this.community.addSpotPhoto(s.id, file, this.photoCaption());
+      const { id, pending } = await this.community.addSpotPhoto(s.id, file, this.photoCaption());
+      const mates = this.tagMates(), invite = this.tagInvite();
       this.clearPhoto();
+      this.say(pending ? 'Thanks! Your photo shows here once it is approved.' : 'Your photo is on the spot.');
+      // The photo is in whatever happens to the tags: a refused tag is said, never a lost photo.
+      if (mates.length || invite) {
+        try {
+          const tags = await this.community.tagPhoto('spot_photo', id, mates, invite);
+          if (tags.length) this.together.set({ tags, pending });
+        } catch (e) { this.say(e); }
+      }
       const fresh = await this.community.spot(s.id);
       if (fresh) this.spot.set(fresh);
-      this.say(pending ? 'Thanks! Your photo shows here once it is approved.' : 'Your photo is on the spot.');
     } catch (e) { this.say(e); }
     finally { this.photoSending.set(false); }
   }

@@ -3,7 +3,7 @@ import { isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { locations } from '@assets/locations.json';
-import { CommunityError, Location } from '@map/core/models';
+import { CommunityError, Location, MadeTag } from '@map/core/models';
 import { DEFAULT_PICK_LABEL, MapBridgeService } from '@map/core/services/map-bridge.service';
 import { AuthService } from '@map/core/services/auth.service';
 import { CommunityService } from '@map/core/services/community.service';
@@ -15,6 +15,8 @@ import { placeAt } from '@map/core/utils/nearby.util';
 import { spotAt } from '@map/core/utils/spots.util';
 import { PanelShellComponent } from '@map/ui/panel-shell/panel-shell.component';
 import { IconComponent } from '@map/ui/icon/icon.component';
+import { TagMatesComponent } from '@map/features/community/tag-mates/tag-mates.component';
+import { TogetherSheetComponent } from '@map/features/community/together-sheet/together-sheet.component';
 
 /** Where the pin came from, said back to the explorer so they know whether to check it. */
 type PinSource = 'tap' | 'photo' | 'gps' | 'map';
@@ -35,7 +37,7 @@ const PICK_LABEL = 'Tap the map where the spot is';
 @Component({
   selector: 'app-add-spot',
   standalone: true,
-  imports: [RouterLink, PanelShellComponent, IconComponent],
+  imports: [RouterLink, PanelShellComponent, IconComponent, TagMatesComponent, TogetherSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './add-spot.component.html',
   styleUrl: './add-spot.component.scss',
@@ -62,6 +64,11 @@ export class AddSpotComponent implements OnInit, OnDestroy {
   readonly state    = signal<'form' | 'sending' | 'done'>('form');
   readonly added    = signal<{ id: string; pending: boolean } | null>(null);
   readonly error    = signal<string | null>(null);
+  /** Who found it with me (mate ids) and a friend not on the map; the tags made, offered as links. */
+  readonly tagMates  = signal<string[]>([]);
+  readonly tagInvite = signal(false);
+  readonly tags      = signal<MadeTag[]>([]);
+  readonly sendOpen  = signal(false);
 
   readonly sourceLabel = computed(() => (this.source() ? SOURCE_LABEL[this.source()!] : null));
   readonly outside = computed(() => !!this.point() && !inMalta(this.point()!.lat, this.point()!.lon));
@@ -177,9 +184,23 @@ export class AddSpotComponent implements OnInit, OnDestroy {
       this.bridge.draftPin.set(null);
       this.bridge.focusSpot.set({ id: added.id, ...at });
       this.analytics.event('spot_added_from', { source: this.source() });
+      await this.tagSpot(added.id);
     } catch (e) {
       this.state.set('form');
       this.error.set(e instanceof CommunityError ? e.message : 'The spot could not be added. Check your connection and try again.');
+    }
+  }
+
+  /** The spot is added whatever happens here: a refused tag is said on the done screen, never a lost spot. */
+  private async tagSpot(id: string): Promise<void> {
+    const mates = this.tagMates(), invite = this.tagInvite();
+    if (!mates.length && !invite) return;
+    try {
+      const tags = await this.community.tagPhoto('spot', id, mates, invite);
+      this.tags.set(tags);
+      this.sendOpen.set(tags.length > 0);
+    } catch (e) {
+      this.error.set(e instanceof CommunityError ? e.message : 'Your mates could not be tagged. Try again from the spot.');
     }
   }
 
@@ -197,6 +218,11 @@ export class AddSpotComponent implements OnInit, OnDestroy {
     this.name.set('');
     this.note.set('');
     this.added.set(null);
+    this.tagMates.set([]);
+    this.tagInvite.set(false);
+    this.tags.set([]);
+    this.sendOpen.set(false);
+    this.error.set(null);
     this.state.set('form');
     this.bridge.focusSpot.set(null);
   }

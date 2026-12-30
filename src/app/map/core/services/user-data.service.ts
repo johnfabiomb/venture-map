@@ -17,6 +17,8 @@ interface CachedUserData {
   level: number;
   xp: number;
   receiveUpdates: boolean;
+  /** Email me when a mate tags me (absent in caches written before it existed). */
+  emailTags?: boolean;
   createdAt: number | null;
   featureAccess?: { groups?: boolean };
   referralCode?: string | null;
@@ -50,6 +52,8 @@ export class UserDataService {
   readonly level          = signal<number>(1);
   readonly xp             = signal<number>(0);
   readonly receiveUpdates = signal<boolean>(true);
+  /** An email when a mate tags you in a photo; the tag also waits on Me either way. */
+  readonly emailTags = signal<boolean>(true);
   readonly createdAt      = signal<number | null>(null);
   readonly referralCode   = signal<string | null>(null);
   readonly phone          = signal<string | null>(null);
@@ -121,6 +125,7 @@ export class UserDataService {
           this.level.set(1);
           this.xp.set(0);
           this.receiveUpdates.set(true);
+          this.emailTags.set(true);
           this.createdAt.set(null);
           this.referralCode.set(null);
           this._featureAccess.set(null);
@@ -159,6 +164,7 @@ export class UserDataService {
     this.level.set(data.level);
     this.xp.set(data.xp ?? 0);
     this.receiveUpdates.set(data.receiveUpdates);
+    this.emailTags.set(data.emailTags ?? true);
     this.createdAt.set(data.createdAt);
     this._featureAccess.set(data.featureAccess ?? null);
     this.referralCode.set(data.referralCode ?? null);
@@ -254,7 +260,7 @@ export class UserDataService {
   private async fetchAndApply(uid: string): Promise<void> {
     const { data, error } = await supabase
       .from('users')
-      .select('saved_locations, role, level, xp, receive_updates, feature_access, created_at, referral_code, phone')
+      .select('saved_locations, role, level, xp, receive_updates, email_tags, feature_access, created_at, referral_code, phone')
       .eq('id', uid)
       .maybeSingle();
 
@@ -275,6 +281,7 @@ export class UserDataService {
         level:          data['level'] ?? 1,
         xp,
         receiveUpdates: data['receive_updates'] ?? true,
+        emailTags:      data['email_tags'] ?? true,
         createdAt,
         featureAccess:  data['feature_access'] as { groups?: boolean } | undefined,
         referralCode:   (data['referral_code'] as string | null) ?? null,
@@ -487,5 +494,15 @@ export class UserDataService {
     await supabase.from('users').update({ receive_updates: value }).eq('id', user.id);
     const cached = this.readCache(user.id);
     if (cached) this.writeCache(user.id, { ...cached, receiveUpdates: value });
+  }
+
+  async setEmailTags(value: boolean): Promise<void> {
+    const user = this.authService.user();
+    if (!user || this.emailTags() === value) return;
+    this.emailTags.set(value);
+    const { error } = await supabase.from('users').update({ email_tags: value }).eq('id', user.id);
+    if (error) { this.emailTags.set(!value); return; }
+    const cached = this.readCache(user.id);
+    if (cached) this.writeCache(user.id, { ...cached, emailTags: value });
   }
 }

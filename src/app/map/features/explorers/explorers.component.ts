@@ -3,7 +3,7 @@ import { DecimalPipe, isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { locations } from '@assets/locations.json';
-import { CommunityError, FeedItem, LeaderboardEntry, Location, PlacePhoto, PostType } from '@map/core/models';
+import { CommunityError, FeedItem, LeaderboardEntry, Location, PlacePhoto, PostType, TopDuo } from '@map/core/models';
 import { SeoService } from '@map/core/services/seo.service';
 import { AuthService } from '@map/core/services/auth.service';
 import { UserDataService } from '@map/core/services/user-data.service';
@@ -16,6 +16,7 @@ import { UserAvatarComponent } from '@map/ui/user-avatar/user-avatar.component';
 import { PostAuthorComponent } from '@map/features/community/post-author/post-author.component';
 import { PhotoViewerComponent } from '@map/features/community/photo-viewer/photo-viewer.component';
 import { PostMenuComponent } from '@map/features/community/post-menu/post-menu.component';
+import { WithLineComponent } from '@map/features/community/with-line/with-line.component';
 import { QuestCardComponent } from '@map/ui/quest-card/quest-card.component';
 import { TabBarComponent } from '@map/layout/tab-bar/tab-bar.component';
 
@@ -26,15 +27,19 @@ type Who = 'all' | 'mates';
 
 const TITLES = new Map((locations as Location[]).map(l => [l.slug, l.title]));
 
+/** Duos shown above the explorers' board. */
+const DUOS = 5;
+
 /**
  * Explorers: what people are posting from around the islands (newest first), and who
  * is exploring most, this month and of all time. The month board exists so a newcomer
- * can reach the top: all time alone is won once and then frozen.
+ * can reach the top: all time alone is won once and then frozen. Above it, the Malta Mates
+ * who explored the most places together: a race you can only run with a friend.
  */
 @Component({
   selector: 'app-explorers',
   standalone: true,
-  imports: [DecimalPipe, RouterLink, IconComponent, StarRatingComponent, UserAvatarComponent, PostAuthorComponent, PhotoViewerComponent, PostMenuComponent, TabBarComponent, QuestCardComponent],
+  imports: [DecimalPipe, RouterLink, IconComponent, StarRatingComponent, UserAvatarComponent, PostAuthorComponent, PhotoViewerComponent, PostMenuComponent, TabBarComponent, QuestCardComponent, WithLineComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './explorers.component.html',
   styleUrl: './explorers.component.scss',
@@ -63,6 +68,8 @@ export class ExplorersComponent implements OnInit {
 
   readonly board      = signal<LeaderboardEntry[]>([]);
   readonly boardState = signal<'loading' | 'ready' | 'error'>('loading');
+  /** Null until loaded, and left null when it fails (the board below still shows). */
+  readonly duos       = signal<TopDuo[] | null>(null);
 
   readonly viewer = signal<PlacePhoto | null>(null);
   readonly menu   = signal<{ type: PostType; id: string; own: boolean } | null>(null);
@@ -131,13 +138,22 @@ export class ExplorersComponent implements OnInit {
   }
 
   async loadBoard(): Promise<void> {
+    const period = this.period();
     this.boardState.set('loading');
+    this.duos.set(null);
+    void this.community.topDuos(period, DUOS)
+      .then(d => { if (this.period() === period) this.duos.set(d); })
+      .catch(() => undefined);
     try {
-      this.board.set(await this.community.leaderboard(this.period()));
+      this.board.set(await this.community.leaderboard(period));
       this.boardState.set('ready');
     } catch {
       this.boardState.set('error');
     }
+  }
+
+  first(name: string): string {
+    return name.split(/\s+/)[0];
   }
 
   placeTitle(slug: string): string {

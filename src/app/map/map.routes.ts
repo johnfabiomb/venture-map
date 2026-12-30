@@ -132,6 +132,10 @@ export const mapRoutes: Routes = [
                         path: 'wrapped',
                         loadComponent: () => import('@map/features/wrapped/wrapped.component').then(m => m.WrappedComponent)
                     },
+                    {
+                        path: 'together',
+                        loadComponent: () => import('@map/features/together/together.component').then(m => m.TogetherComponent)
+                    },
                     // The rankings moved into Explorers; old links and shares land on that tab.
                     {
                         path: 'leaderboard',

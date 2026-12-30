@@ -1,0 +1,1 @@
+import{g as a}from"./chunk-RA2WU32H.js";function e(r){return a(this,null,function*(){if(navigator.share)try{return yield navigator.share(r),"shared"}catch(t){if(t?.name==="AbortError")return"cancelled"}try{return yield navigator.clipboard.writeText(`${r.text} ${r.url}`),"copied"}catch{return"failed"}})}export{e as a};

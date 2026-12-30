@@ -1,7 +1,7 @@
 import { BASE_URL } from '@map/core/services/seo.config';
 
 /**
- * Shared links point at prerendered pages (/malta/passport, /malta/trip) on purpose: GitHub
+ * Shared links point at prerendered pages (/malta/passport, /malta/trip, /malta/together) on purpose: GitHub
  * Pages answers anything else with the 404 page, so a link preview would show the booking card.
  */
 
@@ -14,6 +14,11 @@ export function passportLink(code: string): string {
 export function tripLink(slugs: readonly string[], code: string | null): string {
   const by = code ? `&by=${encodeURIComponent(code)}` : '';
   return `${BASE_URL}/malta/trip/?p=${slugs.map(encodeURIComponent).join(',')}${by}`;
+}
+
+/** A tag in a photo: the link asks "were you there together?" (or claims an invite). */
+export function togetherLink(token: string): string {
+  return `${BASE_URL}/malta/together/?t=${encodeURIComponent(token)}`;
 }
 
 /** The places a trip link names that the map knows, without repeats, in their order. */

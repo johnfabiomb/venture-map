@@ -101,4 +101,5 @@
 /malta/trip
 /malta/spot
 /malta/wrapped
+/malta/together
 /malta/locations/hidden-pool-qala

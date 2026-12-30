@@ -53,6 +53,7 @@
                   <app-post-author [author]="item.author" [at]="item.createdAt" />
                   <button type="button" class="ex-icon" (click)="openMenu(item, item.type)" aria-label="More"><app-icon name="more" [size]="17" /></button>
                 </div>
+                @if (item.type !== 'review' && item.with.length) { <app-with-line [people]="item.with" /> }
                 @if (item.type === 'spot') {
                   <a class="ex-post__place" routerLink="/malta/spot" [queryParams]="{ id: item.id }">
                     <app-icon name="camera" [size]="13" /> New spot · {{ item.title }}
@@ -135,6 +136,38 @@
         </span>
         <span class="ex-me__how">How to earn XP <app-icon name="forward" [size]="13" /></span>
       </button>
+    }
+
+    @if (duos(); as duos) {
+      <section class="ex-duos" aria-label="Best Malta Mates">
+        <p class="ex-duos__kicker"><app-icon name="users" [size]="13" [stroke]="2.4" /> Best Malta Mates {{ period() === 'month' ? 'this month' : 'of all time' }}</p>
+        @if (duos.length) {
+          <ol class="ex-duos__list">
+            @for (d of duos; track d.a.id + d.b.id) {
+              <li class="ex-duo">
+                <span class="ex-rank ex-rank--{{ d.rank <= 3 ? d.rank : 'n' }}">{{ d.rank }}</span>
+                <span class="ex-duo__faces">
+                  <a routerLink="/malta/passport" [queryParams]="{ id: d.a.id }" [attr.aria-label]="d.a.name + 's Malta Passport'">
+                    <app-user-avatar [photoURL]="d.a.photo ?? ''" [displayName]="d.a.name" [level]="d.a.level" size="md" [clickable]="false" />
+                  </a>
+                  <a routerLink="/malta/passport" [queryParams]="{ id: d.b.id }" [attr.aria-label]="d.b.name + 's Malta Passport'">
+                    <app-user-avatar [photoURL]="d.b.photo ?? ''" [displayName]="d.b.name" [level]="d.b.level" size="md" [clickable]="false" />
+                  </a>
+                </span>
+                <span class="ex-duo__info">
+                  <span class="ex-duo__names">
+                    <a routerLink="/malta/passport" [queryParams]="{ id: d.a.id }">{{ first(d.a.name) }}</a> &amp;
+                    <a routerLink="/malta/passport" [queryParams]="{ id: d.b.id }">{{ first(d.b.name) }}</a>
+                  </span>
+                  <span class="ex-duo__count">{{ d.places }} {{ d.places === 1 ? 'place' : 'places' }} explored together</span>
+                </span>
+              </li>
+            }
+          </ol>
+        } @else {
+          <p class="ex-duos__empty">No duos yet. Go somewhere with a friend, post your photo and tag them: once they say yes, you two are on this list.</p>
+        }
+      </section>
     }
 
     @switch (boardState()) {

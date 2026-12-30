@@ -108,12 +108,13 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
     const pc = this.placeCommunity();
     const photo = pc?.photoReward() ?? 0;
     const rate = pc?.rateReward() ?? 0;
-    // On this week's quest places a photo also pays the quest, until it is done.
+    // On this week's quest places a photo also pays the quest, until it is done (in a together
+    // week, once a mate tagged in it says yes).
     const q = this.community.quest();
     const quest = q && !q.done && q.slugs.includes(this.slug() ?? '') ? q.xp : 0;
     return {
       label: pc?.mine()?.visited ? 'Share your visit' : 'Been here?',
-      hint: quest ? `Quest photo · +${photo + quest} XP` : photo ? `Add your photo · +${photo} XP` : rate ? `Rate it · +${rate} XP` : 'Photo or review',
+      hint: quest ? `${q!.together ? 'Together quest' : 'Quest photo'} · +${photo + quest} XP` : photo ? `Add your photo · +${photo} XP` : rate ? `Rate it · +${rate} XP` : 'Photo or review',
     };
   });
   /** The place's own photos, then the explorers' photos an admin picked, each credited. */

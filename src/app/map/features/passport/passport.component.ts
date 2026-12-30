@@ -12,6 +12,7 @@ import { AnalyticsService } from '@map/core/services/analytics.service';
 import { getLevel } from '@map/core/utils/level.utils';
 import { nextMilestone, passportLink } from '@map/core/utils/passport.util';
 import { renderPassportCard } from '@map/core/utils/passport-card.util';
+import { renderTogetherCard } from '@map/core/utils/together-card.util';
 import { rememberReferral } from '@map/core/utils/referral.util';
 import { TOP_PLACES_2026 } from '@map/pages/top-places/top-places.data';
 import { IconComponent } from '@map/ui/icon/icon.component';
@@ -88,6 +89,27 @@ export class PassportComponent implements OnInit {
   readonly pct        = computed(() => Math.round(this.stamps().length / this.totalPlaces * 100));
   readonly milestone  = computed(() => nextMilestone(this.stamps().length, this.totalPlaces));
   readonly referXp    = computed(() => this.community.rules().find(r => r.action === 'friend_referred')?.xp ?? 0);
+
+  /**
+   * On someone else's passport: the places the visitor and they explored together, each with
+   * a picture (a map place's own, a spot's photo) and where it opens.
+   */
+  readonly withMe = computed(() => {
+    const w = this.passport()?.withMe;
+    if (!w?.count) return null;
+    const places = w.places.map(pl => {
+      const loc = pl.slug ? BY_SLUG.get(pl.slug) : undefined;
+      return {
+        ...pl,
+        thumb: loc ? (loc.thumb ?? loc.card ?? loc.img) : pl.thumbUrl,
+        card: loc ? (loc.card ?? loc.img) : pl.thumbUrl,
+        link: pl.kind === 'place' ? ['/malta/locations', pl.slug] : ['/malta/spot'],
+        query: pl.kind === 'place' ? {} : { id: pl.spotId },
+      };
+    });
+    return { count: w.count, places };
+  });
+  readonly sharingTogether = signal(false);
 
   constructor() {
     // One loader for both inputs: the address, and the account (signing in on the pitch shows
@@ -238,6 +260,43 @@ export class PassportComponent implements OnInit {
     }
   }
 
+  /** "Our Malta": the two of you and the places you explored together, as a story picture. */
+  async shareTogether(): Promise<void> {
+    const p = this.passport(), w = this.withMe();
+    if (!p || !w || this.sharingTogether()) return;
+    this.sharingTogether.set(true);
+    // My own passport link: a friend who joins from it pays me the referral.
+    const url = this.userData.referralLink() ?? `${location.origin}/malta`;
+    const text = `${this.firstName()} and I have explored ${w.count} ${w.count === 1 ? 'place' : 'places'} in Malta together. Start your Malta Passport:`;
+    let method = 'link';
+    try {
+      const blob = await renderTogetherCard({
+        a: { name: this.auth.userDisplayName() || 'Me', photo: this.auth.userPhotoURL() || null },
+        b: { name: p.author.name, photo: p.author.photo },
+        count: w.count,
+        places: w.places.map(pl => pl.card).filter((src): src is string => !!src),
+        footer: 'Explore Malta together on johnfabiomb.com/malta',
+      });
+      const file = new File([blob], 'our-malta.jpg', { type: 'image/jpeg' });
+      if (navigator.canShare?.({ files: [file] })) {
+        method = 'image';
+        await navigator.share({ files: [file], title: 'Our Malta', text: `${text} ${url}` });
+      } else {
+        method = 'download';
+        this.download(blob, 'our-malta.jpg');
+        await navigator.clipboard?.writeText(url).catch(() => undefined);
+        this.say('Picture saved and link copied. Post the picture and paste the link.');
+      }
+      this.analytics.event('together_shared', { places: w.count, method });
+    } catch (e) {
+      if ((e as DOMException)?.name === 'AbortError') return;
+      await navigator.clipboard?.writeText(url).catch(() => undefined);
+      this.say('The picture could not be made. Your link is copied instead.');
+    } finally {
+      this.sharingTogether.set(false);
+    }
+  }
+
   async copyLink(): Promise<void> {
     const code = this.passport()?.code;
     if (!code) return;
@@ -292,10 +351,10 @@ export class PassportComponent implements OnInit {
     }
   }
 
-  private download(blob: Blob): void {
+  private download(blob: Blob, name = 'my-malta-passport.jpg'): void {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'my-malta-passport.jpg';
+    a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }

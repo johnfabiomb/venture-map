@@ -112,6 +112,31 @@
           }
         </section>
 
+        <!-- You and them: what the two of you explored together, as a picture to post -->
+        @if (withMe(); as w) {
+          <section class="pp-duo">
+            <div class="pp-duo__faces" aria-hidden="true">
+              <app-user-avatar [photoURL]="auth.userPhotoURL() ?? ''" [displayName]="auth.userDisplayName()" size="md" [clickable]="false" />
+              <app-user-avatar [photoURL]="p.author.photo ?? ''" [displayName]="p.author.name" [level]="p.author.level" [isAdmin]="p.author.admin" size="md" [clickable]="false" />
+            </div>
+            <p class="pp-duo__title">You and {{ firstName() }} explored {{ w.count }} {{ w.count === 1 ? 'place' : 'places' }} in Malta together</p>
+            <ul class="pp-duo__places">
+              @for (pl of w.places.slice(0, 6); track (pl.slug ?? pl.spotId)) {
+                <li>
+                  <a [routerLink]="pl.link" [queryParams]="pl.query" [attr.aria-label]="pl.title">
+                    @if (pl.thumb) { <img [src]="pl.thumb" [alt]="pl.title" loading="lazy" decoding="async"> }
+                  </a>
+                </li>
+              }
+            </ul>
+            <button type="button" class="pp-btn pp-btn--primary pp-btn--wide" (click)="shareTogether()" [disabled]="sharingTogether()">
+              <app-icon name="share" [size]="16" /> {{ sharingTogether() ? 'Making your picture...' : 'Share our Malta' }}
+            </button>
+          </section>
+        } @else if (!own() && p.mateStatus === 'mates') {
+          <p class="pp-nudge"><app-icon name="camera" [size]="15" /> Been somewhere with {{ firstName() }}? Tag each other in your photos and you both earn XP.</p>
+        }
+
         @if (own()) { <app-quest-card /> }
 
         <!-- Top 8, as on MySpace: the first eight mates, oldest friendship first (the creator is everyone's first). -->
@@ -140,6 +165,31 @@
           </section>
         }
 
+        <!-- Explored together: the mates they went places with, the most places first -->
+        @if (p.exploredWith.length || own()) {
+          <section class="pp-sec">
+            <h2 class="pp-sec__title">
+              Explored together
+              @if (p.togetherCount) { <span class="pp-sec__count">{{ p.togetherCount }}</span> }
+            </h2>
+            @if (p.exploredWith.length) {
+              <ul class="pp-mates">
+                @for (m of p.exploredWith; track m.id) {
+                  <li>
+                    <a class="pp-mate" routerLink="/malta/passport" [queryParams]="{ id: m.id }">
+                      <app-user-avatar [photoURL]="m.photo ?? ''" [displayName]="m.name" [level]="m.level" [isAdmin]="m.admin" size="lg" [clickable]="false" />
+                      <span class="pp-mate__name">{{ m.id === myId() ? 'You' : firstOf(m.name) }}</span>
+                      <span class="pp-mate__count">{{ m.places }} {{ m.places === 1 ? 'place' : 'places' }}</span>
+                    </a>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="pp-note">Went somewhere with a friend? Tag them in your photo of it. Once they say yes you both earn XP, and the place goes in their passport too.</p>
+            }
+          </section>
+        }
+
         <section class="pp-sec">
           <h2 class="pp-sec__title">Stamps</h2>
           @if (stamps().length) {
@@ -150,6 +200,7 @@
                     <span class="pp-stamp__img">
                       <img [src]="s.location.thumb ?? s.location.card ?? s.location.img" [alt]="s.location.title" loading="lazy" decoding="async">
                       @if (s.verified) { <span class="pp-stamp__mark" title="Verified with a photo"><app-icon name="check" [size]="11" [stroke]="3" /></span> }
+                      @if (s.together) { <span class="pp-stamp__with" title="Explored with a mate"><app-icon name="users" [size]="11" [stroke]="2.4" /></span> }
                     </span>
                     <span class="pp-stamp__name">{{ s.location.title }}</span>
                     <span class="pp-stamp__meta">{{ s.verified ? 'Verified' : s.onsite ? 'On the spot' : (s.at | date: 'MMM y') }}</span>

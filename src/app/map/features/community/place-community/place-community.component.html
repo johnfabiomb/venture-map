@@ -94,6 +94,7 @@
             </button>
           </div>
         </div>
+        <app-tag-mates class="pc__draft-tags" [stamp]="true" [quest]="togetherQuest()" [(selected)]="tagMates" [(invite)]="tagInvite" />
       </div>
     }
 
@@ -156,6 +157,9 @@
             } @else if (p.featured) {
               <span class="pc__thumb-pick" title="In the place's gallery"><app-icon name="sparkles" [size]="11" /></span>
             }
+            @if (p.with.length) {
+              <span class="pc__thumb-with" [title]="'With ' + p.with.length + (p.with.length === 1 ? ' mate' : ' mates')"><app-icon name="users" [size]="11" /> {{ p.with.length + 1 }}</span>
+            }
             @if (p.likeCount) {
               <span class="pc__thumb-likes"><app-icon name="heart" [size]="11" [filled]="true" /> {{ p.likeCount }}</span>
             }
@@ -217,4 +221,8 @@
 @if (menu(); as m) {
   <app-post-menu [noun]="menuNoun()" [canDelete]="m.own || isAdmin()" [canReport]="!m.own"
     (deleted)="deletePost()" (reported)="reportPost($event)" (closed)="menu.set(null)" />
+}
+
+@if (together(); as t) {
+  <app-together-sheet [tags]="t.tags" [title]="title()" [pending]="t.pending" (closed)="together.set(null)" />
 }

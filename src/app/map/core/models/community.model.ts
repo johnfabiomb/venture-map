@@ -27,6 +27,8 @@ export interface PlacePhoto {
   /** An admin picked it for the place's own gallery, where it shows with the author's name. */
   featured: boolean;
   author: CommunityAuthor;
+  /** Who else is in it: the explorers its author tagged who said yes. */
+  with: CommunityAuthor[];
 }
 
 export interface PlaceReview {
@@ -125,6 +127,8 @@ export interface SpotPhoto {
   pending: boolean;
   mine: boolean;
   author: CommunityAuthor;
+  /** Who else is in it: the explorers its author tagged who said yes. */
+  with: CommunityAuthor[];
 }
 
 /** One spot's page. */
@@ -138,6 +142,8 @@ export interface SpotDetail extends MapSpot {
   hidden: boolean;
   liked: boolean;
   author: CommunityAuthor;
+  /** Who else is in the spot's own photo (tagged by its finder, and said yes). */
+  with: CommunityAuthor[];
   /** The closest place and how far it is, in metres. */
   near: { slug: string; title: string; m: number } | null;
   /** Other explorers' photos of it (and my own waiting ones), oldest first. */
@@ -223,6 +229,8 @@ export interface PlaceVisit {
   onsite: boolean;
   verified: boolean;
   at: string;
+  /** Explored together: a photo of them with a mate there (on passports only). */
+  together?: boolean;
 }
 
 export interface MyCommunity {
@@ -255,8 +263,78 @@ export interface ExplorerPassport {
   /** Where the person looking stands with them. */
   mateStatus: MateStatus;
   mateCount: number;
-  /** Their first eight mates, oldest friendship first. */
+  /** Their Top 8: the creator, then the mates they explored the most places with, then faces. */
   topMates: CommunityAuthor[];
+  /** Places (and spots) they explored with someone: tagged in a photo, both said yes. */
+  togetherCount: number;
+  /** Whom they explored with, the most places first, and how many places with each. */
+  exploredWith: (CommunityAuthor & { places: number })[];
+  /** For a signed-in visitor on someone else's passport: the places the two of them explored together. */
+  withMe: { count: number; places: TogetherPlace[] } | null;
+}
+
+/** A place or spot two explorers were tagged together at. */
+export interface TogetherPlace {
+  kind: 'place' | 'spot';
+  slug: string | null;
+  spotId: string | null;
+  title: string;
+  thumbUrl: string | null;
+}
+
+/** What a tag is on: a place photo, a spot's own photo, or a photo added to a spot. */
+export type TagTarget = 'photo' | 'spot' | 'spot_photo';
+
+/** A tag just made: the mate it names (null for an invite link) and the token of the link that asks them. */
+export interface MadeTag {
+  id: string | null;
+  token: string;
+  mate: CommunityAuthor | null;
+}
+
+/**
+ * What a tag link (/malta/together?t=) shows. `asked`: waiting for the mate it names; `open`: an
+ * invite anyone who was there can claim; `confirmed`: they said yes, the photo waits for approval;
+ * `settled`: yes and approved, paid; `declined`: they said no.
+ */
+export interface TogetherTag {
+  id: string;
+  tagger: CommunityAuthor;
+  /** The author's invite code: someone who joins from the link pays them the referral XP. */
+  code: string | null;
+  tagged: CommunityAuthor | null;
+  state: 'asked' | 'open' | 'confirmed' | 'settled' | 'declined';
+  expired: boolean;
+  kind: 'place' | 'spot';
+  slug: string | null;
+  spotId: string | null;
+  title: string;
+  url: string | null;
+  width: number | null;
+  height: number | null;
+  approved: boolean;
+  with: CommunityAuthor[];
+  /** The visitor is the one it asks. */
+  mine: boolean;
+  /** The visitor made it. */
+  own: boolean;
+  /** What exploring together pays each of the two. */
+  xp: number;
+  /** What saying yes pays the visitor: the together XP, plus the visit and verified bonus where not paid yet. */
+  reward: number;
+}
+
+/** A tag waiting for my answer (the Me page). */
+export interface WaitingTag {
+  id: string;
+  token: string;
+  tagger: CommunityAuthor;
+  kind: 'place' | 'spot';
+  slug: string | null;
+  spotId: string | null;
+  title: string;
+  thumbUrl: string | null;
+  createdAt: string;
 }
 
 /**
@@ -298,8 +376,18 @@ export interface WeeklyQuest {
   blurb: string;
   slugs: string[];
   xp: number;
+  /** A together week: it counts only with a mate tagged in the photo who says yes, and then for both. */
+  together: boolean;
   /** The signed-in explorer has already earned it this week. */
   done: boolean;
+}
+
+/** Two explorers and how many places (and spots) they explored together: a row of the top duos. */
+export interface TopDuo {
+  rank: number;
+  a: CommunityAuthor;
+  b: CommunityAuthor;
+  places: number;
 }
 
 /** One explorer's face, for the row of avatars on sign-in prompts. */

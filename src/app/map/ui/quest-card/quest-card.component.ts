@@ -11,7 +11,8 @@ const BY_SLUG = new Map((locations as Location[]).map(l => [l.slug, l]));
 
 /**
  * This week in Malta: the week's quest, its places (each opens its page, where "Been here?"
- * takes the photo) and the reward, or that it is done. Shows nothing in a week without a quest.
+ * takes the photo) and the reward, or that it is done. A together week asks for a mate tagged in
+ * the photo, and pays you both. Shows nothing in a week without a quest.
  */
 @Component({
   selector: 'app-quest-card',
@@ -21,7 +22,10 @@ const BY_SLUG = new Map((locations as Location[]).map(l => [l.slug, l]));
   template: `
     @if (community.quest(); as q) {
       <section class="qc" aria-label="This week in Malta">
-        <p class="qc__kicker"><app-icon name="flag" [size]="13" [stroke]="2.4" /> This week in Malta</p>
+        <p class="qc__kicker">
+          <app-icon name="flag" [size]="13" [stroke]="2.4" /> This week in Malta
+          @if (q.together) { <span class="qc__together"><app-icon name="users" [size]="12" [stroke]="2.4" /> Together</span> }
+        </p>
         <h2 class="qc__title">{{ q.title }}</h2>
         <p class="qc__blurb">{{ q.blurb }}</p>
         <div class="qc__places">
@@ -34,7 +38,9 @@ const BY_SLUG = new Map((locations as Location[]).map(l => [l.slug, l]));
         </div>
         <p class="qc__reward" [class.is-done]="q.done">
           @if (q.done) {
-            <app-icon name="check" [size]="15" [stroke]="2.6" /> Done: +{{ q.xp }} XP. A new quest starts on Monday.
+            <app-icon name="check" [size]="15" [stroke]="2.6" /> Done{{ q.together ? ' together' : '' }}: +{{ q.xp }} XP. A new quest starts on Monday.
+          } @else if (q.together) {
+            <app-icon name="users" [size]="15" [stroke]="2.2" /> Go with a mate, tag them in your photo by Sunday: +{{ q.xp }} XP each
           } @else {
             <app-icon name="camera" [size]="15" [stroke]="2.2" /> Your photo from one of them by Sunday: +{{ q.xp }} XP
           }
@@ -51,6 +57,10 @@ const BY_SLUG = new Map((locations as Location[]).map(l => [l.slug, l]));
     .qc__kicker {
       display: inline-flex; align-items: center; gap: 6px; margin: 0;
       font-size: 11.5px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-primary);
+    }
+    .qc__together {
+      display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; padding: 2px 8px; border-radius: 999px;
+      background: rgba(244, 169, 34, 0.16); letter-spacing: 0.08em;
     }
     .qc__title { margin: 0; font-size: 20px; font-weight: 800; line-height: 1.2; letter-spacing: -0.01em; }
     .qc__blurb { margin: 0; font-size: 13.5px; line-height: 1.45; color: rgba(255, 255, 255, 0.78); }

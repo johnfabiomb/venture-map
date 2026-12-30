@@ -55,6 +55,7 @@
             <span class="sp-found__label">Found by</span>
             <app-post-author [author]="s.author" [at]="s.createdAt" />
           </div>
+          @if (s.with.length) { <app-with-line class="sp-with" [people]="s.with" /> }
 
           @if (s.likeCount && open()) {
             <p class="sp-recs"><app-icon name="thumbsUp" [size]="14" /> Recommended by {{ s.likeCount }} {{ s.likeCount === 1 ? 'explorer' : 'explorers' }}</p>
@@ -92,7 +93,7 @@
                 @for (p of s.photos; track p.id) {
                   <li class="sp-shot" [class.sp-shot--waiting]="p.pending">
                     <img class="sp-shot__img" [src]="p.thumbUrl" [alt]="'Photo by ' + p.author.name" width="84" height="84" loading="lazy">
-                    <span class="sp-shot__by">{{ p.pending ? 'Waiting' : p.author.name }}</span>
+                    <span class="sp-shot__by">{{ p.pending ? 'Waiting' : p.author.name }}{{ !p.pending && p.with.length ? ' +' + p.with.length : '' }}</span>
                     <button type="button" class="sp-shot__more" (click)="openPhotoMenu(p)" aria-label="More"><app-icon name="more" [size]="14" /></button>
                   </li>
                 }
@@ -112,6 +113,7 @@
                     {{ photoSending() ? 'Sending...' : 'Add my photo' }}
                   </button>
                 </div>
+                <app-tag-mates class="sp-add__tags" [(selected)]="tagMates" [(invite)]="tagInvite" />
                 @if (!auth.isLoggedIn()) { <p class="sp-add__fine">You sign in first, so the photo carries your name.</p> }
               } @else {
                 <label class="sp-add__pick">
@@ -184,4 +186,8 @@
 @if (menu(); as m) {
   <app-post-menu [noun]="m.type" [canDelete]="m.canDelete" [canReport]="!m.own"
     (deleted)="deletePost()" (reported)="reportPost($event)" (closed)="menu.set(null)" />
+}
+
+@if (together(); as t) {
+  <app-together-sheet [tags]="t.tags" [title]="spot()?.title ?? 'a spot in Malta'" [pending]="t.pending" (closed)="together.set(null)" />
 }

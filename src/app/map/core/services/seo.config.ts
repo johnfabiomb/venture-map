@@ -13,7 +13,7 @@ export interface SeoConfig {
 
 export type SeoPage =
   | 'map' | 'list' | 'deals' | 'events' | 'pay' | 'pay-success' | 'plan'
-  | 'privacy' | 'cookies' | 'about' | 'contact' | 'groups' | 'explorers' | 'passport' | 'wrapped' | 'trip' | 'spot' | 'add-spot' | 'notifications' | 'me' | 'saved' | 'not-found';
+  | 'privacy' | 'cookies' | 'about' | 'contact' | 'groups' | 'explorers' | 'passport' | 'wrapped' | 'together' | 'trip' | 'spot' | 'add-spot' | 'notifications' | 'me' | 'saved' | 'not-found';
 
 export const DEFAULT_SEO: SeoConfig = {
   title: 'Malta Map - Hidden Gems, Caves & Secret Spots | Free Interactive Map',
@@ -113,6 +113,14 @@ export const PAGE_SEO: Record<SeoPage, SeoConfig> = {
     url: `${BASE_URL}/malta/wrapped/`,
     image: `${BASE_URL}/assets/og-malta-wrapped.jpg`,
     imageAlt: 'Your Malta 2026 Wrapped on the Malta Map',
+    noindex: true,
+  },
+  together: {
+    title: 'You Were Tagged on the Malta Map | Explore Malta Together',
+    desc: 'A friend tagged you in their photo of a place in Malta. Say yes and you both earn XP, and the place goes in your Malta Passport. Free on the Malta Map.',
+    url: `${BASE_URL}/malta/together/`,
+    image: `${BASE_URL}/assets/og-malta-passport.jpg`,
+    imageAlt: 'Explore Malta together on the Malta Map',
     noindex: true,
   },
   trip: {

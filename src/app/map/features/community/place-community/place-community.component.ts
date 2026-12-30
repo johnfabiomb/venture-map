@@ -6,13 +6,15 @@ import { AuthService } from '@map/core/services/auth.service';
 import { UserDataService } from '@map/core/services/user-data.service';
 import { TipsService } from '@map/core/services/tips.service';
 import { TipBubbleComponent } from '@map/ui/tip-bubble/tip-bubble.component';
-import { CommunityError, PlaceCommunity, PlacePhoto, PlaceReview, PostType } from '@map/core/models';
+import { CommunityError, MadeTag, PlaceCommunity, PlacePhoto, PlaceReview, PostType } from '@map/core/models';
 import { haversineM } from '@map/core/utils/geo.utils';
 import { IconComponent } from '@map/ui/icon/icon.component';
 import { StarRatingComponent } from '@map/ui/star-rating/star-rating.component';
 import { PostAuthorComponent } from '@map/features/community/post-author/post-author.component';
 import { PhotoViewerComponent } from '@map/features/community/photo-viewer/photo-viewer.component';
 import { PostMenuComponent } from '@map/features/community/post-menu/post-menu.component';
+import { TagMatesComponent } from '@map/features/community/tag-mates/tag-mates.component';
+import { TogetherSheetComponent } from '@map/features/community/together-sheet/together-sheet.component';
 
 /** Matches the server's on-site radius in mark_visited(). */
 const ONSITE_M = 400;
@@ -30,7 +32,7 @@ interface MenuTarget { type: PostType; id: string; own: boolean; }
 @Component({
   selector: 'app-place-community',
   standalone: true,
-  imports: [FormsModule, IconComponent, StarRatingComponent, PostAuthorComponent, PhotoViewerComponent, PostMenuComponent, TipBubbleComponent],
+  imports: [FormsModule, IconComponent, StarRatingComponent, PostAuthorComponent, PhotoViewerComponent, PostMenuComponent, TipBubbleComponent, TagMatesComponent, TogetherSheetComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './place-community.component.html',
   styleUrl: './place-community.component.scss',
@@ -68,6 +70,16 @@ export class PlaceCommunityComponent implements OnDestroy {
 
   readonly photoDraft = signal<{ file: File; preview: string } | null>(null);
   readonly photoCaption = signal('');
+  /** Who the photo's author was with (mate ids), and whether to make an invite link for a friend. */
+  readonly tagMates = signal<string[]>([]);
+  /** This week's together quest is on this place: the XP a tag that gets a yes adds for you both. */
+  readonly togetherQuest = computed(() => {
+    const q = this.community.quest();
+    return q?.together && !q.done && q.slugs.includes(this.slug()) ? q.xp : 0;
+  });
+  readonly tagInvite = signal(false);
+  /** The tags just made, offered as links to send. */
+  readonly together = signal<{ tags: MadeTag[]; pending: boolean } | null>(null);
 
   readonly viewerIndex = signal<number | null>(null);
   readonly menu = signal<MenuTarget | null>(null);
@@ -277,6 +289,8 @@ export class PlaceCommunityComponent implements OnDestroy {
     if (old) URL.revokeObjectURL(old.preview);
     this.photoDraft.set({ file, preview: URL.createObjectURL(file) });
     this.photoCaption.set('');
+    this.tagMates.set([]);
+    this.tagInvite.set(false);
     // Picked from the bar, the draft may be far below: bring "Post photo" into view.
     afterNextRender(() => this.scrollTo(this.draftEl(), 'center'), { injector: this.injector });
   }
@@ -293,11 +307,21 @@ export class PlaceCommunityComponent implements OnDestroy {
     this.busy.set('photo');
     const reward = this.photoReward();
     try {
-      const { pending } = await this.community.uploadPhoto(this.slug(), draft.file, this.photoCaption());
+      const { id, pending } = await this.community.uploadPhoto(this.slug(), draft.file, this.photoCaption());
+      const mates = this.tagMates(), invite = this.tagInvite();
       this.cancelPhoto();
       // The line under the actions already says it waits for approval and what that brings.
       if (!pending) this.say('Photo posted. Thanks for sharing it!');
       else this.say(`Thanks for sharing it!${reward ? ` +${reward} XP once it is approved.` : ''}`, false, 6000);
+      // The photo is up whatever happens to the tags: a refused tag is said, never a lost photo.
+      if (mates.length || invite) {
+        try {
+          const tags = await this.community.tagPhoto('photo', id, mates, invite);
+          if (tags.length) this.together.set({ tags, pending });
+        } catch (e) {
+          this.fail(e);
+        }
+      }
       await this.load();
     } catch (e) {
       this.fail(e);
