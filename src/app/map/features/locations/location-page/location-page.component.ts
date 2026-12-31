@@ -1,3 +1,10 @@
+// Place page (route /malta/locations/:slug), the most visited screen: a panel over the persistent map shell.
+// Resolves the place from assets/locations.json (slug, retired slug alias or numeric id, then redirects to the
+// canonical slug), sets SEO, awards the 'location_viewed' XP, records a 'viewed' interaction, and puts the place
+// on the map through bridge.enterLocationMode. The place content itself is LocationDetailComponent.
+// Query params read: backTo (label of the Back button), been=1 (open "Been here?" at once, then removed from the URL).
+// The same component instance is reused when only :slug changes, so ngOnInit wires the bridge once and the
+// paramMap subscription reloads the place. Unknown slug: /not-found with the address kept.
 import { Component, DestroyRef, OnInit, PLATFORM_ID, inject } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { BackButton } from '@map/core/services/map-bridge.service';
@@ -10,10 +17,12 @@ import { MapBridgeService } from '@map/core/services/map-bridge.service';
 import { NavigationService } from '@map/core/services/navigation.service';
 import { UserDataService } from '@map/core/services/user-data.service';
 import { InteractionTrackingService } from '@map/core/services/interaction-tracking.service';
+import { AnalyticsService } from '@map/core/services/analytics.service';
 import { Experience, Location as AppLocation, MaltaEvent, Provider } from '@map/core/models';
 import { getExperiencePins } from '@map/core/utils/experience.utils';
 import { locations } from '@assets/locations.json';
 import { providers } from '@assets/providers.json';
+import { isTopPlacesKey } from '@map/pages/top-places/top-places.year';
 
 @Component({
   selector: 'app-location-page',
@@ -37,7 +46,6 @@ import { providers } from '@assets/providers.json';
         [userLon]="userLon"
         [activeRouteIndex]="bridge.activeRouteIndex()"
         [askBeenHere]="askBeenHere"
-        (close)="onClose()"
         (experienceSelected)="openExperience($event)"
         (eventSelected)="openEvent($event)">
       </app-location-detail>
@@ -62,6 +70,7 @@ export class LocationPageComponent implements OnInit {
   private readonly userData   = inject(UserDataService);
   readonly bridge             = inject(MapBridgeService);
   private readonly tracking   = inject(InteractionTrackingService);
+  private readonly analytics  = inject(AnalyticsService);
 
   ngOnInit(): void {
     // Wire bridge events once — component is reused across slug navigations
@@ -126,6 +135,10 @@ export class LocationPageComponent implements OnInit {
 
     void this.userData.awardXp('location_viewed', this.location.slug);
     this.tracking.trackLocation(this.location.slug, 'viewed');
+    // The base of every place funnel in Google Analytics (8,380 of them in 2026 before it went missing in 2.x).
+    this.analytics.event('location_view', {
+      location_title: this.location.title, location_id: this.location.id, location_tags: this.location.tags.join(','),
+    });
     this.bridge.enterLocationMode(this.location, this.resolveBackBtn());
     this.showExperiencePins();
   }
@@ -144,6 +157,8 @@ export class LocationPageComponent implements OnInit {
     });
   }
 
+  // Query params that let the provider/experience page send the visitor back to this place:
+  // fromLocation = this slug, locationBackTo = where this place itself was opened from.
   private buildProviderParams(): Record<string, string> {
     const params: Record<string, string> = {
       fromLocation: this.location!.slug,
@@ -160,7 +175,7 @@ export class LocationPageComponent implements OnInit {
 
   private resolveBackBtn(): BackButton {
     const backTo = this.route.snapshot.queryParamMap.get('backTo');
-    if (backTo === '30-places-2026') return { label: 'Back to list', accent: true };
+    if (isTopPlacesKey(backTo))      return { label: 'Back to list', accent: true };
     if (backTo === 'list')           return { label: 'Back', accent: true };
     return { label: 'Back' };
   }

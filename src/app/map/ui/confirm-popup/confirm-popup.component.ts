@@ -1,3 +1,6 @@
+// Small yes/no popup that hangs under (or above) the button that opened it. Used by the groups
+// screens and location-detail for pin / remove / delete confirmations. [fixed]="true" moves it to
+// <body>, centred above the footer. Holds no data: the caller reacts to confirmed / cancelled.
 import { Component, ElementRef, HostBinding, Input, OnDestroy, OnInit, Output, EventEmitter, Renderer2, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 

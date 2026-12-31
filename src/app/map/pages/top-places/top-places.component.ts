@@ -1,6 +1,13 @@
+// TopPlacesComponent: a 30 Places page, one per year (route data.year): /malta/30-places-2027 is the current list,
+// linked from the tab bar, the landing page and the sitemap; /malta/30-places-2026 stays for the links Instagram and
+// ManyChat automations still send (noindex, with a banner to the 2027 list). Neither URL ever moves. Reads the year's
+// editorial list (top-places.data.ts) joined with assets/locations.json, and the signed-in visitor's visited places
+// (CommunityService.myVisits, loaded from Supabase) for the ticks and the progress card. Writes analytics events
+// (top_places_filter, top_place_click, with the year) and TopPlacesState. Cards link to
+// /malta/locations/:slug?backTo=30-places-<year>.
 import { Component, DestroyRef, PLATFORM_ID, computed, effect, inject, untracked } from '@angular/core';
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
-import { Router, RouterModule, Scroll } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule, Scroll } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter, take } from 'rxjs';
 import { locations } from '@assets/locations.json';
@@ -13,14 +20,20 @@ import { PlaceVisit } from '@map/core/models';
 import { difficultyColor } from '@map/core/utils/location-filter.util';
 import { FEATURES } from '../../feature-flags';
 import {
-  TOP_PLACES_2026, TOP_PLACE_FILTERS, TopPlace, TopPlaceFilterId,
-  matchesTopPlaceFilter, resolveTopPlaces,
+  CURRENT_TOP_YEAR, TOP_PLACES, TOP_PLACES_PATH, TOP_PLACE_FILTERS, TopPlace, TopPlaceFilterId, TopPlacesYear,
+  matchesTopPlaceFilter, resolveTopPlaces, topPlacesKey,
 } from './top-places.data';
 import { TopPlacesState } from './top-places.state';
 import { IconComponent } from '@map/ui/icon/icon.component';
 import { TabBarComponent } from '@map/layout/tab-bar/tab-bar.component';
 
-const PLACES = resolveTopPlaces(TOP_PLACES_2026, locations as Location[]);
+// Each year's list is built once, on first use. An entry whose id is missing from locations.json is dropped with a console warning.
+const BUILT = new Map<TopPlacesYear, TopPlace[]>();
+function placesOf(year: TopPlacesYear): TopPlace[] {
+  let places = BUILT.get(year);
+  if (!places) BUILT.set(year, places = resolveTopPlaces(TOP_PLACES[year], locations as Location[]));
+  return places;
+}
 
 const DIFFICULTY_LABEL: Record<TopPlace['difficulty'], string> = {
   easy: 'Easy access',
@@ -47,34 +60,42 @@ export class TopPlacesComponent {
   readonly auth = inject(AuthService);
 
   readonly features = FEATURES;
-  readonly places = PLACES;
+  /** Which list this page shows (route data), and whether a newer one has replaced it. */
+  readonly year: TopPlacesYear = inject(ActivatedRoute).snapshot.data['year'] ?? CURRENT_TOP_YEAR;
+  readonly archived = this.year !== CURRENT_TOP_YEAR;
+  readonly currentYear = CURRENT_TOP_YEAR;
+  readonly currentPath = TOP_PLACES_PATH;
+  /** `?backTo=` on the cards, so the place page's "Back to list" returns to this year's page. */
+  readonly backTo = topPlacesKey(this.year);
+  readonly places = placesOf(this.year);
   readonly filter = this.state.filter;
 
   readonly filters = TOP_PLACE_FILTERS
-    .map(f => ({ ...f, count: PLACES.filter(p => matchesTopPlaceFilter(p, f.id)).length }))
+    .map(f => ({ ...f, count: this.places.filter(p => matchesTopPlaceFilter(p, f.id)).length }))
     .filter(f => f.count > 0);
 
-  readonly visible = computed(() => PLACES.filter(p => matchesTopPlaceFilter(p, this.filter())));
+  readonly visible = computed(() => this.places.filter(p => matchesTopPlaceFilter(p, this.filter())));
 
   /** How many of the 30 the signed-in explorer has marked as visited (their Malta Passport stamps). */
   readonly done = computed(() => {
     const mine = this.community.myVisits();
-    return PLACES.filter(p => mine.has(p.slug)).length;
+    return this.places.filter(p => mine.has(p.slug)).length;
   });
 
   readonly stats = {
-    places: PLACES.length,
-    hidden: PLACES.filter(p => p.hidden).length,
-    islands: new Set(PLACES.map(p => p.island)).size,
+    places: this.places.length,
+    hidden: this.places.filter(p => p.hidden).length,
+    islands: new Set(this.places.map(p => p.island)).size,
   };
 
+  // seo.setTrendPage feeds the page title and structured data. In the browser: restore the scroll position after a trip to a place, and reload the visitor's visits (community.loadMyVisits) on every sign-in or out.
   constructor() {
-    this.seo.setTrendPage(PLACES);
+    this.seo.setTrendPage(this.year, this.places);
     if (this.isBrowser) {
       this.restoreScrollAfterNavigation();
       // Signing in (or out) on this page swaps whose ticks the cards show.
       effect(() => {
-        this.auth.user();
+        this.auth.userId();
         untracked(() => void this.community.loadMyVisits());
       });
     }
@@ -99,7 +120,7 @@ export class TopPlacesComponent {
   selectFilter(id: TopPlaceFilterId): void {
     if (id === this.filter()) return;
     this.state.setFilter(id);
-    this.analytics.event('top_places_filter', { filter: id });
+    this.analytics.event('top_places_filter', { filter: id, list_year: this.year });
 
     // Once the visitor has scrolled into the list, a filter change would leave them
     // looking at a random spot mid-list; bring the first result back into view.
@@ -117,6 +138,7 @@ export class TopPlacesComponent {
     this.state.rememberOpened(place.slug);
     this.analytics.event('top_place_click', {
       position: place.num,
+      list_year: this.year,
       location_title: place.location.title,
       location_id: place.location.id,
     });

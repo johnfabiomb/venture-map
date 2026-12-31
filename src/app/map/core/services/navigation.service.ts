@@ -1,5 +1,8 @@
+// Back button logic shared by pages: reads the ?backTo= query param (a whitelist of page names, never a free URL, so it
+// cannot be used as an open redirect) and navigates there; anything unknown goes to /malta.
 import { Injectable, inject } from '@angular/core';
 import { ParamMap, Router } from '@angular/router';
+import { isTopPlacesKey } from '@map/pages/top-places/top-places.year';
 
 @Injectable({ providedIn: 'root' })
 export class NavigationService {
@@ -7,8 +10,8 @@ export class NavigationService {
 
   back(params: ParamMap): void {
     const backTo = params.get('backTo');
-    if (backTo === '30-places-2026') {
-      this.router.navigate(['/malta/30-places-2026']);
+    if (isTopPlacesKey(backTo)) {
+      this.router.navigate(['/malta', backTo]);  // back to the year's list the visitor came from
     } else if (backTo === 'list') {
       this.router.navigate(['/malta/list']);
     } else if (backTo === 'groups') {

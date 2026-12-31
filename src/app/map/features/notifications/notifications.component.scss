@@ -66,6 +66,21 @@
     margin: 0;
     line-height: 1.5;
   }
+
+  &__btn {
+    margin-top: 8px;
+    padding: 10px 22px;
+    border: none;
+    border-radius: var(--radius-lg);
+    background: var(--color-primary);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background var(--transition);
+
+    &:hover { background: var(--color-primary-hover); }
+  }
 }
 
 // ── List ─────────────────────────────────────────────────────────────────────

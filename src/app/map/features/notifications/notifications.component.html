@@ -16,13 +16,21 @@
       <button class="nf-topbar__all" (click)="notifService.markAllRead()">Mark all read</button>
     </div>
 
+    <!-- A guest has no notifications to load (load() returns at once), so the page asks them to sign in instead -->
+    <div class="nf-empty" *ngIf="!auth.isLoggedIn()">
+      <app-icon class="nf-empty__icon" name="bell" [size]="36" [stroke]="1.4" />
+      <p class="nf-empty__msg">Sign in to see your notifications</p>
+      <p class="nf-empty__sub">Level-ups, your approved photos and spots, and Malta Mates who tag you.</p>
+      <button type="button" class="nf-empty__btn" (click)="auth.openLoginModal('Sign in to see your notifications')">Sign in</button>
+    </div>
+
     <!-- Loading skeleton -->
-    <div class="nf-skeleton-list" *ngIf="!notifService.loaded()">
+    <div class="nf-skeleton-list" *ngIf="auth.isLoggedIn() && !notifService.loaded()">
       <div class="nf-skeleton" *ngFor="let i of [1,2,3]"></div>
     </div>
 
     <!-- Empty state -->
-    <div class="nf-empty" *ngIf="notifService.loaded() && !notifService.notifications().length">
+    <div class="nf-empty" *ngIf="auth.isLoggedIn() && notifService.loaded() && !notifService.notifications().length">
       <svg class="nf-empty__icon" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
         <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
         <path d="M13.73 21a2 2 0 0 1-3.46 0"/>

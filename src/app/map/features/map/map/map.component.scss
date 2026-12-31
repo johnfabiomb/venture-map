@@ -86,21 +86,3 @@
   backdrop-filter: blur(4px);
 }
 
-.marker-dot {
-  padding: 0;
-  border-radius: 50% !important;
-  background: #ffffff;
-  border: 1px solid var(--color-blue, #F4A922);
-  object-fit: cover;
-  opacity: 0.9;
-  filter: none;
-}
-
-.marker-dot {
-  content-visibility: auto;
-}
-
-.marker-image {
-  border-radius: var(--radius-lg);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-}

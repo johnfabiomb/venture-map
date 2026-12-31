@@ -1,3 +1,5 @@
+// State of the small profile card shown when an avatar is tapped (mounted by MapRootComponent, opened from user-avatar).
+// The card data is passed in by the caller; nothing is loaded or stored here.
 import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 

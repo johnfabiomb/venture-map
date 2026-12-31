@@ -1,11 +1,17 @@
+// Writes the SEO tags of the current page into the document head: title, description, keywords, Open Graph, Twitter, robots,
+// canonical link and (for places and the 30 places list) the JSON-LD block that index.html ships.
+// Pages call it from their own component code; texts for fixed pages come from seo.config.ts. Browser and prerender both run it.
+// Every call writes the whole set, so nothing is left over from the previous page: keywords are removed when a page has none, and
+// every page that is not a place or the 30 places list gets the site's default JSON-LD back.
 import { Injectable, inject } from '@angular/core';
 import { Title, Meta } from '@angular/platform-browser';
 import { DOCUMENT } from '@angular/common';
 import { Experience, Location, Provider } from '@map/core/models';
 import {
   SeoConfig, SeoPage, BASE_URL, DEFAULT_IMAGE,
-  DEFAULT_SEO, TREND_SEO, PAGE_SEO,
+  TREND_SEO, PAGE_SEO, PLACE_COUNT,
 } from './seo.config';
+import type { TopPlacesYear } from '@map/pages/top-places/top-places.year';
 
 export type { SeoPage } from './seo.config';
 
@@ -23,33 +29,35 @@ export class SeoService {
   private metaService = inject(Meta);
   private document = inject(DOCUMENT);
 
+  // Fixed pages, with the default JSON-LD (so a place's TouristAttraction data never stays in the head on the next page).
   setPage(page: SeoPage): void {
     this.apply(PAGE_SEO[page]);
+    this.resetJsonLd();
   }
 
-  setTrendPage(places: TrendListItem[]): void {
-    this.apply(TREND_SEO);
-    this.setTrendJsonLd(places);
+  // A 30 Places page: its year's head tags, and the list as JSON-LD (an older year is noindex but keeps its list data).
+  setTrendPage(year: TopPlacesYear, places: TrendListItem[]): void {
+    this.apply(TREND_SEO[year]);
+    this.setTrendJsonLd(TREND_SEO[year], places);
   }
 
-  updateMetaData(location?: Location): void {
-    if (!location) {
-      this.apply(DEFAULT_SEO);
-      this.resetJsonLd();
-      return;
-    }
-
+  // Place page. The title carries the name people search when the place has another (`aka`: "Babu Valley (Wied Babu)"):
+  // Search Console showed the pages ranking 4 to 9 for those names with almost no clicks, the title not saying them.
+  // "Malta Hidden Gem" only for places flagged `hidden`; the others say what the page gives.
+  updateMetaData(location: Location): void {
     const rawDesc = location.description.replace(/<[^>]+>/g, '').trim();
     const image = location.img?.startsWith('http') ? location.img : `${BASE_URL}${location.img}`;
     const url = `${BASE_URL}/malta/locations/${location.slug}/`;
 
+    const name = location.aka?.length ? `${location.title} (${location.aka[0]})` : location.title;
+    const keywords = location.keywords ?? 'Malta, travel, nature, hidden gems, sightseeing';
     const config: SeoConfig = {
-      title: `${location.title} - Malta Hidden Gem | Malta Map`,
+      title: location.hidden ? `${name} - Malta Hidden Gem | Malta Map` : `${name}, Malta: Route & Photos | Malta Map`,
       desc: this.truncate(rawDesc, 155),
       url,
       image,
       imageAlt: `${location.title} - Malta`,
-      keywords: location.keywords ?? 'Malta, travel, nature, hidden gems, sightseeing',
+      keywords: location.aka?.length ? `${keywords}, ${location.aka.join(', ')}` : keywords,
     };
 
     this.apply(config);
@@ -70,6 +78,7 @@ export class SeoService {
       imageAlt: `${provider.name} - Malta`,
       keywords: `${provider.name}, Malta ${provider.category}, Malta deals, Malta Map`,
     });
+    this.resetJsonLd();
   }
 
   setExperiencePage(experience: Experience, provider: Provider): void {
@@ -87,8 +96,10 @@ export class SeoService {
       imageAlt: `${experience.title} - Malta`,
       keywords: `${experience.title}, Malta, ${provider.name}, things to do in Malta, Malta Map`,
     });
+    this.resetJsonLd();
   }
 
+  // robots is set on every call: noindex pages must say so explicitly, because the next page would otherwise inherit "noindex, nofollow".
   private apply(config: SeoConfig): void {
     const image = config.image ?? DEFAULT_IMAGE;
     const imageAlt = config.imageAlt ?? '';
@@ -100,6 +111,8 @@ export class SeoService {
     this.metaService.updateTag({ name: 'description', content: config.desc });
     if (config.keywords) {
       this.metaService.updateTag({ name: 'keywords', content: config.keywords });
+    } else {
+      this.metaService.removeTag("name='keywords'");
     }
     this.metaService.updateTag({ property: 'og:title', content: config.title });
     this.metaService.updateTag({ property: 'og:description', content: config.desc });
@@ -125,6 +138,7 @@ export class SeoService {
     link.setAttribute('href', url);
   }
 
+  // Replaces the whole @graph, which also removes the default TouristInformationCenter node (resetJsonLd puts it back on the next fixed page).
   private updateJsonLd(location: Location, config: SeoConfig): void {
     const script = this.document.querySelector('script[type="application/ld+json"]');
     if (!script) return;
@@ -133,6 +147,7 @@ export class SeoService {
       '@type': 'TouristAttraction',
       '@id': config.url,
       name: location.title,
+      ...(location.aka?.length ? { alternateName: location.aka } : {}),
       description: config.desc,
       url: config.url,
       image: config.image,
@@ -166,7 +181,7 @@ export class SeoService {
     });
   }
 
-  private setTrendJsonLd(places: TrendListItem[]): void {
+  private setTrendJsonLd(config: SeoConfig, places: TrendListItem[]): void {
     const script = this.document.querySelector('script[type="application/ld+json"]');
     if (!script) return;
 
@@ -177,10 +192,10 @@ export class SeoService {
         this.personNode(),
         {
           '@type': 'ItemList',
-          '@id': TREND_SEO.url,
-          name: '30 Best Places to Visit in Malta',
-          description: TREND_SEO.desc,
-          url: TREND_SEO.url,
+          '@id': config.url,
+          name: config.title.replace(/ ·.*$/, ''),
+          description: config.desc,
+          url: config.url,
           numberOfItems: places.length,
           // Canonical location URLs: the old `/malta?locationId=` form only redirects.
           itemListElement: places.map(place => ({
@@ -213,7 +228,7 @@ export class SeoService {
           '@type': 'TouristInformationCenter',
           '@id': `${BASE_URL}/#map`,
           name: 'Malta Map - Free Interactive Map',
-          description: 'Free interactive map featuring 69 hidden gems, caves, beaches and historical sites across Malta and Gozo, with photos and reviews from explorers.',
+          description: `Free interactive map featuring ${PLACE_COUNT} hidden gems, caves, beaches and historical sites across Malta and Gozo, with photos and reviews from explorers.`,
           url: `${BASE_URL}/`,
           image: DEFAULT_IMAGE,
           address: {

@@ -261,10 +261,11 @@
         },
         {
             "id": 8,
-            "title": "Munxar Path",
+            "title": "Munxar Window",
+            "aka": ["Munxar Path"],
             "slug": "munxar-path",
             "slugAliases": ["munxar-window"],
-            "description": "Munxar Path is a scenic coastal walk in Marsaskala, offering breathtaking views of the Mediterranean Sea and the rugged Maltese coastline. This trail is perfect for nature enthusiasts and walkers who enjoy peaceful, picturesque landscapes. Along the path, hikers can observe local flora and fauna, explore small, hidden coves, and enjoy tranquil moments by the sea.",
+            "description": "The Munxar Window is a natural arch at Munxar Point in Marsaskala, seen from the Munxar Path, a scenic coastal walk from St Thomas Bay with breathtaking views of the Mediterranean Sea and the rugged Maltese coastline. Along the path, walkers can observe local flora and fauna, explore small, hidden coves, and enjoy tranquil moments by the sea. <b>The arch is weathered and fragile:</b> enjoy it from the path, and never climb on it or swim or paddle under it.",
             "img": "/assets/images/places/munxar-path/munxar-path.webp",
             "thumb": "/assets/images/places/munxar-path/munxar-path-thumb.webp",
             "card": "/assets/images/places/munxar-path/munxar-path-card.webp",
@@ -276,7 +277,7 @@
             "lon": 14.56897423289742,
             "lat": 35.850134841767456,
             "url": "https://www.instagram.com/johnfabiomb/embed",
-            "keywords": "Munxar Path, Malta, coastal walk, hiking, nature, scenic, Mediterranean",
+            "keywords": "Munxar Window, Munxar Path, Marsaskala, Malta, natural arch, coastal walk, hiking, nature, scenic, Mediterranean",
             "rating": 4.6,
             "mapPoints": [
                 {
@@ -520,6 +521,7 @@
             "lat": 36.010848,
             "url": "https://www.instagram.com/johnfabiomb/embed",
             "keywords": "Il-Ġebla l-Imtaqqba, Malta, punctured rock, natural landmark, sunset, photography",
+            "aka": ["Punctured Rock"],
             "rating": 4.7,
             "mapPoints": [
                 {
@@ -684,6 +686,7 @@
             "lat": 35.94647468280512,
             "url": "https://www.instagram.com/johnfabiomb/embed",
             "keywords": "St. Mark's Tower, Malta, historic watchtower, coastal fortification, panoramic views",
+            "aka": ["Qalet Marku Tower"],
             "rating": 4.6,
             "mapPoints": [
                 {
@@ -719,6 +722,7 @@
             "lat": 35.99309133941263,
             "url": "https://www.instagram.com/johnfabiomb/embed",
             "keywords": "Għar iċ-Ċomb, Malta, lead cave, natural formation, historical, exploration",
+            "aka": ["Lead Cave"],
             "rating": 4.5,
             "mapPoints": [
                 {
@@ -754,6 +758,7 @@
             "lat": 36.04631591357665,
             "url": "https://www.instagram.com/johnfabiomb/embed",
             "keywords": "Fungus Rock, Gozo, Malta, Dwejra Bay, Il-Ġebla tal-Ġeneral, cliffs, sea views, coastal landmark, natural wonders",
+            "aka": ["Il-Ġebla tal-Ġeneral"],
             "rating": 4.6,
             "mapPoints": [
                 {
@@ -2549,6 +2554,7 @@
             "url": "https://www.instagram.com/johnfabiomb/embed",
             "recommendedRoute": "/assets/images/recommendedRoute-carolina-grotto.webp",
             "keywords": "Carolina Grotto, Caroline's Cave, Għar ta' Karolina, Karolina Cauchi, Xlendi, Xlendi Bay, Gozo, Augustinian sisters, hidden grotto, sea cave, swimming, kayak, historic bathing place, Malta",
+            "aka": ["Caroline's Cave"],
             "rating": 4.7,
             "mapPoints": [
                 {
@@ -2612,6 +2618,7 @@
             "lat": 35.8220381153492,
             "url": "https://www.instagram.com/johnfabiomb/embed",
             "keywords": "Babu Valley, Żurrieq, Malta, Blue Grotto, hidden trail, hiking Malta, nature walk, secret valley, scenic view, coastal path",
+            "aka": ["Wied Babu"],
             "rating": 4.6,
             "mapPoints": [
                 {

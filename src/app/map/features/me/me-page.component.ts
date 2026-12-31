@@ -1,3 +1,9 @@
+// Route /malta/me (a side panel on the map, prerendered shell): the account page. Signed in: level and
+// XP (UserDataService), my counts, visited places and spots found (RPC my_community), Malta Mates and
+// who added me (my_mates), mates' tags waiting for my yes (my_tags), the invite link, the two email
+// switches (users.receive_updates, users.email_tags through UserDataService), notifications count,
+// Edit profile and Sign out. Writes: answer_tag, add_mate / remove_mate, the switches. A guest gets
+// the sign-in pitch (explorer faces, benefits) plus the places saved on this phone.
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, PLATFORM_ID, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DecimalPipe, isPlatformBrowser } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -146,6 +152,8 @@ export class MePageComponent implements OnInit {
     return name.split(/\s+/)[0];
   }
 
+  // A refused add (a CommunityError) shows no message: the row just stays. Only an unexpected
+  // error reloads the list.
   async addBack(m: Mate): Promise<void> {
     this.mateBusy.set(m.id);
     try {

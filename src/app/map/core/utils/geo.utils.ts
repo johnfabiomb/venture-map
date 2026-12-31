@@ -1,3 +1,4 @@
+// Small geography helpers shared by the app: great-circle distance (km and m), the Google Maps pin link, and the Malta bounding box.
 const EARTH_RADIUS_KM = 6371;
 
 function haversineRad(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -27,6 +28,7 @@ export function googleMapsPinUrl(lat: number, lon: number): string {
 }
 
 /** The box a spot must sit in: Malta, Gozo and Comino with their coast. Mirrors the CHECK on `spots.lat/lon` in the map database. */
+// Same box as the CHECK on the spots table and the range test in the add-spot RPC (supabase/schema.sql); it also contains open sea.
 const SPOT_BOUNDS = { minLat: 35.77, maxLat: 36.10, minLon: 14.15, maxLon: 14.60 };
 
 export function inMalta(lat: number, lon: number): boolean {

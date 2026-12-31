@@ -251,15 +251,14 @@ button span {
   padding: 0 !important;
   background: transparent !important;
   box-shadow: none !important;
-  font-size: 9px !important;
-  color: rgba(0, 0, 0, 0.16) !important;
+  font-size: 10px !important;
+  color: rgba(0, 0, 0, 0.55) !important;
   list-style: none !important;
+  text-shadow: 0 0 2px rgba(255, 255, 255, 0.9);
 }
 .ol-attribution ul li a {
   color: inherit !important;
   text-decoration: none !important;
-  pointer-events: none !important;
-  cursor: default !important;
 }
 .ol-scale-line {
   background: rgba(255, 255, 255, 0.85) !important;

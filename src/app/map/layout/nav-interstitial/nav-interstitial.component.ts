@@ -1,3 +1,4 @@
+// Used by map-shell.component.html for Book Now (provider coupon card). No data read or written.
 import { Component, Input, Output, EventEmitter } from '@angular/core';
 import { IconComponent } from '@map/ui/icon/icon.component';
 
@@ -18,6 +19,7 @@ export class NavInterstitialComponent {
   @Input() openNewTab = false;
   @Output() closed = new EventEmitter<void>();
 
+  // openNewTab opens the provider in a new tab with noopener; otherwise this tab navigates away. The URL comes from bridge.pendingNavUrl (provider data bundled in assets/providers.json) and is not checked here.
   open(): void {
     if (this.openNewTab) {
       window.open(this.url, '_blank', 'noopener,noreferrer');

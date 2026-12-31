@@ -1,3 +1,6 @@
+// Used by map-shell, location-detail, place-community and spot-page. Holds no state: the page asks TipsService
+// whether a tip is due and whether the visitor already dismissed it (stored in this browser), and
+// wires `acted` / `dismissed` itself.
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { IconComponent, IconName } from '@map/ui/icon/icon.component';
 

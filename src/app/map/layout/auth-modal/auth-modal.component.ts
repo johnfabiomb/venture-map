@@ -1,4 +1,7 @@
-import { Component, PLATFORM_ID, effect, inject, signal } from '@angular/core';
+// The sign-in modal. Opened by AuthService.showLoginModal (any page calls auth.openLoginModal with an
+// optional reason, shown as the title). Rendered once by map-root.component. Holds no data of its own:
+// the form (SignInFormComponent) does the Google/email sign-in through AuthService. No storage.
+import { Component, HostListener, PLATFORM_ID, effect, inject, signal } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { AuthService } from '@map/core/services/auth.service';
 import { SignInFormComponent, FormState } from '@map/ui/sign-in-form/sign-in-form.component';
@@ -12,7 +15,7 @@ import { ExplorerFacesComponent } from '@map/ui/explorer-faces/explorer-faces.co
   imports: [CommonModule, SignInFormComponent, BenefitsListComponent, ExplorerFacesComponent],
   template: `
     <div class="modal-backdrop" (click)="auth.closeLoginModal()">
-      <div class="modal-card" (click)="$event.stopPropagation()">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" (click)="$event.stopPropagation()">
 
         <button class="modal-close" (click)="auth.closeLoginModal()" aria-label="Close">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -24,7 +27,7 @@ import { ExplorerFacesComponent } from '@map/ui/explorer-faces/explorer-faces.co
         <!-- Header + title hidden when form shows its own full-screen state -->
         <ng-container *ngIf="formState() === 'default' || formState() === 'email-input'">
           <app-explorer-faces class="modal-faces" />
-          <h2 class="modal-title">{{ auth.loginReason() ?? "It's way better signed in" }}</h2>
+          <h2 class="modal-title" id="auth-modal-title">{{ auth.loginReason() ?? "It's way better signed in" }}</h2>
         </ng-container>
 
         <app-benefits-list *ngIf="formState() === 'default' || formState() === 'email-input'"></app-benefits-list>
@@ -139,6 +142,7 @@ export class AuthModalComponent {
 
   readonly formState = signal<FormState>('default');
 
+  // Starts in an in-app browser state before the first render (Google sign-in is blocked there): Android is sent to Chrome, iOS goes straight to the email-link form. The effect closes the modal as soon as a user is signed in.
   constructor() {
     // Set the correct initial state before first render so header/benefits show correctly
     if (isPlatformBrowser(this.platformId) && this.iab.isInAppBrowser()) {
@@ -150,5 +154,11 @@ export class AuthModalComponent {
         this.auth.showLoginModal.set(false);
       }
     });
+  }
+
+  // Escape closes it, like the backdrop and the close button.
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    this.auth.closeLoginModal();
   }
 }

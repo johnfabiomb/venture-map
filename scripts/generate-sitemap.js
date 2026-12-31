@@ -1,3 +1,9 @@
+// Writes src/sitemap.xml: the home pages, the static pages, one URL per place, provider and experience.
+// Run by the `prebuild` step of `npm run build` (not by `npm run deploy`, which calls ng build directly)
+// or by hand: `node scripts/generate-sitemap.js`.
+// Reads src/assets/locations.json and src/assets/providers.json; writes src/sitemap.xml (copied to the site root by the build).
+// Every URL gets today's date as lastmod, so the file changes on each run even when no page changed.
+// Keep the static list below in step with prerender-routes.txt and the routes in app.routes.ts.
 const fs   = require('fs');
 const path = require('path');
 
@@ -35,8 +41,9 @@ const staticUrls = [
   url('/malta/list',          '0.7', 'weekly'),
   url('/malta/deals',         '0.7', 'weekly'),
   // /malta/events is left out while FEATURES.EVENTS is off: url('/malta/events', '0.7', 'daily')
-  url('/malta/groups',        '0.6', 'weekly'),
-  url('/malta/30-places-2026','0.6', 'monthly'),
+  // /malta/groups is left out since the groups feature was retired (FEATURES.GROUPS false, 30 Dec 2026).
+  // Only the current 30 Places list (top-places.year.ts); /malta/30-places-2026 still opens for old links but is noindex.
+  url('/malta/30-places-2027','0.8', 'monthly'),
   url('/malta/explorers',     '0.6', 'daily'),
   url('/malta/passport',      '0.5', 'weekly'),
   url('/about',               '0.4', 'monthly'),

@@ -1,3 +1,5 @@
+// Used by map-root.component (one instance for the whole map). Reads the UserDataService signals
+// xpToast and levelUpToast; a tap on the level-up card opens LevelsModalService. No storage.
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { UserDataService } from '@map/core/services/user-data.service';
 import { LevelsModalService } from '@map/core/services/levels-modal.service';

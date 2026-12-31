@@ -1,22 +1,11 @@
-import { Location, Provider, ProviderDiscount } from '@map/core/models';
-import { haversineKm } from '@map/core/utils/geo.utils';
+// Helpers over providers.json (partner businesses): discount validity, booking links with dates and a promo code, brand colour and
+// category labels. Used by the deals, partner and experience pages, the map pins and experience.utils.
+import { Provider, ProviderDiscount } from '@map/core/models';
 
+/** How close (km) an experience's spot or an event's venue must be to show on a place page. */
 export const NEAR_LOCATION_KM = 8;
 
-export function getProvidersNearLocation(location: Location, all: Provider[]): Provider[] {
-  return all
-    .filter(p =>
-      p.nearLocationIds?.includes(location.id) ||
-      (p.lat && p.lon && haversineKm(location.lat, location.lon, p.lat, p.lon) <= NEAR_LOCATION_KM),
-    )
-    .sort((a, b) => {
-      const da = a.lat && a.lon ? haversineKm(location.lat, location.lon, a.lat, a.lon) : Infinity;
-      const db = b.lat && b.lon ? haversineKm(location.lat, location.lon, b.lat, b.lon) : Infinity;
-      return da - db;
-    });
-}
-
-
+// A deal without validUntil never ends; one with it ends at the end of that day (the visitor's local time).
 export function isDiscountValid(discount: ProviderDiscount): boolean {
   if (!discount.validUntil) return true;
   return new Date() <= new Date(discount.validUntil + 'T23:59:59');
@@ -31,6 +20,8 @@ export function activeDiscount(discount: ProviderDiscount | null | undefined): P
   return discount && isDiscountValid(discount) ? discount : null;
 }
 
+// Check-in is today plus checkInOffsetDays, taken from the UTC date (toISOString), so shortly after local midnight it can be a day early.
+// The base URL must have no query string of its own: "?" is appended.
 export function buildBookingUrl(provider: Provider): string | null {
   const cfg = provider.bookingConfig;
   if (!cfg) return provider.website ?? null;
@@ -80,14 +71,4 @@ export function resolveProviderColor(provider: Provider): string {
 
 export function getProviderCategoryLabel(category: string): string {
   return CATEGORY_LABELS[category] ?? category;
-}
-
-export function getClosestProviders(location: Location, all: Provider[], count: number): Provider[] {
-  return [...all]
-    .sort((a, b) => {
-      const da = a.lat && a.lon ? haversineKm(location.lat, location.lon, a.lat, a.lon) : Infinity;
-      const db = b.lat && b.lon ? haversineKm(location.lat, location.lon, b.lat, b.lon) : Infinity;
-      return da - db;
-    })
-    .slice(0, count);
 }

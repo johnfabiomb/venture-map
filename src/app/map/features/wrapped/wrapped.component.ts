@@ -1,3 +1,9 @@
+// Route /malta/wrapped (prerendered shell): the signed-in explorer's year as a story picture. Reads
+// RPC my_wrapped (signed-in only, the caller's own year: the places they OPENED on the map, from
+// user_interaction_stats, plus visits, photos and XP of that year, and two counts to compare with
+// everyone) and their own passport (for the invite code in the share link). A guest sees the pitch.
+// A shared link carries ?u=<code>; a guest's code is kept in localStorage (vm_ref, 7 days) so the
+// sharer is paid the referral XP if they join. WRAPPED_YEAR (core/utils/wrapped.util) picks the year.
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, PLATFORM_ID, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DecimalPipe, isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -11,13 +17,14 @@ import { AnalyticsService } from '@map/core/services/analytics.service';
 import { WRAPPED_YEAR, summarise, wrappedLink } from '@map/core/utils/wrapped.util';
 import { renderWrappedCard } from '@map/core/utils/wrapped-card.util';
 import { rememberReferral } from '@map/core/utils/referral.util';
-import { TOP_PLACES_2026 } from '@map/pages/top-places/top-places.data';
+import { TOP_PLACES, TOP_PLACES_PATH, TopPlacesYear } from '@map/pages/top-places/top-places.data';
 import { IconComponent } from '@map/ui/icon/icon.component';
 import { TabBarComponent } from '@map/layout/tab-bar/tab-bar.component';
 
 const ALL = locations as Location[];
 const BY_ID = new Map(ALL.map(l => [l.id, l]));
-const THIRTY = new Set(TOP_PLACES_2026.map(p => BY_ID.get(p.id)?.slug).filter((s): s is string => !!s));
+// Slugs of the 30 Places list of the year the Wrapped looks back on (2026 for Wrapped 2026), for the "X of 30" count.
+const THIRTY = new Set(TOP_PLACES[WRAPPED_YEAR as TopPlacesYear].map(p => BY_ID.get(p.id)?.slug).filter((s): s is string => !!s));
 
 /**
  * Your Malta Wrapped: the signed-in explorer's year on the map (places opened, the ones they
@@ -42,6 +49,8 @@ export class WrappedComponent implements OnInit {
   readonly auth               = inject(AuthService);
 
   readonly year = WRAPPED_YEAR;
+  /** "See the 30 places" for someone who opened none: the list they can start on now, the current one. */
+  readonly topPlacesPath = TOP_PLACES_PATH;
   readonly totalThirty = THIRTY.size;
 
   readonly state    = signal<'loading' | 'ready' | 'guest' | 'error'>('loading');
@@ -53,6 +62,7 @@ export class WrappedComponent implements OnInit {
   readonly summary   = computed(() => { const d = this.data(); return d ? summarise(d, ALL, THIRTY) : null; });
   readonly top       = computed(() => this.summary()?.opened.slice(0, 3) ?? []);
   readonly firstName = computed(() => (this.me()?.author.name ?? this.auth.user()?.user_metadata?.['full_name'] ?? 'Explorer').split(/\s+/)[0]);
+  // Only said when it flatters (30% or more); summarise() gives null until 20 explorers have opened a place.
   readonly beatLine  = computed(() => {
     const beat = this.summary()?.beat;
     return beat !== null && beat !== undefined && beat >= 30 ? `More of Malta than ${beat}% of explorers` : null;
@@ -61,7 +71,7 @@ export class WrappedComponent implements OnInit {
   constructor() {
     // Signing in on the pitch shows your year at once.
     effect(() => {
-      const uid = this.auth.user()?.id ?? null;
+      const uid = this.auth.userId();
       untracked(() => void this.load(uid));
     });
   }
@@ -111,7 +121,7 @@ export class WrappedComponent implements OnInit {
     const url = wrappedLink(this.me()?.code ?? null);
     const n = s.opened.length;
     const text = n
-      ? `My Malta ${WRAPPED_YEAR}: ${n} ${n === 1 ? 'place' : 'places'}, and I'm a ${s.type.name}. What's yours?`
+      ? `My Malta ${WRAPPED_YEAR}: ${n} ${n === 1 ? 'place' : 'places'} discovered on the Malta Map, and I'm a ${s.type.name}. What's yours?`
       : `How much of Malta will you explore in ${WRAPPED_YEAR + 1}?`;
     let method = 'link';
     try {

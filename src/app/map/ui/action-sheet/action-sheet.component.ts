@@ -1,3 +1,6 @@
+// Shared bottom sheet (title, projected choices, Cancel). Used by location-detail ("Been to ...?",
+// "Open in Google Maps") and together-sheet. Holds no data: the caller owns what is open and
+// what each choice does. appOnTop moves it to <body> so the tab bar never covers Cancel.
 import { ChangeDetectionStrategy, Component, HostListener, input, output } from '@angular/core';
 import { OnTopDirective } from '@map/ui/on-top/on-top.directive';
 

@@ -1,3 +1,6 @@
+// Overlapping row of up to 5 round avatars plus a "+N" chip. Used by group-card, group-detail and
+// explorer-faces. Inputs only (previews, total, size): no data of its own. Every face is drawn at
+// level 1 on purpose, so the row shows people, not rank rings.
 import { Component, Input, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { GroupMemberPreview } from '@map/core/models/group.model';

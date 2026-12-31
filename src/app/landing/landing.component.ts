@@ -1,9 +1,15 @@
+// LandingComponent: the personal landing page at exactly "/" (first route after the booking routes in
+// app.routes.ts, outside the map layout). Static content plus six Instagram post embeds (iframes, lazy loaded).
+// Writes the page title, meta/Open Graph tags, canonical link and a Person JSON-LD block into the head. Old links
+// that belong to the map (#/ routes, ?locationId, ?title, ?redirect, ?code, ?ref, auth tokens) are forwarded to /malta.
+// Links into the app: /malta and the current 30 Places list (TOP_PLACES_PATH). No Supabase, no localStorage.
 import {
   Component, OnInit, AfterViewInit, OnDestroy, ElementRef, inject, signal, viewChild, PLATFORM_ID,
 } from '@angular/core';
 import { isPlatformBrowser, DOCUMENT } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Title, Meta, DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
+import { TOP_PLACES_PATH } from '@map/pages/top-places/top-places.year';
 
 /**
  * johnfabiomb.com root (`/`) — personal landing page selling John Montaño as a
@@ -20,6 +26,7 @@ import { Title, Meta, DomSanitizer, SafeResourceUrl } from '@angular/platform-br
   styleUrl: './landing.component.scss',
 })
 export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
+  readonly topPlacesPath = TOP_PLACES_PATH;
   private readonly platformId = inject(PLATFORM_ID);
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly title = inject(Title);
@@ -28,6 +35,7 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly doc = inject(DOCUMENT);
 
   /** Drone reels (Instagram) shown in the Work section — DTijMDzEfsJ leads. */
+  // bypassSecurityTrustResourceUrl is safe here: the six post codes are fixed in this file and never come from the URL or from user input.
   readonly reels: SafeResourceUrl[] =
     ['DTijMDzEfsJ', 'DX6jf9tIiGN', 'DXyYeh5o8Qm', 'DXrMMXiCO97', 'DVtwmjlCGzo', 'DUThBzlEQ7F']
       .map(code => this.sanitizer.bypassSecurityTrustResourceUrl(`https://www.instagram.com/p/${code}/embed`));
@@ -54,13 +62,13 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
       return;
     }
 
-    this.title.setTitle('John Montaño — Drone Pilot & Content Creator in Malta');
+    this.title.setTitle('John Montaño · Drone Pilot & Content Creator in Malta');
     const desc =
       'Malta-based content creator and drone pilot. Cinematic aerial video, social content ' +
-      'and destination promotion — plus an interactive map of the 30 best places to visit in Malta.';
-    const ogTitle = 'John Montaño — Content Creator & Drone Pilot, Malta';
+      'and destination promotion, plus an interactive map of the 30 best places to visit in Malta.';
+    const ogTitle = 'John Montaño · Content Creator & Drone Pilot, Malta';
     const img = 'https://johnfabiomb.com/assets/og-john.jpg';
-    const imgAlt = 'John Montaño in Valletta, Malta — content creator & drone pilot';
+    const imgAlt = 'John Montaño in Valletta, Malta: content creator & drone pilot';
 
     this.meta.updateTag({ name: 'description', content: desc });
     // Open Graph (overrides the site-wide map defaults baked into index.html)
@@ -117,6 +125,7 @@ export class LandingComponent implements OnInit, AfterViewInit, OnDestroy {
     this.doc.head.appendChild(script);
   }
 
+  // Browser only: arms the fade-in (class is-browser), the nav solidify on scroll and the 4.5 s auto-advance of the reels (off for reduced motion). All three are released in ngOnDestroy; the 8 s "paused" timer set by a manual tap is not.
   ngAfterViewInit(): void {
     if (!isPlatformBrowser(this.platformId)) return;
     const el = this.host.nativeElement as HTMLElement;

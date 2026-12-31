@@ -1,3 +1,4 @@
+// Types for src/assets/events.json (What's On). The feature is off while FEATURES.EVENTS is false and the file currently only holds past dates.
 import type { EventCategory } from '@map/core/models/enums';
 
 /** A single occurrence of an event (recurring events have several). */

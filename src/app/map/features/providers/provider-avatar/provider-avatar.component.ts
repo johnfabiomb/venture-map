@@ -1,3 +1,5 @@
+// Round provider logo: cover photo with a small emoji badge, or just the emoji when there is no photo.
+// Used by provider-detail (68 px) and experience-detail (44 px). Pure presentation, no data written.
 import { Component, Input } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Provider } from '@map/core/models';
@@ -68,7 +70,9 @@ export class ProviderAvatarComponent {
   @Input() provider!: Provider;
   @Input() size = 68;
 
+  // accentColor is not used by this template (unused getter).
   get accentColor(): string { return resolveProviderColor(this.provider); }
+  // Badge, badge font and emoji sizes are fixed fractions of the avatar size.
   get badgeSize(): number   { return Math.round(this.size * 0.38); }
   get badgeFont(): number   { return Math.round(this.size * 0.22); }
   get emojiFont(): number   { return Math.round(this.size * 0.60); }

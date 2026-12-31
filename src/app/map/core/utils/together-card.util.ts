@@ -1,3 +1,5 @@
+// Paints the shareable "Our Malta" story picture (two Malta Mates and their shared places, 1080x1920 JPEG) for the passport page.
+// Same drawing helpers and rules as passport-card.util.ts.
 import { CHARCOAL, FONT, GOLD, H, SOFT, W, fit, heroFade, kicker, loadImage, ringedAvatar, stampRow, storyCanvas, text, toJpeg } from '@map/core/utils/story-canvas.util';
 
 /** What the "Our Malta" picture shows: two explorers and the places they went to together. */

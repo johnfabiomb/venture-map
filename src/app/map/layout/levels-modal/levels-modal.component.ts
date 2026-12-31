@@ -1,3 +1,6 @@
+// The "levels" sheet: the visitor's level and progress, the ladder of levels (LEVELS) and what each
+// action pays in XP. Opened through LevelsModalService.open() (profile card, XP toast, Me page) and
+// rendered by map-root.component. Reads UserDataService (xp, level) and public.xp_rules. No storage.
 import { ChangeDetectionStrategy, Component, computed, inject, output } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { AppModalComponent } from '@map/ui/modal/app-modal.component';
@@ -37,7 +40,7 @@ const ACTION_ICONS: Record<string, IconName> = {
   imports: [DecimalPipe, AppModalComponent, UserAvatarComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-modal (closeRequested)="closeRequested.emit()">
+    <app-modal label="Levels and XP" (closeRequested)="closeRequested.emit()">
       <div class="lm-hero">
         <app-user-avatar [photoURL]="auth.userPhotoURL()" [displayName]="auth.userDisplayName()"
           size="xl" shape="circle" [level]="level().id" [isAdmin]="userData.isAdmin()" />
@@ -150,6 +153,7 @@ export class LevelsModalComponent {
   readonly toGo   = computed(() => Math.max(0, (this.next()?.minXp ?? 0) - this.userData.xp()));
   readonly pct    = computed(() => Math.round(this.userData.xpProgress() * 100));
 
+  // Loads the XP rules table once (CommunityService.loadRules reads public.xp_rules: action, xp, label).
   constructor() {
     void this.community.loadRules();
   }

@@ -1,3 +1,6 @@
+// One group as a tappable card (leader, title, date and "when" chip, difficulty, price, members). The whole card
+// is a link to /malta/groups/:id. Used by GroupsSectionComponent (place page and groups list). Pure presentation:
+// input is a Group already loaded by GroupsService, nothing is written.
 import { Component, Input } from '@angular/core';
 import { CommonModule, DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -227,6 +230,9 @@ import { UserAvatarComponent } from '@map/ui/user-avatar/user-avatar.component';
 export class GroupCardComponent {
   @Input({ required: true }) group!: Group;
 
+  // Chip text from the group's status first, then from the start moment (date + time on the visitor's own clock):
+  // "Just now" / "Nh ago" / "Yesterday" / "N days ago" for past, "Starting soon!" under 2 h, Today, Tomorrow,
+  // "In N days" within a week, otherwise no chip.
   get whenLabel(): string | null {
     if (this.group.status === GroupStatus.Exploring) return 'Exploring now';
     if (this.group.status === GroupStatus.Completed) return 'Completed';
@@ -258,6 +264,7 @@ export class GroupCardComponent {
     return null;
   }
 
+  // CSS colour variant for the chip above (exploring, past, soon under 2 h, today, upcoming).
   get whenVariant(): string {
     const s = this.group.status;
     if (s === GroupStatus.Exploring) return 'exploring';

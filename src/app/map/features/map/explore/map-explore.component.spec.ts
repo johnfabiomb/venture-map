@@ -1,3 +1,4 @@
+// Default Angular CLI scaffold ("should create"). It provides no router, so the component's inject(ActivatedRoute) most likely fails (tests were not run in this audit).
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { MapExploreComponent } from './map-explore.component';

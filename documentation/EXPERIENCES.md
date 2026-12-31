@@ -52,7 +52,9 @@ Add an `experiences` array to a provider. Example:
 | `discount` | No | Overrides the provider's deal. Omit to inherit `provider.discount`. Same shape as `ProviderDiscount`. |
 | `bookUrl` | No | Overrides the provider's booking link. |
 
-> **Why `coverImage: null` and not a comment?** JSON has no comments, so the key is kept present and set to `null` to mark the slot. Icon-only is the current default for all seeded experiences.
+> **Why `coverImage: null` and not a comment?** JSON has no comments, so the key is kept present and set to `null` to mark the slot. As of 31 Dec 2026, 7 of the 13 experiences have a photo (6 Yippee, the kayak tour); the rest are icon-only.
+
+> **Provider-level `nearLocationIds`** (set on Santa Maria Watersports, Block Hotel Gozo and Yippee) is not read by the app: only the experiences' `spots[].nearLocationIds` put an experience on a place page. The provider lists are kept as the hand-picked places each partner serves, for a future "partners near this place" block.
 
 ### Adding a photo to an experience (icon → photo pin)
 1. Drop the image in `src/assets/images/providers/<provider-folder>/` (e.g. `yippee-buggy.png`).

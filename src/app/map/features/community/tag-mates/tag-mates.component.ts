@@ -1,3 +1,8 @@
+// The "Who were you with?" picker of the photo forms (place-community, spot-page, add-spot). Reads
+// the signed-in person's Malta Mates (CommunityService.myMates, RPC my_mates) and the XP rules
+// (xp_rules via loadRules) to word the promise; writes nothing: the host form sends the ticked ids
+// (selected) and the invite flag with the photo (RPC tag_mates). Everyone starts with the creator
+// as first mate (trigger trg_users_first_mate), so the list is rarely empty.
 import { ChangeDetectionStrategy, Component, PLATFORM_ID, computed, effect, inject, input, model, signal, untracked } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { Mate } from '@map/core/models';
@@ -101,11 +106,13 @@ export class TagMatesComponent {
     return this.stamp() ? `Tag them: once they say yes, ${pay} and the stamp goes in their passport` : `Tag them: once they say yes, ${pay}`;
   });
 
+  // A different account (sign-in, sign-out) starts clean: the mate list is reloaded and any ticks
+  // from the previous person are dropped.
   constructor() {
     if (!isPlatformBrowser(inject(PLATFORM_ID))) return;
     void this.community.loadRules();
     effect(() => {
-      const uid = this.auth.user()?.id;
+      const uid = this.auth.userId();
       untracked(() => {
         this.list.set(null);
         this.selected.set([]);

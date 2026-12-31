@@ -1,11 +1,11 @@
+// Bottom-sheet behaviour of the map pages on phones (window width 768 px or less): drag the panel between header-only, partial and
+// full height, with flick detection, and keep the OpenLayers map sized to what is left. On wider screens the inline heights are cleared
+// and CSS lays the panel out. One instance lives in MapBridgeService (field `panel`). Pure DOM, no storage or network.
 import { signal } from '@angular/core';
 
 export const PANEL_HEADER_H    = 68;   // drag-bar (15px) + header row (52px) + 1px border
 export const PANEL_EXPANDED_VH = 0.62; // default resting height
 export const PANEL_FULL_VH     = 0.85; // full-sheet — leaves ~15% map visible at top
-
-/** @deprecated use PANEL_HEADER_H */
-export const PANEL_MIN_H = PANEL_HEADER_H;
 
 export interface MapCompRef {
   updateSize?(): void;
@@ -31,6 +31,9 @@ export class PanelResize {
   private lastMoveTime = 0;
   private dragVelocity = 0; // px/ms — positive = finger moving down = panel shrinking
   private animationTimer?: ReturnType<typeof setTimeout>;
+  private sizeFrame = 0;
+  private readonly wideQuery?: MediaQueryList;
+  private readonly onWidthChange = (e: MediaQueryListEvent) => { if (!e.matches) this.resetHeight(); };
 
   constructor(
     private readonly getEl: () => HTMLDivElement | undefined,
@@ -39,7 +42,19 @@ export class PanelResize {
     private readonly minHeight  = PANEL_HEADER_H,
     private readonly expandedVh = PANEL_EXPANDED_VH,
     private readonly fullVh     = PANEL_FULL_VH,
-  ) {}
+  ) {
+    // Turned past 768 px (a tablet rotated, a window widened): the phone's inline height must go, so CSS lays the panel out.
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      this.wideQuery = window.matchMedia('(max-width: 768px)');
+      this.wideQuery.addEventListener('change', this.onWidthChange);
+    }
+  }
+
+  /** Stops listening to the window width (MapBridgeService.ngOnDestroy). */
+  dispose(): void {
+    this.wideQuery?.removeEventListener('change', this.onWidthChange);
+    if (this.sizeFrame) cancelAnimationFrame(this.sizeFrame);  // never set on the server, which has no animation frames
+  }
 
   onDragStart(e: TouchEvent): void {
     this.startDrag(e.touches[0].clientY);
@@ -73,7 +88,10 @@ export class PanelResize {
     // Clamp between header-only and full-sheet — drag can never dismiss the panel
     const newH = Math.min(Math.max(this.dragBaseHeight - dy, this.minHeight), this.fullHeight());
     this.applyHeight(newH, false);
-    this.getMapComp()?.updateSize?.();
+    // The map is resized at most once a frame: a touchmove can fire several times per frame, and each resize redraws every pin.
+    if (!this.sizeFrame) {
+      this.sizeFrame = requestAnimationFrame(() => { this.sizeFrame = 0; this.getMapComp()?.updateSize?.(); });
+    }
   }
 
   onDragEnd(_e: TouchEvent): void {
@@ -125,6 +143,7 @@ export class PanelResize {
     this.scheduleMapUpdate();
   }
 
+  /** Back to the CSS layout (no inline height): when the window becomes wider than a phone. */
   resetHeight(): void {
     const el = this.getEl();
     if (!el) return;

@@ -1,3 +1,5 @@
+// Paints the Wrapped story picture (1080x1920 JPEG): the top opened places, the explorer type and the "more of Malta than N%" line.
+// Falls back to /assets/images/places/fomm.webp as the hero when nothing was opened. Used by the Wrapped page.
 import { CHARCOAL, FONT, GOLD, H, SAFE_TOP, SOFT, W, drawCover, fit, loadImage, roundRect, storyCanvas, text, toJpeg, wrap } from '@map/core/utils/story-canvas.util';
 
 /** What the Wrapped story picture shows. */
@@ -53,7 +55,7 @@ export async function renderWrappedCard(d: WrappedCardData): Promise<Blob> {
     text(ctx, 'Starting my Malta Passport', W / 2, 1070, `600 40px ${FONT}`, GOLD);
   } else {
     text(ctx, String(d.places), W / 2, 830, `900 230px ${FONT}`, '#fff');
-    text(ctx, d.places === 1 ? 'place explored in Malta' : 'places explored in Malta', W / 2, 900, `700 46px ${FONT}`, '#fff');
+    text(ctx, d.places === 1 ? 'place discovered on the map' : 'places discovered on the map', W / 2, 900, `700 46px ${FONT}`, '#fff');
 
     text(ctx, "I'm a", W / 2, 1000, `500 40px ${FONT}`, SOFT);
     text(ctx, fit(ctx, d.typeName, `900 84px ${FONT}`, W - 120), W / 2, 1088, `900 84px ${FONT}`, GOLD);

@@ -1,3 +1,7 @@
+// Counts how visitors use places and partners (viewed, saved, shared, book now, coupon copied) through the RPC track_interaction,
+// which updates the per-person and the public per-place counters in the database. Fire and forget: errors are ignored.
+// Callers: location page and detail, provider page, experience page. The returned counters fill the two signals below
+// (only for entities opened in this visit).
 import { Injectable, PLATFORM_ID, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { supabase } from '@map/core/config/supabase.config';
@@ -41,6 +45,7 @@ export class InteractionTrackingService {
     this.track('provider', id, event);
   }
 
+  // No caller anywhere (grep statsFor): dead code.
   statsFor(entityType: 'location' | 'provider', entityId: string): InteractionStats | undefined {
     return this.stats().get(`${entityType}:${entityId}`);
   }
@@ -49,6 +54,7 @@ export class InteractionTrackingService {
     return this.aggregateStats().get(`location:${slug}`);
   }
 
+  // Anonymous visitors count only for locations (viewed, shared). The RPC is not limited to this: the checks here are client-side only.
   private track(entityType: 'location' | 'provider', entityId: string, event: string): void {
     if (!isPlatformBrowser(this.platformId)) return;
     // saves always require auth — skip silently for anon

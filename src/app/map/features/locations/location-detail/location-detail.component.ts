@@ -1,3 +1,10 @@
+// Content of the place page: photo gallery, facts, description, "Getting there", "Also near here", the explorers'
+// section (PlaceCommunityComponent), nearby deals/events, the groups section and the bottom dock
+// ("Been here?" and Google Maps). Used only by LocationPageComponent, which passes the place, the GPS fix and the
+// chosen route index, and handles the experience/event outputs.
+// Data: assets/locations.json (neighbours), providers.json (nearby experiences), events.json (only with FEATURES.EVENTS).
+// Services: UserDataService (saved places, XP), CommunityService (ratings, weekly quest), InteractionTrackingService
+// (saves, shares), AnalyticsService (Maps taps), TipsService (save and on-site tips). No direct database calls.
 import { Component, Input, Output, EventEmitter, OnChanges, OnDestroy, PLATFORM_ID, computed, inject, signal, viewChild } from '@angular/core';
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { RouterLink } from '@angular/router';
@@ -19,8 +26,8 @@ import { googleMapsPinUrl, haversineM } from '@map/core/utils/geo.utils';
 import { closestPlaces, formatKm, HALF_DAY_EXTRA, HALF_DAY_KM, NearbyPlace } from '@map/core/utils/nearby.util';
 import { getExperiencesNearLocation } from '@map/core/utils/experience.utils';
 import { getEventsNearLocation } from '@map/core/utils/event.utils';
-import { difficultyColor, fmtStatCount, formatArea } from '@map/core/utils/location-filter.util';
-import { topPlaceNumber } from '@map/pages/top-places/top-places.data';
+import { difficultyColor, formatArea } from '@map/core/utils/location-filter.util';
+import { CURRENT_TOP_YEAR, TOP_PLACES_PATH, topPlaceNumber } from '@map/pages/top-places/top-places.data';
 import { IconComponent } from '@map/ui/icon/icon.component';
 import { PlaceCommunityComponent } from '@map/features/community/place-community/place-community.component';
 import { PostAuthorComponent } from '@map/features/community/post-author/post-author.component';
@@ -38,6 +45,10 @@ const ONSITE_M = 400;
 
 /** Shown as a badge or as the area line already, so not repeated as a tag. */
 const HIDDEN_TAGS = new Set(['gozo', 'comino', 'easy', 'hard', 'hidden']);
+/** Water tags: out of season they give way to the season note instead of reading as advice for today. */
+const SWIM_TAGS = new Set(['swimming', 'snorkeling', 'diving']);
+/** Malta's swim season, May to October (months 4..9 from Date.getMonth()); the rest is walks and views weather. */
+const isSwimSeason = (d: Date) => d.getMonth() >= 4 && d.getMonth() <= 9;
 
 /** One Google Maps button, built once per place so the template only renders it. */
 interface GoogleMapsPin {
@@ -63,7 +74,6 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
   /** Open the "Been here?" choices as the place opens (the map's tap card sent them here to add a photo). */
   @Input() askBeenHere = false;
 
-  @Output() close = new EventEmitter<void>();
   @Output() experienceSelected = new EventEmitter<Experience>();
   @Output() eventSelected = new EventEmitter<MaltaEvent>();
 
@@ -76,24 +86,22 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
   readonly formatKm         = formatKm;
   readonly halfDayKm        = HALF_DAY_KM;
 
-  /** The place's number in the 30 Places 2026 series, when it is one of them. */
+  readonly topPlacesYear = CURRENT_TOP_YEAR;
+  readonly topPlacesPath = TOP_PLACES_PATH;
+  /** The place's number in the current 30 Places list, when it is one of them. */
   seriesNumber: number | null = null;
   /** "Xagħra, Gozo". */
   area = '';
   /** Tags worth showing beside the badges (the island and difficulty already have their own). */
   displayTags: string[] = [];
+  /** A water place between November and April: the page says when the swim season is. */
+  swimOffSeason = false;
   private readonly slug = signal<string | null>(null);
   /** The explorers' rating, once at least one person has rated it. */
   readonly rating = computed(() => {
     const slug = this.slug();
     const r = slug ? this.community.ratings().get(slug) : undefined;
     return r && r.ratingAvg !== null && r.ratingCount > 0 ? r : null;
-  });
-  /** Real views across everyone, shown once there are enough to mean something. */
-  readonly views = computed(() => {
-    const slug = this.slug();
-    const total = slug ? this.tracking.aggregateStatsFor(slug)?.totalViews ?? 0 : 0;
-    return total >= 50 ? fmtStatCount(total) : null;
   });
 
   /** The explorers' section below: the bar's "Been here?" choices act through it. */
@@ -178,8 +186,6 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
   private platformId = inject(PLATFORM_ID);
   private document = inject(DOCUMENT);
 
-  confirmingClose = false;
-  nearbyMode = false;
   showNearbyPrompt = false;
   /** The closest places on the same island, nearest first, for the "Also near here" row. */
   alsoNear: NearbyPlace[] = [];
@@ -208,14 +214,15 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
   readonly tips = inject(TipsService);
   private saveTipTimer?: ReturnType<typeof setTimeout>;
 
+  // Runs on every input change: the part inside the id check runs once per place (slug-to-slug navigation reuses
+  // this component), the route-index part when the chosen route changes, and the two GPS checks at the end run on
+  // every GPS update (userLat/userLon are inputs).
   ngOnChanges(): void {
     const location = this.location;
     if (location && location.id !== this.prevLocationId) {
       this.prevLocationId = location.id;
       this.scheduleSaveTip();
-      this.confirmingClose = false;
       this.sheet = this.askBeenHere ? 'been' : null;
-      this.nearbyMode = false;
       this.showNearbyPrompt = false;
       this.dismissedNearby = false;
       this.alsoNear = closestPlaces(location, locations as Location[], ALSO_NEAR);
@@ -227,7 +234,10 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
       this.ownImages.set(location.images?.length ? location.images : [location.img]);
       this.seriesNumber = topPlaceNumber(location.id);
       this.area = formatArea(location);
-      this.displayTags = location.tags.filter(t => !HIDDEN_TAGS.has(t)).slice(0, 3);
+      this.swimOffSeason = !isSwimSeason(this.now) && location.tags.some(t => SWIM_TAGS.has(t));
+      this.displayTags = location.tags
+        .filter(t => !HIDDEN_TAGS.has(t) && !(this.swimOffSeason && SWIM_TAGS.has(t)))
+        .slice(0, 3);
       if (FEATURES.PROMOTIONS) {
         // Only what is really around this spot. The old "closest anywhere" fallback put
         // a deal across the island on every page, which read as an advert, not a tip.
@@ -239,6 +249,7 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
       }
 
       if (isPlatformBrowser(this.platformId)) {
+        // Preloads every photo of the place into the browser cache (new Image().src, result unused).
         const srcs = location.images?.length ? location.images : [location.img];
         srcs.forEach(src => { new Image().src = src; });
         void this.community.loadRatings();
@@ -286,40 +297,11 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
     this.beenHerePhoto();
   }
 
-  private pendingLeave?: () => void;
-
-  requestClose(onLeave?: () => void): void {
-    this.pendingLeave = onLeave;
-    if (this.nearbyMode) {
-      this.confirmingClose = true;
-    } else {
-      this.executeLeave();
-    }
-  }
-
-  confirmClose(): void {
-    this.confirmingClose = false;
-    this.executeLeave();
-  }
-
-  cancelClose(): void {
-    this.confirmingClose = false;
-    this.pendingLeave = undefined;
-  }
-
-  private executeLeave(): void {
-    if (this.pendingLeave) {
-      const action = this.pendingLeave;
-      this.pendingLeave = undefined;
-      action();
-    } else {
-      this.close.emit();
-    }
-  }
-
-  activateHikingMode(): void {
-    this.nearbyMode = true;
+  /** "Walk me there" on the close-by prompt: its link opens Google Maps; the prompt is done for this place. */
+  headThere(): void {
+    this.dismissedNearby = true;
     this.showNearbyPrompt = false;
+    this.analyticsService.event('navigate_to_point', { location_title: this.location?.title, point_type: 'nearby' });
   }
 
   dismissNearbyPrompt(): void {
@@ -433,9 +415,11 @@ export class LocationDetailComponent implements OnChanges, OnDestroy {
     this.tips.leave('onsite-photo');
   }
 
+  // Shows the "You're close to this spot" banner when the visitor is within 500 m of any point of the active route
+  // (or of the place itself when it has no map points). Re-evaluated on every GPS update until dismissed.
   private checkProximity(): void {
     const location = this.location;
-    if (!location || this.userLat === null || this.nearbyMode || this.dismissedNearby) return;
+    if (!location || this.userLat === null || this.dismissedNearby) return;
     const active = this.getActiveMapPoints();
     const points = active.length ? active : [location];
     this.showNearbyPrompt = points.some(

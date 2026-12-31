@@ -1,3 +1,5 @@
+// Distance-based "nearby" helpers over locations.json: closest places on the same island, the place a tapped point sits at, and the
+// distance label. Used by the map bridge (Nearby chip and pins), the map shell, place and spot pages and the add-spot flow. Pure, no storage.
 import { Location } from '@map/core/models';
 import { haversineKm } from '@map/core/utils/geo.utils';
 import { getIsland } from '@map/core/utils/location-filter.util';
@@ -46,6 +48,8 @@ export function placeAt(lat: number, lon: number, all: readonly Location[], with
 }
 
 /** "450 m" under a kilometre (to the nearest 50 m), "1.2 km" above. */
+// Under 1 km in steps of 50 m (never under 50 m); the rounding is decided first, so 0.98 km reads "1.0 km", not "1000 m".
 export function formatKm(km: number): string {
-  return km < 1 ? `${Math.max(50, Math.round(km * 20) * 50)} m` : `${km.toFixed(1)} km`;
+  const m = Math.max(50, Math.round(km * 20) * 50);
+  return m < 1000 ? `${m} m` : `${km.toFixed(1)} km`;
 }

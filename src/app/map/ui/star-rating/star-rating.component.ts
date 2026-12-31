@@ -1,3 +1,6 @@
+// Used by place-community (read and give a review), the explorers feed and the admin moderation
+// list. Pure input/output: the value comes from the parent and a tap only emits `picked`; the
+// rating itself is saved by CommunityService (RPC) in the parent, never here.
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { IconComponent } from '@map/ui/icon/icon.component';
 

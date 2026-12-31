@@ -1,3 +1,6 @@
+// Your Malta Wrapped logic: which year it covers and until when it shows, the share link, the six explorer types, and the summary
+// (opened places, type, "more than N% of explorers") from the my_wrapped RPC answer. Used by the Wrapped page and the Me page.
+// The year (2026) and the end date (1 Feb 2027, Malta time) are typed constants: next year needs a code change.
 import { BASE_URL } from '@map/core/services/seo.config';
 import { IconName } from '@map/ui/icon/icon.component';
 import { Location, WrappedYear } from '@map/core/models';
@@ -74,6 +77,7 @@ export interface WrappedSummary {
 }
 
 /** Everything the page and the story picture show, from the database's answer and the place list. */
+// `beat` is shown only when at least 20 explorers opened a place that year, so early on it is null. Places missing from locations.json are dropped.
 export function summarise(year: WrappedYear, all: readonly Location[], thirty: ReadonlySet<string>): WrappedSummary {
   const bySlug = new Map(all.map(l => [l.slug, l]));
   const opened = year.places

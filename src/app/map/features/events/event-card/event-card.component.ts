@@ -1,3 +1,6 @@
+// One event row for the events page (used only by EventsComponent).
+// Input: a MaltaEvent from assets/events.json plus a shared "now". Output: selected (card tap).
+// The ticket button opens the event's affiliate/booking URL in a new tab; nothing is stored.
 import { Component, Input, Output, EventEmitter, inject, PLATFORM_ID } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { MaltaEvent } from '@map/core/models';

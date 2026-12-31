@@ -1,3 +1,4 @@
+// Finds the explorer spot already near a tapped point (used by the map tap card and add-spot, so a second photo goes on the existing spot).
 import { MapSpot } from '@map/core/models';
 import { haversineM } from '@map/core/utils/geo.utils';
 

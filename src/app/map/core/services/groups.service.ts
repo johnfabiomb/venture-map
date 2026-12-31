@@ -1,3 +1,10 @@
+// Explore Together groups: the list, one group's detail (members, chat, pinned message) and every leader or member action.
+// Reads and writes the tables groups, group_members, group_messages and reports DIRECTLY (client-side permission checks plus RLS in
+// supabase/schema.sql); only join_group, leave_group, activate_groups_access and activate_guide_role are RPCs. Live updates come from
+// Supabase realtime channels (no status handling: a dropped socket stops updates silently). XP goes through UserDataService.awardXp.
+// Used by the group pages in features/groups, the place pages (groups-section) and the admin panel. Nothing is cached in storage.
+// Warning: RLS lets a member write only their OWN group_members row (an admin any row), so leader actions on other members
+// (remove, mute, unmute, make leader) match no row for a non-admin leader and no error comes back; see audit/core.md.
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { supabase } from '@map/core/config/supabase.config';
 import { AuthService } from '@map/core/services/auth.service';
@@ -32,6 +39,7 @@ export class GroupsService {
   readonly groups        = signal<Group[]>([]);
   readonly loading       = signal(false);
   /** Group IDs the current user leads or is a member of (for My Groups section). */
+  // Filled once by startGroupsListener (signed-in only), not kept live; join and leave update it by hand.
   readonly myGroupIds    = signal<Set<string>>(new Set());
   readonly detailGroup   = signal<Group | null>(null);
   readonly detailMembers = signal<GroupMember[]>([]);
@@ -46,9 +54,11 @@ export class GroupsService {
   readonly currentUserMember   = signal<GroupMember | null>(null);
   readonly currentUserIsMember = computed(() => !!this.currentUserMember());
 
+  // Client-only chat throttle (timestamps of the last minute): it resets on reload and in a second tab, and the server enforces nothing like it.
   private messageSentAt: number[] = [];
 
   // ── Computed ─────────────────────────────────────────────────────────────────
+  // Leader rank orders the list: admin 8, guide 7, then the leader's level; ties by date. Uses Date.now() inside a computed, so "past" is only re-evaluated when groups() changes.
   readonly openGroups = computed(() =>
     this.groups()
       .filter(g =>
@@ -81,6 +91,7 @@ export class GroupsService {
     this.currentUserMember()?.mutedUntil ?? null
   );
 
+  // Open groups with a spot become provider-shaped pins (category "group") so the map can draw them beside the partner pins.
   readonly groupsAsProviderPins = computed<Provider[]>(() =>
     this.openGroups()
       .filter(g => g.spotLat !== null && g.spotLon !== null)
@@ -112,6 +123,7 @@ export class GroupsService {
   private currentUserMemberRowId: string | null = null;
   private currentMemberKey      = ''; // tracks active groupId+userId to prevent duplicate channel setup
 
+  // First effect: (re)starts the own-membership listener on sign-in and clears everything on sign-out.
   constructor() {
     effect(() => {
       const user = this.authService.user();
@@ -125,6 +137,8 @@ export class GroupsService {
       }
     });
 
+    // Fires on every change of detailGroup or currentUserMember while the group is completed (each realtime update repeats the call; the server pays once per group).
+    // Any member who opens the page pays out, whether or not they came on the trip.
     // Award XP to all members watching when a group completes
     effect(() => {
       const group  = this.detailGroup();
@@ -208,6 +222,8 @@ export class GroupsService {
   }
 
   // ── Groups list listener ─────────────────────────────────────────────────────
+  // The first fetch has no limit (every group from a week ago onward) and a failed fetch ends as an empty list with no message.
+  // A realtime INSERT is appended without checking the list already holds it, so a group can show twice if the fetch and the event race.
   startGroupsListener(): void {
     this.stopGroupsListener();
     this.loading.set(true);
@@ -283,6 +299,7 @@ export class GroupsService {
   }
 
   // ── Group detail listener ────────────────────────────────────────────────────
+  // Three live feeds for one open group: the group row, its messages, and the person's own member row (the full members list is on demand, see startMembersListener).
   startDetailListener(id: string): void {
     if (id !== this.cachedDetailId) {
       this.detailGroup.set(null);
@@ -354,6 +371,7 @@ export class GroupsService {
   }
 
   // ── Message pagination ───────────────────────────────────────────────────────
+  // Pages of 30, newest first; messagesOldestAt is the cursor.
   async loadEarlierMessages(groupId: string): Promise<void> {
     if (!this.messagesOldestAt || this.loadingEarlier()) return;
     this.loadingEarlier.set(true);
@@ -430,6 +448,7 @@ export class GroupsService {
   }
 
   // ── Current user's 1-doc member listener ────────────────────────────────────
+  // currentMemberKey stops a second subscription for the same group and user (the effect and startDetailListener both call it).
   private async startCurrentUserMemberListener(groupId: string): Promise<void> {
     const user = this.authService.user();
     if (!user) { this.currentUserMember.set(null); return; }
@@ -492,6 +511,7 @@ export class GroupsService {
   }
 
   // ── Private helpers ──────────────────────────────────────────────────────────
+  // Replaces the whole list: a realtime message that arrived while this fetch was in flight and is not in its result is lost until the page is reopened.
   private async fetchLatestMessages(groupId: string): Promise<void> {
     const { data } = await supabase
       .from('group_messages').select('*')
@@ -516,6 +536,7 @@ export class GroupsService {
     );
   }
 
+  // "System" lines ("X muted Y") are ordinary chat rows written by the acting person's own browser with is_system true: the database does not check that claim.
   private async addSystemMessage(groupId: string, text: string): Promise<void> {
     const user = this.authService.user();
     if (!user) return;
@@ -531,6 +552,8 @@ export class GroupsService {
 
   // ── Mutations ─────────────────────────────────────────────────────────────────
 
+  // Not atomic: the groups row is created first, then the leader's group_members row, whose error is not checked, so a failure leaves a group without its leader as member.
+  // The "one open group per leader" rule is checked only against the groups already loaded in this tab. The date is built in the creator's time zone.
   async createGroup(data: CreateGroupPayload): Promise<string> {
     const user = this.authService.user();
     if (!user) throw new Error('Not authenticated');
@@ -587,6 +610,7 @@ export class GroupsService {
     return row.id;
   }
 
+  // The update result is not checked, but the "X changed ..." system messages are posted anyway.
   async updateGroup(groupId: string, data: UpdateGroupPayload): Promise<void> {
     const user = this.authService.user();
     if (!user) throw new Error('Not authenticated');
@@ -673,6 +697,7 @@ export class GroupsService {
     void this.userDataService.awardXp('group_joined', groupId);
   }
 
+  // Sends the caller's own uid to the RPC (p_uid); the SQL trusts that argument (see audit/core.md).
   async leaveGroup(groupId: string): Promise<void> {
     const user = this.authService.user();
     if (!user) throw new Error('Not authenticated');
@@ -695,6 +720,7 @@ export class GroupsService {
     this.analytics.event('group_left', { group_id: groupId });
   }
 
+  // Three separate writes (group, old leader row, new leader row), none checked: the last one is a no-op for a non-admin leader, so group.leader_id can change while the roles do not.
   async assignLeader(groupId: string, targetUid: string): Promise<void> {
     const user = this.authService.user();
     if (!user) throw new Error('Not authenticated');
@@ -727,6 +753,7 @@ export class GroupsService {
     await this.assignLeader(groupId, targetUid);
   }
 
+  // The member delete is a no-op for a non-admin leader (RLS: own row only), yet member_count and member_previews are lowered and the "removed" message is posted; correctMemberCount later puts the count back.
   async removeMember(groupId: string, targetUid: string): Promise<void> {
     const user = this.authService.user();
     if (!user) throw new Error('Not authenticated');
@@ -753,6 +780,7 @@ export class GroupsService {
     this.analytics.event('group_member_removed', { group_id: groupId });
   }
 
+  // Same RLS limit as removeMember: only an admin's mute changes the row; the system message is posted either way.
   async muteMember(groupId: string, targetUid: string, minutes: number): Promise<void> {
     const user = this.authService.user();
     if (!user) throw new Error('Not authenticated');
@@ -808,6 +836,7 @@ export class GroupsService {
     this.analytics.event('group_bulk_removed', { group_id: groupId, count: toRemove.length });
   }
 
+  // Same RLS limit as muteMember: the updates change nothing for a non-admin leader and no error is reported.
   async bulkMuteMembers(groupId: string, uids: string[], minutes: number): Promise<void> {
     const user = this.authService.user();
     if (!user) throw new Error('Not authenticated');
@@ -849,6 +878,7 @@ export class GroupsService {
     this.addSystemMessage(groupId, 'This group has been completed! The chat stays open for 12 hours.').catch(() => {});
   }
 
+  // Called by group-detail's heal effect for the leader; a non-leader admin is not covered there.
   async correctMemberCount(groupId: string, members: GroupMember[]): Promise<void> {
     const previews = members.slice(0, 5).map(m => ({
       uid: m.uid, displayName: m.displayName, photoURL: m.photoURL,
@@ -860,6 +890,8 @@ export class GroupsService {
     }).eq('id', groupId);
   }
 
+  // The rate limit and the self-mute below are client-side only. level, is_admin, name and photo are sent by the client and stored as given.
+  // The 500 character cut is client-side too.
   async sendMessage(groupId: string, text: string): Promise<void> {
     const user = this.authService.user();
     if (!user) throw new Error('Not authenticated');
@@ -921,6 +953,7 @@ export class GroupsService {
     }).eq('id', groupId);
   }
 
+  // Throttled to once per 5 minutes per tab, using the cached member row.
   async updateLastActive(groupId: string): Promise<void> {
     const user = this.authService.user();
     if (!user) return;
@@ -969,6 +1002,7 @@ export class GroupsService {
 
   // ── Admin: one-time migrations ─────────────────────────────────────────────
 
+  // One-time admin tool (admin panel): copies updated_at into completed_at for old completed groups. Needs an admin session to update groups it does not lead.
   async migrateCompletedAt(): Promise<number> {
     const { data: groups } = await supabase
       .from('groups').select('id, completed_at, updated_at').eq('status', 'completed');
@@ -985,6 +1019,7 @@ export class GroupsService {
   }
 
   // ── Utilities ────────────────────────────────────────────────────────────────
+  // A group counts as past 24 h after its start, in the viewer's time zone (date and the time string are combined locally).
   static isGroupPast(g: Group): boolean {
     const dt = g.date.toDate();
     const [h, m] = g.time.split(':').map(Number);
@@ -1009,6 +1044,7 @@ export class GroupsService {
 
   // ── Reports ──────────────────────────────────────────────────────────────────
 
+  // reporter_name and message_text are taken from the client; a moderator reads the report row as written.
   async reportMessage(
     groupId: string, groupTitle: string,
     messageId: string, messageText: string,

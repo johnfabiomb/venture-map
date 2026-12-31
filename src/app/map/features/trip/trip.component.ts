@@ -1,3 +1,9 @@
+// Route /malta/trip?p=slug,slug&by=CODE (public, prerendered shell): a list of places someone shared.
+// Reads only the address (unknown slugs are dropped by parseTrip) and, for the sender's first name,
+// RPC explorer_passport by invite code (anyone may call it). Writes: "Save all" adds the slugs to the
+// visitor's saved places (UserDataService.saveLocations: this phone for a guest, the account when
+// signed in); a guest's ?by= code is kept in localStorage (vm_ref, 7 days) for the referral XP.
+// While open, the map behind shows only this list (MapBridgeService.onlyPlaces).
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';

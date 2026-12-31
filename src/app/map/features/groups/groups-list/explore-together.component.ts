@@ -1,3 +1,9 @@
+// "Explore together" page (route /malta/groups, guarded by FEATURES.GROUPS): a panel with GroupsSectionComponent
+// (all open groups, my groups, past groups, create form) and the groups drawn as pins on the map.
+// There is no menu entry to this route: the only in-app link is the "See all groups & chat" button that the place
+// page shows when that place has no groups yet (the URL is also in the sitemap and prerender list). Data: GroupsService (tables groups + group_members, realtime channel
+// 'groups-list', started here and stopped on destroy). Bridge: enterPanelMode, providerPins (group pins),
+// providerPinSelected$ (opens /malta/groups/:id), locationSelected$ (opens the place unless picking a spot).
 import {
   Component, DestroyRef, OnDestroy, OnInit,
   PLATFORM_ID, computed, effect, inject,

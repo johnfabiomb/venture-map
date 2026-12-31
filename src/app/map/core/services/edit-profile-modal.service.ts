@@ -1,3 +1,5 @@
+// Open/close state of the edit-profile dialog ("edit" from the Me page and notifications, "first-login" when a new account has
+// no display name; MapRootComponent opens it). The dialog itself is ui/edit-profile-modal. No data of its own.
 import { Injectable, computed, signal } from '@angular/core';
 
 @Injectable({ providedIn: 'root' })

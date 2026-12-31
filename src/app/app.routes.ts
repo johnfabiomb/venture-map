@@ -1,3 +1,5 @@
+// Root router. Order matters: booking routes first, then the personal landing page at exactly "/", then
+// everything else (map, legal pages, 404) lazily from map/map.routes.ts.
 import { Routes } from '@angular/router';
 import { bookingRoutes } from './booking/booking.routes';
 

@@ -1,3 +1,6 @@
+// Body of one provider page (hero, photos, description, deal box, Instagram/phone links, share, Book Now).
+// Used only by ProviderPageComponent, which owns tracking and the coupon interstitial; this component only emits
+// bookRequested / couponCopied / providerShared. Data comes in as an @Input from assets/providers.json.
 import { Component, Input, Output, EventEmitter, PLATFORM_ID, inject } from '@angular/core';
 import { CommonModule, DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { Router } from '@angular/router';
@@ -26,10 +29,11 @@ export class ProviderDetailComponent {
   private document = inject(DOCUMENT);
   private router = inject(Router);
 
+  // The provider's own page, the same address the header share button (provider-page) sends.
   get shareUrl(): string {
     if (!this.provider?.id) return '';
     const origin = isPlatformBrowser(this.platformId) ? this.document.location.origin : 'https://johnfabiomb.com';
-    return `${origin}/malta?provider=${this.provider.id}`;
+    return `${origin}/malta/providers/${this.provider.id}/`;
   }
 
   get accentColor(): string { return resolveProviderColor(this.provider); }

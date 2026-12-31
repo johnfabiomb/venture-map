@@ -1,3 +1,8 @@
+// A person's photo with their level ring (and a small level pill on md and up), used on posts,
+// rankings, passports, groups and the tab bar. Inputs only (photo, name, level 1 to 6, admin
+// flag); no data of its own. A tap opens the person's profile card through ProfileModalService
+// (your own avatar opens the account popup) unless clickable is false. The level numbers and
+// names come from core/utils/level.utils; the server stores the same level from XP.
 import { Component, Input, inject } from '@angular/core';
 import { LEVELS } from '@map/core/utils/level.utils';
 import { ProfileModalService } from '@map/core/services/profile-modal.service';
@@ -86,11 +91,6 @@ export const SIZE_PX: Record<AvatarSize, number> = { xs: 22, sm: 28, md: 36, lg:
       height: 55%;
     }
 
-    // ── Level 0 · New — green breath  (2.5s, gentle) ────────────
-    .uav--level-0 {
-      border: 2px solid #22c55e;
-      animation: uavL0 2.5s ease-in-out infinite;
-    }
 
     // ── Level 1 · Explorer — gold breath  (3s, very subtle) ─────
     .uav--level-1 {
@@ -135,11 +135,6 @@ export const SIZE_PX: Record<AvatarSize, number> = { xs: 22, sm: 28, md: 36, lg:
     }
 
     // Animations — glow size and opacity scale with level
-
-    @keyframes uavL0 {
-      0%, 100% { box-shadow: 0 0 0 2px rgba(34,197,94,0.1),  0 0  6px rgba(34,197,94,0.1); }
-      50%       { box-shadow: 0 0 0 3px rgba(34,197,94,0.3),  0 0 14px rgba(34,197,94,0.35); }
-    }
 
     @keyframes uavL1 {
       0%, 100% { box-shadow: 0 0 0 2px rgba(244,169,34,0.1),  0 0  4px rgba(244,169,34,0.08); }
@@ -201,7 +196,6 @@ export const SIZE_PX: Record<AvatarSize, number> = { xs: 22, sm: 28, md: 36, lg:
     }
 
     // ── Per-level pill colours ────────────────────────────────────
-    .uav-pill--level-0 { background: #22c55e; color: #fff; }
     .uav-pill--level-1 { background: #F4A922; color: #000; }
     .uav-pill--level-2 { background: #0ea5e9; color: #fff; }
     .uav-pill--level-3 { background: #7c3aed; color: #fff; }
@@ -223,6 +217,11 @@ export const SIZE_PX: Record<AvatarSize, number> = { xs: 22, sm: 28, md: 36, lg:
       33%  { background: #ea580c; box-shadow: 0 0 5px 1px rgba(234, 88, 12,0.6); }
       66%  { background: #d97706; box-shadow: 0 0 5px 1px rgba(217,119,  6,0.6); }
       100% { background: #dc2626; box-shadow: 0 0 5px 1px rgba(220, 38, 38,0.6); }
+    }
+
+    // The rings and the GM pill breathe forever; someone who asked their phone for less motion gets them still.
+    @media (prefers-reduced-motion: reduce) {
+      [class*='uav--level-'], .uav--admin, .uav-pill--gm { animation: none; }
     }
   `],
 })
@@ -248,6 +247,8 @@ export class UserAvatarComponent {
     return SIZE_PX[this.size] ?? 36;
   }
 
+  // Which ring: no photo = plain guest circle; xs and sm = no ring (too small); the creator (admin)
+  // = the fire ring; everyone else = the ring of their level.
   get cls(): string {
     let levelCls: string;
     if (!this.photoURL) {

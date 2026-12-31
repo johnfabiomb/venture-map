@@ -13,7 +13,7 @@
       <span class="as-done__icon"><app-icon name="checkCircle" [size]="30" /></span>
       @if (a.pending) {
         <p class="as-done__title">Your spot is on its way</p>
-        <p>It's on your map now, marked waiting. Once it's approved everyone sees it, credited to you, and you earn <strong>+60 XP</strong>.</p>
+        <p>It's on your map now, marked waiting. Once it's approved everyone sees it, credited to you, and you earn <strong>+{{ spotXp() }} XP</strong>.</p>
       } @else {
         <p class="as-done__title">Your spot is on the map</p>
         <p>Everyone can see it now, credited to you.</p>
@@ -29,19 +29,19 @@
     </div>
   } @else {
     <div class="as">
-      <p class="as-lead">Found somewhere in Malta that's not on the map? A secret swim spot, a viewpoint, a perfect photo corner. Pin it with your photo for the other explorers.</p>
+      <p class="as-lead">Found somewhere in Malta that's not on the map? A hidden cove, a viewpoint, a perfect photo corner. Pin it with your photo for the other explorers.</p>
 
       @if (!auth.isLoggedIn()) {
         <div class="as-guest">
           <app-icon name="user" [size]="16" />
-          <span>You'll need to <button type="button" (click)="signIn()">sign in</button> to send it. It's free and takes ten seconds.</span>
+          <span><button type="button" (click)="signIn()">Sign in</button> first, so nothing you fill in is lost. It's free and takes ten seconds.</span>
         </div>
       }
 
       <!-- 1. The photo -->
       <section class="as-sec">
         <h2 class="as-sec__title"><span class="as-step">1</span> Your photo</h2>
-        <label class="as-photo" [class.as-photo--set]="preview()">
+        <label class="as-photo" [class.as-photo--set]="preview()" (click)="onPhotoTap($event)">
           @if (preview(); as url) {
             <img [src]="url" alt="Your photo of the spot">
             <span class="as-photo__change"><app-icon name="camera" [size]="14" /> Change photo</span>
@@ -131,7 +131,7 @@
         @if (state() === 'sending') { Adding your spot... }
         @else { <app-icon name="plus" [size]="16" [stroke]="2.6" /> Add the spot }
       </button>
-      <p class="as-fine">An admin checks every spot before others see it. +60 XP once it's approved.</p>
+      <p class="as-fine">An admin checks every spot before others see it. +{{ spotXp() }} XP once it's approved.</p>
     </div>
   }
 </app-panel-shell>

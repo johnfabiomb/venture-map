@@ -1,3 +1,11 @@
+// Group page (route /malta/groups/:id, guarded by FEATURES.GROUPS): a panel with the group's details tab (when,
+// where, meeting point, members, leader actions) and a chat tab (GroupChatComponent). The leader and admins can
+// edit, start exploring, complete, cancel, manage members (GroupEditFormComponent, GroupMembersModalComponent).
+// Data: GroupsService (tables groups, group_members, group_messages through detail/members/messages listeners,
+// RPCs join_group and leave_group). A group with a price asks the joiner for a phone number first (stored on the
+// member row as contact_phone). Bridge: enterPanelMode, selectedLocation (the group's spot), meetingPointMarker,
+// meetingPointClicked$. Query param ?tab=chat opens the chat tab.
+// All the effects below react to the service's detail signals; each has its own "run once" flag.
 import {
   Component, DestroyRef, HostListener, OnDestroy, OnInit, PLATFORM_ID,
   computed, effect, inject, signal,
@@ -88,6 +96,7 @@ export class GroupDetailComponent implements OnInit, OnDestroy {
   });
 
   // When the leader views a group whose time has passed (and it's not exploring), auto-complete it.
+  // Only runs while the leader has the page open, so a past group nobody opens stays "open" in the database.
   private autoCompleted = false;
   private readonly _autoCompleteEffect = effect(() => {
     const group = this.groupsService.detailGroup();
@@ -113,6 +122,7 @@ export class GroupDetailComponent implements OnInit, OnDestroy {
   });
 
   // Auto-heal memberCount drift when the leader opens the full member list.
+  // Writes groups.member_count and member_previews straight from the client (a non-leader admin is not covered here).
   private readonly _memberCountHealEffect = effect(() => {
     const members = this.groupsService.detailMembers();
     const group   = this.groupsService.detailGroup();
@@ -144,6 +154,8 @@ export class GroupDetailComponent implements OnInit, OnDestroy {
   });
 
   // Track new messages arriving while the user is on the Details tab.
+  // The baseline is only taken once the first message exists, so the very first message of an empty chat is
+  // counted as already seen and never shows an unread badge.
   private readonly _unreadEffect = effect(() => {
     const count  = this.groupsService.messages().length;
     const onChat = this.activeTab() === 'chat';
@@ -235,6 +247,8 @@ export class GroupDetailComponent implements OnInit, OnDestroy {
   //   null  → active group (no close time)
   //   0     → cancelled (archived immediately)
   //   N     → completedAt + 24 h
+  // NOTE: the code adds 43_200_000 ms, which is 12 h, not 24 h as the line above says; the "completed" system
+  // message in GroupsService.completeGroup also says 12 hours.
   get chatClosesAt(): number | null {
     const g = this.group;
     if (!g) return null;
@@ -288,6 +302,8 @@ export class GroupDetailComponent implements OnInit, OnDestroy {
   }
 
   // ── Group actions ─────────────────────────────────────────────────────────
+  // Join: guests get the login modal; a priced group first asks for a phone number (shared with the leader),
+  // then joinGroup runs the join_group RPC.
   async join(): Promise<void> {
     if (!this.authService.isLoggedIn()) { this.authService.openLoginModal(); return; }
     const group = this.groupsService.detailGroup();
@@ -438,6 +454,7 @@ export class GroupDetailComponent implements OnInit, OnDestroy {
     if (loc) this.bridge.selectedLocation.set(loc);
   }
 
+  // Switching tab rewrites the address bar with history.replaceState (not the Router), so ?tab=chat survives a reload.
   setTab(tab: 'info' | 'chat'): void {
     if (tab === 'chat') {
       this.lastSeenMessageCount = this.groupsService.messages().length;
@@ -448,6 +465,7 @@ export class GroupDetailComponent implements OnInit, OnDestroy {
     window.history.replaceState(null, '', tab === 'chat' ? `${base}?tab=chat` : base);
   }
 
+  // Joins right after a guest signed in from "Sign in to join". Does not ask for the phone number a priced group needs.
   private async doAutoJoin(): Promise<void> {
     this.autoJoining.set(true);
     try {

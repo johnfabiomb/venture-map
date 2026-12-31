@@ -74,6 +74,7 @@
       }
     </div>
 
+    <!-- Only the author ever sees this: photos waiting for approval are not in anyone else's list -->
     @if (mine()?.pendingPhotos; as n) {
       <p class="pc__waiting">
         <app-icon name="clock" [size]="14" />
@@ -81,6 +82,7 @@
       </p>
     }
 
+    <!-- Photo picked but not posted yet: preview, caption, who they were with -->
     @if (photoDraft(); as draft) {
       <div #draftBox class="pc__draft">
         <img class="pc__draft-img" [src]="draft.preview" alt="Your photo">
@@ -212,6 +214,7 @@
   }
 </section>
 
+<!-- Overlays: photo viewer, post menu, and the "send your mate the link" sheet after tagging -->
 @if (viewerIndex() !== null && data()?.photos?.length) {
   <app-photo-viewer [photos]="data()!.photos" [index]="viewerIndex()!" [myId]="myId()"
     (indexChange)="viewerIndex.set($event)" (closed)="viewerIndex.set(null)"

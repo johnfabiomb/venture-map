@@ -4,7 +4,48 @@ All notable changes to Venture Map are recorded here.
 
 ---
 
-## Unreleased
+## 2.7.0 (31 Dec 2026)
+
+### Added (30 Places 2027, 31 Dec 2026)
+- **30 places to visit in Malta 2027** at `/malta/30-places-2027`: thirty places that were not on the 2026 list (Santa Maria Caves first, the Blue Grotto last), with its own hero photo, texts and share image (`assets/og-30-places-2027.jpg`). It is the list everyone is sent to: tab bar, landing page, place badges ("04 · 30 Places in Malta 2027"), passport count and story card, search suggestions, not-found page and the old `#/trend` link all read `top-places.year.ts`.
+- `/malta/30-places-2026` keeps working for the Instagram and ManyChat links that point to it, but is `noindex`, out of the sitemap and opens with a banner (and ends with a button) to the 2027 list. Wrapped 2026 still counts the 2026 list.
+
+### Fixed (30 Places, 31 Dec 2026)
+- Number 15 of the 2026 list ("Blata tal-Melħ Rock Passage") opened the older Blata tal-Melħ overhang page instead of the Rock Passage made for the reel (id 40 instead of 71).
+- The Munxar Path page is titled "Munxar Window" (its old address was `munxar-window`; the window showed in Google results 1,521 times in 2026, the path almost never), keeps "Munxar Path" as its other name, and warns that the arch is fragile.
+
+### Changed (Malta Map audit, 31 Dec 2026)
+- **Groups are retired**: `FEATURES.GROUPS` is off everywhere, `/malta/groups` is out of the prerender list and the sitemap, and the admin panel hides its Groups, Users and Reports tabs. The database refuses every group write (`supabase/map-migrations/2026-12-30-audit-fixes.sql`).
+- **Location is asked for on a tap, not on load**: the GPS watch starts from the locate button, or at once only when the browser says it is already allowed. Deals uses the last fix instead of asking again. The compass listens only while compass mode is on.
+- **Place titles carry the names people search** (`aka` on a place: "Babu Valley (Wied Babu)", plus Caroline's Cave, Qalet Marku Tower, Punctured Rock, Lead Cave, Il-Ġebla tal-Ġeneral), also in keywords, JSON-LD `alternateName`, the map search and an "Also called" line on the page. "Malta Hidden Gem" is only in the titles of places flagged hidden; the others read "<name>, Malta: Route & Photos".
+- The place page's views counter is gone (its numbers were seeded, far above real traffic), and so are the "leave this page?" banner and the hiking strip. Swim places say in winter that the swim season is May to October.
+- The 30 Places hero and the landing page no longer promise swimming in winter or name the year in their calls to action; the landing says 60+ places like the rest of the site and has no em dashes in visible text.
+- Search engines: `/pay` and `/malta/admin` are `noindex`; every page that is not a place or the 30 list gets the default JSON-LD back, and keywords no longer carry over from the previous page; `robots.txt` disallows the staging copy `/test/`.
+- The cookie policy lists every storage key the map uses (December 2026); the privacy policy says groups are closed.
+- The number of places in the page descriptions, the JSON-LD and the About page is counted from `locations.json` (`PLACE_COUNT` in `seo.config.ts`) instead of a typed "69".
+- Docs: new `documentation/MAP_GUIDE.md` (the whole map in one place); ADDING_LOCATIONS.md (the `aka` field, real ids, photo folders, route point types, the tags the chips read), DEPLOYMENT.md (`predeploy`, `stamp-sw.js`, Node for Wrangler) and EXPERIENCES.md corrected.
+
+### Fixed (Malta Map audit, 31 Dec 2026)
+- **Offline maps really work offline**: tiles are requested with CORS so the service worker can cache them, the app-shell cache is versioned per release (`scripts/stamp-sw.js`), and the offline pill shows when the map opens without a connection.
+- **Analytics never receives tokens**: page addresses sent to Google keep only `utm_*`, `gclid`, `id`, `p` and `been` (tag tokens, invite codes and magic-link sessions were in the reports). `location_view` is sent again on every place page (missing since 2.1.0).
+- **An invite survives a failed first sign-in**: the code is cleared only once `process_referral` answers.
+- **The sign-in return trip** moved into `AuthService` and runs only in the tab the link opened; promo links with `?code=` keep their address; a stray `%` in an old `?redirect=` link no longer stops the page; an invite code on a legacy place link is kept.
+- The Google button no longer stays on "Signing in..." after Back from Google, and no longer blocks the email button; email errors say why (wait a minute, address refused, no connection).
+- Community errors no longer blame the visitor's connection when the server refused; those are reported to Analytics as `exception`.
+- Profile, photo and "Email me new spots" saves report a refusal instead of a false success (the switch flips back).
+- Ticked mates, Wrapped and the quest card no longer reset on every token refresh or tab focus (effects keyed on `AuthService.userId()`); the quest card refreshes once its week has ended.
+- Spots: "Try again" retries the same spot, `?do=` no longer loads it twice, the XP amounts come from `xp_rules`, a guest is asked to sign in before filling the add-spot form (Google sign-in used to empty it), and non-images are refused.
+- A signed-in visitor on a broken passport link is taken to their own passport; Wrapped says "discovered on the map" instead of "explored" for places opened; Rankings tells someone outside the top 50 so; the notifications page asks a guest to sign in instead of loading forever; quest cards say the XP comes once the photo is approved.
+- Dialogs (`app-modal`, sign-in, welcome) are real dialogs for keyboards and screen readers (role, name, Escape, focus) and sit above the tab bar; icon buttons and passport links have proper labels; form fields show a focus ring.
+- "Copied" on coupons only when the clipboard took the code; the welcome popup and the install card survive blocked storage (`local-store.util.ts`); admin moderation says which action failed and why.
+- The bottom sheet resizes the map at most once a frame while dragging, and drops its phone height when the window becomes wide.
+- Distances just under 1 km read "1.0 km", not "1000 m"; TikTok, Snapchat, LinkedIn and any Android WebView are detected as in-app browsers (Google refuses sign-in there); the provider share button sends the provider page; booking an experience without a coupon is counted.
+- Photo server: a malformed address answers 404 instead of a Worker error, and photos carry `nosniff`.
+- Gallery photos on place, spot, partner and experience pages have a description for screen readers ("Babu Valley, photo 2 of 3") instead of none.
+- Database (`2026-12-30-audit-fixes.sql`, not applied yet): group writes revoked and `leave_group` fixed; profile names capped at 60 characters and profile photos limited to Google and our photo server; `track_interaction` refuses unknown places; `award_xp` loses its group branches and checks the daily visit only after the reference; `search_path` pinned on the remaining functions; the unused avatars bucket policies dropped.
+
+### Removed
+- The unused `HomeComponent` and its routes, `styles2.scss`, `ngsw-config.json`, the Material Icons font and the unused Angular Material import, `locations_routes_backup.json`, a stray screenshot, the breakpoint mixins nobody included, `resetToMalta`, dead map styles, and the unused partner helpers `getProvidersNearLocation` and `getClosestProviders`.
 
 ## 2.6.0 (30 Dec 2026)
 

@@ -24,17 +24,17 @@
 <!-- ── Nav ─────────────────────────────────────────────────────────── -->
 <header class="nav" [class.nav--solid]="scrolled()" [class.nav--open]="menuOpen()">
   <div class="nav__inner">
-    <a class="brand" (click)="scrollTo('top')">
+    <a class="brand" href="#top" (click)="$event.preventDefault(); scrollTo('top')">
       <span class="brand__mark"><img src="assets/landing/john-badge-2026-12.jpg" alt="John Montaño" width="40" height="40" /></span>
       <span class="brand__name">John&nbsp;Montaño</span>
     </a>
 
     <nav class="nav__links" [class.open]="menuOpen()">
-      <a (click)="scrollTo('map')">30 Places to Visit</a>
-      <a (click)="scrollTo('work')">Reels</a>
-      <a (click)="scrollTo('services')">Services</a>
-      <a (click)="scrollTo('about')">About</a>
-      <a (click)="scrollTo('contact')">Contact</a>
+      <a href="#map" (click)="$event.preventDefault(); scrollTo('map')">30 Places to Visit</a>
+      <a href="#work" (click)="$event.preventDefault(); scrollTo('work')">Reels</a>
+      <a href="#services" (click)="$event.preventDefault(); scrollTo('services')">Services</a>
+      <a href="#about" (click)="$event.preventDefault(); scrollTo('about')">About</a>
+      <a href="#contact" (click)="$event.preventDefault(); scrollTo('contact')">Contact</a>
       <a class="nav__cta" routerLink="/malta">Launch Malta Map →</a>
     </nav>
 
@@ -56,8 +56,8 @@
           See the most beautiful side of <span class="accent">Malta</span>.
         </h1>
         <p class="hero__sub">
-          I'm John — a Malta-based content creator and drone pilot. Visiting the islands?
-          Explore the 30 best places to see on my free interactive map — every spot filmed
+          I'm John, a Malta-based content creator and drone pilot. Visiting the islands?
+          Explore the 30 best places to see on my free interactive map, every spot filmed
           and mapped by me.
         </p>
         <div class="hero__cta">
@@ -91,7 +91,7 @@
   <!-- ── Trust strip (full-bleed dark band) ────────────────────────── -->
   <section class="strip reveal">
     <div class="strip__inner">
-      <div class="strip__item"><strong>70+</strong><span>Malta spots filmed &amp; mapped</span></div>
+      <div class="strip__item"><strong>60+</strong><span>Malta spots filmed &amp; mapped</span></div>
       <div class="strip__item"><strong>30</strong><span>must-see places to visit</span></div>
       <div class="strip__item"><strong>4K</strong><span>cinematic aerials</span></div>
       <div class="strip__item"><strong>Malta</strong><span>based &amp; explored</span></div>
@@ -101,12 +101,12 @@
   <!-- ── 30 places to visit — the centerpiece (ShadowMap-style) ─────── -->
   <section id="map" class="mapcta reveal">
     <div class="mapcta__inner">
-      <p class="kicker kicker--light">Visiting Malta in 2026?</p>
+      <p class="kicker kicker--light">Visiting Malta?</p>
       <h2>The 30 best places to visit in Malta.</h2>
-      <p>My hand-picked <strong>2026 guide</strong> to Malta's must-see spots — sea caves, cliffs, hidden
-        bays and viewpoints — on a fast, mobile-friendly map I built and filmed myself.</p>
+      <p>My hand-picked <strong>guide</strong> to Malta's must-see spots (sea caves, cliffs, hidden
+        bays and viewpoints) on a fast, mobile-friendly map I built and filmed myself.</p>
       <div class="mapcta__cta">
-        <a class="btn btn--primary btn--lg mapcta__launch" routerLink="/malta/30-places-2026"><svg class="ico"><use href="#i-map"></use></svg> See the 30 places →</a>
+        <a class="btn btn--primary btn--lg mapcta__launch" [routerLink]="topPlacesPath"><svg class="ico"><use href="#i-map"></use></svg> See the 30 places →</a>
         <a class="mapcta__alt" routerLink="/malta">or explore the full interactive map →</a>
       </div>
     </div>
@@ -117,7 +117,7 @@
     <header class="section__head reveal">
       <p class="kicker">Selected reels</p>
       <h2>Malta from above.</h2>
-      <p class="section__lead">A few of my favourite drone shots — captured, edited and colour-graded by me.</p>
+      <p class="section__lead">A few of my favourite drone shots, captured, edited and colour-graded by me.</p>
     </header>
 
     <div class="carousel reveal" (pointerenter)="paused = true" (pointerleave)="paused = false">
@@ -126,7 +126,7 @@
         @for (reel of reels; track $index) {
           <div class="reel">
             <iframe [src]="reel" loading="lazy" scrolling="no" allowfullscreen
-                    title="Drone reel by John Montaño"></iframe>
+                    [title]="'Drone reel ' + ($index + 1) + ' by John Montaño'"></iframe>
           </div>
         }
       </div>
@@ -146,14 +146,14 @@
       <p class="kicker">Work with me</p>
       <h2>Let's get your place seen.</h2>
       <p class="section__lead">Whether you want content for your own channels, a cinematic drone film of
-        your venue, or simply a free spot on my Malta map — here's how I can help.</p>
+        your venue, or simply a free spot on my Malta map: here's how I can help.</p>
     </header>
 
     <div class="cards">
       <article class="card reveal">
         <div class="card__icon"><svg><use href="#i-film"></use></svg></div>
         <h3>Content Creation</h3>
-        <p>Social-first video &amp; photo, shot and edited ready to post — reels, stories and brand
+        <p>Social-first video &amp; photo, shot and edited ready to post: reels, stories and brand
           films made for your channels.</p>
         <ul><li>Short-form &amp; reels</li><li>Brand &amp; product films</li><li>Photography</li></ul>
       </article>
@@ -162,7 +162,7 @@
         <div class="card__icon"><svg><use href="#i-drone"></use></svg></div>
         <h3>Cinematic Drone Video</h3>
         <p>Cinematic 4K footage, <strong>indoor and outdoor</strong>, that shows your hotel, venue or
-          event at its absolute best — my signature look.</p>
+          event at its absolute best. My signature look.</p>
         <ul><li>4K aerial filming</li><li>Indoor &amp; outdoor</li><li>Hotels, venues &amp; events</li></ul>
       </article>
 
@@ -183,10 +183,10 @@
     </div>
     <div class="about__copy reveal">
       <p class="kicker">About me</p>
-      <h2>I don't just film Malta — <span class="accent">I know it</span>.</h2>
+      <h2>I don't just film Malta, <span class="accent">I know it</span>.</h2>
       <p>
         I'm a content creator and drone pilot based in Malta. I've explored every corner of these
-        islands — the caves, the cliffs, the bays most visitors never find — and I capture them the
+        islands (the caves, the cliffs, the bays most visitors never find) and I capture them the
         way they deserve to be seen.
       </p>
       <p>
@@ -222,13 +222,13 @@
         <span class="brand__mark"><img src="assets/landing/john-badge-2026-12.jpg" alt="John Montaño" width="40" height="40" /></span>
         <div>
           <strong>John Montaño</strong>
-          <span>Content creator · Drone pilot — Malta</span>
+          <span>Content creator · Drone pilot · Malta</span>
         </div>
       </div>
       <div class="foot__links">
-        <a (click)="scrollTo('work')">Reels</a>
-        <a (click)="scrollTo('services')">Services</a>
-        <a (click)="scrollTo('about')">About</a>
+        <a href="#work" (click)="$event.preventDefault(); scrollTo('work')">Reels</a>
+        <a href="#services" (click)="$event.preventDefault(); scrollTo('services')">Services</a>
+        <a href="#about" (click)="$event.preventDefault(); scrollTo('about')">About</a>
         <a routerLink="/malta">Launch Malta Map</a>
         <a href="mailto:creator@johnfabiomb.com">Email</a>
         <a href="https://www.instagram.com/johnfabiomb/" target="_blank" rel="noopener">Instagram</a>

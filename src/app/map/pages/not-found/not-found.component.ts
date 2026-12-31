@@ -1,3 +1,6 @@
+// Page shown for any unknown address (the "**" route in map.routes.ts, and a place slug that does not exist).
+// Seeds the search box from the last word of the address and lists up to 5 matching places from
+// assets/locations.json. No Supabase, no storage.
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -8,6 +11,7 @@ import { SeoService } from '@map/core/services/seo.service';
 import { searchLocations } from '@map/core/utils/location-search.util';
 import { IconComponent } from '@map/ui/icon/icon.component';
 import { TabBarComponent } from '@map/layout/tab-bar/tab-bar.component';
+import { CURRENT_TOP_YEAR, TOP_PLACES_PATH } from '@map/pages/top-places/top-places.year';
 
 /**
  * What an address that leads nowhere shows: a way on, not a silent bounce to the map.
@@ -42,7 +46,7 @@ import { TabBarComponent } from '@map/layout/tab-bar/tab-bar.component';
 
       <div class="nf__links">
         <a class="nf__btn nf__btn--primary" routerLink="/malta">Open the map</a>
-        <a class="nf__btn" routerLink="/malta/30-places-2026">30 Places 2026</a>
+        <a class="nf__btn" [routerLink]="topPlacesPath">30 Places {{ topPlacesYear }}</a>
       </div>
     </main>
     <app-tab-bar [fixed]="true" />
@@ -70,6 +74,8 @@ import { TabBarComponent } from '@map/layout/tab-bar/tab-bar.component';
   `],
 })
 export class NotFoundComponent implements OnInit {
+  readonly topPlacesPath = TOP_PLACES_PATH;
+  readonly topPlacesYear = CURRENT_TOP_YEAR;
   private readonly seo = inject(SeoService);
   private readonly router = inject(Router);
   private readonly document = inject(DOCUMENT);
@@ -82,6 +88,7 @@ export class NotFoundComponent implements OnInit {
     // The address bar, not router.url: a missing place is shown here without changing the URL.
     const path = this.document.location?.pathname ?? this.router.url;
     const last = path.split(/[?#]/)[0].split('/').filter(Boolean).pop() ?? '';
+    // Router.parseUrl falls back to "/" for a malformed escape, so an address that reaches this page is normally decodable here.
     const guess = decodeURIComponent(last).replace(/[-_]+/g, ' ').trim();
     if (guess && !['malta', 'locations', 'not found'].includes(guess.toLowerCase())) this.query.set(guess);
   }

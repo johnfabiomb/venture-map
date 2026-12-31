@@ -1,6 +1,9 @@
+// Place list helpers: the filter chips (matchesFilter reads each place's tags), island and area labels, difficulty colours and the
+// search normaliser that makes Maltese letters optional. Used by the list, search, place pages and the 30 Places page.
 import type { IconName } from '@map/ui/icon/icon.component';
 import { Difficulty, Island, Location } from '@map/core/models';
 
+// No caller anywhere (grep toLocationSlug): dead code. Slugs come ready-made from locations.json.
 export function toLocationSlug(title: string): string {
   return title
     .toLowerCase()
@@ -49,6 +52,7 @@ export const FILTER_OPTIONS: FilterOption[] = [
   { id: 'comino',     label: 'Comino',      icon: 'anchor' },
 ];
 
+// Filters use the tags array only (not the difficulty field); "hidden" is the tag behind the "Hidden Gems" chip. The deals chip needs the caller to pass the place ids that have deals.
 export function matchesFilter(location: Location, filter: FilterId, ctx?: FilterContext): boolean {
   const tags = location.tags;
   switch (filter) {
@@ -66,6 +70,7 @@ export function matchesFilter(location: Location, filter: FilterId, ctx?: Filter
   }
 }
 
+// Island is not a field: a place counts as Gozo or Comino only if it carries that tag, otherwise null (Malta).
 export function getIsland(location: Location): Island | null {
   if (location.tags.includes('gozo'))   return Island.Gozo;
   if (location.tags.includes('comino')) return Island.Comino;

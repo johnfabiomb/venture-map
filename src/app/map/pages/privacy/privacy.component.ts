@@ -1,3 +1,5 @@
+// Static Privacy Policy page at /privacy (text written by hand in the template). Sets the SEO tags only.
+// No data, no storage.
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
@@ -11,6 +13,7 @@ import { SeoService } from '@map/core/services/seo.service';
   styleUrl: './privacy.component.scss',
 })
 export class PrivacyComponent implements OnInit {
+  // Shown on the page by hand: change it together with the policy text in the template.
   lastUpdated = 'December 2026';
 
   private readonly seo = inject(SeoService);

@@ -1,3 +1,8 @@
+// "Edit group" form shown inside the group page for the leader or an admin. Used only by GroupDetailComponent.
+// Input: the current Group; outputs: saved (the new spot slug, or null) and cancelled.
+// Data: GroupsService.updateGroup (table groups, and a system chat message per changed field); the spot search
+// runs over assets/locations.json in the browser. Bridge: pickMode + coordPicked$ + meetingPointMarker to pick the
+// meeting point on the map (the panel is minimised while picking). The price field only counts for admins/guides.
 import {
   Component, DestroyRef, EventEmitter, Input, OnDestroy, OnInit, Output, computed, inject, signal,
 } from '@angular/core';
@@ -63,6 +68,8 @@ export class GroupEditFormComponent implements OnInit, OnDestroy {
     const g = this.group;
     const d = g.date.toDate();
     this.editTitle        = g.title;
+    // UTC date of the stored moment, while the time field is local: a start before about 01:00 to 02:00 Malta time
+    // shows the previous day, and saving then moves the group back a day.
     this.editDate         = d.toISOString().split('T')[0];
     this.editTime         = g.time;
     this.editDescription  = g.description;
@@ -129,6 +136,7 @@ export class GroupEditFormComponent implements OnInit, OnDestroy {
       time:         this.editTime,
       description:  this.editDescription.trim(),
       difficulty:   this.editDifficulty,
+      // No range check here: the input says max 50 (the create form allows 999) but typed values are not clamped.
       maxMembers:   this.editMaxMembers ? parseInt(this.editMaxMembers, 10) : null,
       price:        priceVal !== null && !isNaN(priceVal) && priceVal > 0 ? priceVal : null,
       meetingPoint: this.editMeetingPoint,

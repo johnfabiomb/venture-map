@@ -1,3 +1,6 @@
+// The author line above every post and photo (explorers feed, place pages, spot pages, the photo
+// viewer). Input is a CommunityAuthor (id, name, photo, level, admin) already prepared by the
+// server; the name links to /malta/passport?id=<user id>. Reads and writes no data.
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { CommunityAuthor } from '@map/core/models';
 import { RouterLink } from '@angular/router';

@@ -24,6 +24,24 @@
         </tbody>
       </table>
 
+      <h3>Preferences and progress on your device</h3>
+      <p>These localStorage and sessionStorage entries never leave your device unless they say so; they keep the map working the way you left it.</p>
+      <table class="cookie-table">
+        <thead><tr><th>Storage key</th><th>Purpose</th><th>Duration</th></tr></thead>
+        <tbody>
+          <tr><td>vm_ud_[your id] (localStorage)</td><td>A copy of your profile, level and saved places, so the map opens at once when you come back</td><td>Until sign-out or manual clear</td></tr>
+          <tr><td>vm_saved_guest (localStorage)</td><td>Places you saved before signing in</td><td>Until manual clear</td></tr>
+          <tr><td>vm_saved_pending (localStorage)</td><td>A save waiting to reach your account (a closed tab never loses it)</td><td>Until it is saved</td></tr>
+          <tr><td>vm_first_visit, vm_places_seen (localStorage)</td><td>When you first came and the last few places you opened, so the sign-in invitation waits until you have looked around</td><td>Until manual clear</td></tr>
+          <tr><td>vm_tips_seen (localStorage), vm_tip_this_visit (sessionStorage)</td><td>Which hints you have seen, so each shows once at most, and one per visit</td><td>Until manual clear / end of visit</td></tr>
+          <tr><td>vm_ref (localStorage)</td><td>The invite code of the explorer whose link you opened, sent once when you sign in</td><td>7 days, or until used</td></tr>
+          <tr><td>auth_return_path (sessionStorage), vm_email_return (localStorage)</td><td>The page you were on when you signed in, so you come back to it</td><td>15 minutes / 1 hour</td></tr>
+          <tr><td>vm_together_yes (localStorage)</td><td>Your answer to a tag link, kept until you sign in to give it</td><td>1 hour</td></tr>
+          <tr><td>malta_plans_v1 (localStorage)</td><td>Day plans you made on this device</td><td>Until manual clear</td></tr>
+          <tr><td>pwa-prompt-dismissed (localStorage)</td><td>When you closed the "use offline" card, so it stays away for 30 days</td><td>30 days</td></tr>
+        </tbody>
+      </table>
+
       <h3>Analytics Cookies</h3>
       <p>These cookies help us understand how visitors interact with the site. All data is anonymised.</p>
       <table class="cookie-table">

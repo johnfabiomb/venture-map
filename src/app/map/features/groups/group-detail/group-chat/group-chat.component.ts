@@ -1,3 +1,9 @@
+// Chat tab of a group page. Used only by GroupDetailComponent, which passes the group, whether the viewer is a
+// member / muted / allowed to pin, and chatClosesAt (null while the group is active, a timestamp after it ends).
+// Data: GroupsService (table group_messages: live window `messages()`, older pages `allMessages()`, send, pin and
+// unpin on groups.pinned_message, report into reports). Sending rules shown here (5 s cooldown after each send,
+// the spam mute, the closed-chat state) are enforced in the browser by GroupsService.sendMessage.
+// The emoji picker is the <emoji-picker> custom element from the emoji-picker-element package, imported lazily.
 import {
   AfterViewChecked, CUSTOM_ELEMENTS_SCHEMA, Component, ElementRef, HostListener,
   Input, OnDestroy, OnInit, PLATFORM_ID, ViewChild, effect, inject, signal,
@@ -73,6 +79,7 @@ export class GroupChatComponent implements OnInit, OnDestroy, AfterViewChecked {
     this.shouldScrollToBottom = true;
     this.initChatCountdown();
     if (isPlatformBrowser(this.platformId)) {
+      // No dataSource is set on the element, so the library fetches its emoji list from cdn.jsdelivr.net.
       import('emoji-picker-element'); // registers <emoji-picker> custom element lazily
     }
   }
@@ -82,6 +89,8 @@ export class GroupChatComponent implements OnInit, OnDestroy, AfterViewChecked {
     this.clearCountdownTimer();
   }
 
+  // Reads chatClosesAt once at init (it is not re-read if the group completes while the tab is already open).
+  // Ticks every second to show the "chat closes in" text and to lock the input when time runs out.
   private initChatCountdown(): void {
     if (this.chatClosesAt === null) {
       this.chatOpen.set(true);
@@ -127,6 +136,7 @@ export class GroupChatComponent implements OnInit, OnDestroy, AfterViewChecked {
     }
   }
 
+  // Within 100 px of the end of the list: only then does a new message auto-scroll (so reading history is not interrupted).
   private isNearBottom(): boolean {
     const el = this.messagesContainer?.nativeElement;
     if (!el) return true;
@@ -142,6 +152,7 @@ export class GroupChatComponent implements OnInit, OnDestroy, AfterViewChecked {
       await this.groupsService.sendMessage(this.groupId, text);
       this.messageText.set('');
       this.shouldScrollToBottom = true;
+      // 5 s between messages; the service enforces its own cooldown too (CooldownError below)
       this.startCooldown(5);
     } catch (e) {
       if (e instanceof CooldownError) {
@@ -194,6 +205,8 @@ export class GroupChatComponent implements OnInit, OnDestroy, AfterViewChecked {
     }
   }
 
+  // Inserts a row into the reports table for the admin panel. The catch below also hides a real failure: the
+  // report is then lost and the message is not marked as reported.
   async reportMessage(msg: GroupMessage): Promise<void> {
     const id = msg.id;
     if (this.reportedIds().has(id)) return;

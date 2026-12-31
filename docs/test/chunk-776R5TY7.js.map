@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["src/app/map/core/utils/share.util.ts"],
+  "sourcesContent": ["/**\n * Opens the phone's share sheet with a short message and a link (WhatsApp, Instagram, Messages...).\n * Without one (most computers), copies the message and the link instead.\n */\nexport async function shareLink(d: { title: string; text: string; url: string }): Promise<'shared' | 'copied' | 'cancelled' | 'failed'> {\n  if (navigator.share) {\n    try {\n      await navigator.share(d);\n      return 'shared';\n    } catch (e) {\n      if ((e as DOMException)?.name === 'AbortError') return 'cancelled';\n    }\n  }\n  try {\n    await navigator.clipboard.writeText(`${d.text} ${d.url}`);\n    return 'copied';\n  } catch {\n    return 'failed';\n  }\n}\n\n/** Copies text to the clipboard; false when the browser refused (no permission, not a secure page, no clipboard). */\nexport async function copyText(text: string): Promise<boolean> {\n  try {\n    await navigator.clipboard.writeText(text);\n    return true;\n  } catch {\n    return false;\n  }\n}\n"],
+  "mappings": ";;;;;AAIA,SAAsB,UAAU,GAA+C;;AAC7E,QAAI,UAAU,OAAO;AACnB,UAAI;AACF,cAAM,UAAU,MAAM,CAAC;AACvB,eAAO;MACT,SAAS,GAAG;AACV,YAAK,GAAoB,SAAS;AAAc,iBAAO;MACzD;IACF;AACA,QAAI;AACF,YAAM,UAAU,UAAU,UAAU,GAAG,EAAE,IAAI,IAAI,EAAE,GAAG,EAAE;AACxD,aAAO;IACT,QAAQ;AACN,aAAO;IACT;EACF;;AAGA,SAAsB,SAAS,MAAY;;AACzC,QAAI;AACF,YAAM,UAAU,UAAU,UAAU,IAAI;AACxC,aAAO;IACT,QAAQ;AACN,aAAO;IACT;EACF;;",
+  "names": []
+}

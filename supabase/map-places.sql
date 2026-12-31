@@ -45,7 +45,7 @@ INSERT INTO public.places (slug, title, lat, lon) VALUES
   ('migra-l-ferha', 'Miġra l-Ferħa', 35.87498389580119, 14.341744699003474),
   ('mini-inland-sea', 'Mini Inland Sea', 35.82613626289459, 14.433511144031606),
   ('mistra-bay', 'Mistra Bay', 35.957417736969006, 14.391039725356249),
-  ('munxar-path', 'Munxar Path', 35.850134841767456, 14.56897423289742),
+  ('munxar-path', 'Munxar Window', 35.850134841767456, 14.56897423289742),
   ('natural-window', 'Natural Window', 36.00631138767528, 14.347281410906533),
   ('paradise-bay', 'Paradise Bay', 35.98227580320132, 14.332826579817256),
   ('popeye-village', 'Popeye Village', 35.960651, 14.341693),

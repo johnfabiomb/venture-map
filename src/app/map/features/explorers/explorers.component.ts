@@ -1,3 +1,9 @@
+// Route /malta/explorers (public, prerendered shell): the Latest feed and the Rankings board. The tab,
+// period and Mates filter live in the URL (?tab=rankings&period=all&who=mates), so every view is a
+// shareable link and the browser Back button works. Reads through CommunityService: community_feed
+// (RPC, 30 newest posts per page, optionally only my Malta Mates'), get_leaderboard (top 50, month or
+// all time) and top_duos (best Malta Mate pairs). Writes: like, delete (own, or any as admin) and
+// report. A guest can read everything; every action opens the sign-in prompt first.
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { DecimalPipe, isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -115,6 +121,7 @@ export class ExplorersComponent implements OnInit {
       const items = await this.community.feed(undefined, who === 'mates');
       if (this.feedWho !== who) return;
       this.feed.set(items);
+      // 30 is the page size community_feed is asked for: a full page means there may be more.
       this.feedMore.set(items.length >= 30);
       this.feedState.set('ready');
     } catch {

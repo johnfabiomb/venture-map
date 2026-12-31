@@ -1,11 +1,21 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+// Centred dialog card on a dark backdrop (z-index 9999) with an optional close button. Used by map-root
+// (profile card), edit-profile-modal, levels-modal, me-page (sign-out notice) and the groups screens; the
+// booking platform has its own modal (booking/ui/modal). Content is projected; a tap on the backdrop or the
+// close button only emits closeRequested, the parent decides whether to close. No data.
+// A real dialog for keyboards and screen readers: role="dialog", aria-modal, a name (`label`), Escape asks to close, focus moves
+// into the card on open and back to where it was on close. The backdrop is moved to <body> (appOnTop), so a dialog opened inside
+// the map panel is not under the tab bar.
+import { AfterViewInit, Component, ElementRef, EventEmitter, HostListener, Input, OnDestroy, Output, ViewChild } from '@angular/core';
+import { OnTopDirective } from '@map/ui/on-top/on-top.directive';
 
 @Component({
   selector: 'app-modal',
   standalone: true,
+  imports: [OnTopDirective],
   template: `
-    <div class="am-backdrop" (click)="close()">
-      <div class="am-card" [style.maxWidth]="maxWidth" (click)="$event.stopPropagation()">
+    <div class="am-backdrop" appOnTop (click)="close()">
+      <div #card class="am-card" role="dialog" aria-modal="true" [attr.aria-label]="label || null" tabindex="-1"
+        [style.maxWidth]="maxWidth" (click)="$event.stopPropagation()">
         @if (showClose) {
           <button class="am-close" (click)="close()" aria-label="Close">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -32,6 +42,7 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
     }
 
     .am-card {
+      outline: none;
       background: var(--color-bg);
       border-radius: 22px;
       padding: 28px 24px 24px;
@@ -71,11 +82,26 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
     }
   `],
 })
-export class AppModalComponent {
+export class AppModalComponent implements AfterViewInit, OnDestroy {
   @Input() maxWidth = '380px';
   @Input() showClose = true;
+  /** What a screen reader announces for the dialog ("Edit profile"). */
+  @Input() label = '';
   @Output() closeRequested = new EventEmitter<void>();
+  @ViewChild('card') private card?: ElementRef<HTMLElement>;
+  private returnFocus: HTMLElement | null = null;
 
+  ngAfterViewInit(): void {
+    if (typeof document === 'undefined') return;
+    this.returnFocus = document.activeElement as HTMLElement | null;
+    this.card?.nativeElement.focus({ preventScroll: true });
+  }
+
+  ngOnDestroy(): void {
+    this.returnFocus?.focus?.({ preventScroll: true });
+  }
+
+  @HostListener('document:keydown.escape')
   close(): void {
     this.closeRequested.emit();
   }

@@ -15,10 +15,12 @@
 <!-- Image gallery (only rendered when provider has images) -->
 <app-image-gallery
   *ngIf="provider.images?.length"
-  [src]="provider.images!">
+  [src]="provider.images!"
+  [label]="provider.name">
 </app-image-gallery>
 
 <!-- Description -->
+<!-- innerHTML below goes through Angular's sanitizer; the text comes from the bundled providers.json. -->
 <div class="provider-desc" [innerHTML]="provider.description"></div>
 
 <!-- Highlights -->

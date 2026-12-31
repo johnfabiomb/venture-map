@@ -1,3 +1,5 @@
+// Shared string "enums" (a const object plus a type of the same name) used by models, services and templates.
+// Difficulty comes from locations.json; UserRole, GroupRole and GroupStatus mirror CHECK constraints in the database.
 // ── Difficulty ────────────────────────────────────────────────────────────────
 export const Difficulty = { Easy: 'easy', Moderate: 'moderate', Hard: 'hard' } as const;
 export type Difficulty = typeof Difficulty[keyof typeof Difficulty];

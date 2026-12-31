@@ -1,3 +1,6 @@
+// Typo-tolerant place search for the map search box and list: every typed word must match the title (or another name the
+// place goes by, `aka`), area or kind of place.
+// The index of normalised words is built once per locations array (WeakMap cache). Pure and offline.
 import { Location } from '@map/core/models';
 import { normalizeForSearch } from '@map/core/utils/location-filter.util';
 
@@ -16,7 +19,8 @@ const TAG_WORDS: Record<string, string[]> = {
   'comino': ['comino'],
 };
 
-interface Indexed { location: Location; title: string; titleWords: string[]; words: string[]; }
+/** `names`: the title and the other names people know the place by (`aka`, "Wied Babu"), all scored as the title. */
+interface Indexed { location: Location; names: string[]; titleWords: string[]; words: string[]; }
 
 const cache = new WeakMap<readonly Location[], Indexed[]>();
 
@@ -24,11 +28,11 @@ function index(locations: readonly Location[]): Indexed[] {
   let built = cache.get(locations);
   if (!built) {
     built = locations.map(location => {
-      const title = normalizeForSearch(location.title);
-      const titleWords = title.split(/[^a-z0-9]+/).filter(Boolean);
+      const names = [location.title, ...(location.aka ?? [])].map(normalizeForSearch);
+      const titleWords = names.flatMap(n => n.split(/[^a-z0-9]+/)).filter(Boolean);
       const area = normalizeForSearch(location.locality ?? '').split(/[^a-z0-9]+/).filter(Boolean);
       const tags = location.tags.flatMap(t => TAG_WORDS[t] ?? [t]);
-      return { location, title, titleWords, words: [...titleWords, ...area, ...tags] };
+      return { location, names, titleWords, words: [...titleWords, ...area, ...tags] };
     });
     cache.set(locations, built);
   }
@@ -61,6 +65,7 @@ function editsApart(a: string, b: string, max: number): number {
 }
 
 /** How many typing mistakes a typed word may carry: none when short, two once it is long. */
+// Typo budget by word length: 0 below 4 letters, 1 at 4, 2 from 5.
 const allowedEdits = (q: string) => (q.length >= 5 ? 2 : q.length >= 4 ? 1 : 0);
 
 /** How well one typed word matches one word of the place: 0 is no match. */
@@ -98,8 +103,8 @@ export function searchLocations(locations: readonly Location[], query: string, l
       score += inTitle ? inTitle * 2 : anywhere;
     }
     if (!all) continue;
-    if (item.title.startsWith(phrase)) score += 6;
-    else if (item.title.includes(phrase)) score += 3;
+    if (item.names.some(n => n.startsWith(phrase))) score += 6;
+    else if (item.names.some(n => n.includes(phrase))) score += 3;
     scored.push({ location: item.location, score });
   }
   return scored

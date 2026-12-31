@@ -1,3 +1,7 @@
+// In-app notifications (unread badge in the tab bar, /malta/notifications). Loads the last 50 through the RPC get_my_notifications
+// when a person is signed in, marks them read through mark_notification_read / mark_all_notifications_read, and listens to
+// inserts on the notifications table over Supabase realtime. Level-ups are written by createLevelUpNotification
+// (RPC create_system_notification). Nothing is cached locally: the list is cleared on sign-out.
 import { Injectable, PLATFORM_ID, computed, effect, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { supabase } from '@map/core/config/supabase.config';
@@ -21,6 +25,7 @@ export interface AppNotification {
   read_at: string | null;
 }
 
+// Icon per notification type, used by the notifications page.
 export const NOTIF_ICONS: Record<AppNotification['type'], IconName> = {
   info:         'bell',
   level_up:     'award',
@@ -43,6 +48,7 @@ export class NotificationService {
   readonly unreadCount   = computed(() => this.notifications().filter(n => !n.is_read).length);
   readonly loaded        = signal(false);
 
+  // Re-runs when sign-in state changes. user() gets a new object on every token refresh but isLoggedIn() stays true, so a refresh does not reload.
   constructor() {
     // Auto-load when user logs in, clear when they log out
     effect(() => {
@@ -54,6 +60,7 @@ export class NotificationService {
     });
   }
 
+  // A failed RPC (error) is silent: the list stays as it was and loaded becomes true, so a network error looks like "no notifications".
   async load(): Promise<void> {
     if (!isPlatformBrowser(this.platformId) || !this.authService.isLoggedIn()) return;
     const { data, error } = await supabase.rpc('get_my_notifications', { p_limit: 50 });
@@ -62,6 +69,7 @@ export class NotificationService {
     void this.subscribeRealtime();
   }
 
+  // Optimistic: the local list is marked read even when the RPC failed (its error is not checked).
   async markRead(id: string): Promise<void> {
     await supabase.rpc('mark_notification_read', { p_notification_id: id });
     this.notifications.update(list =>
@@ -77,6 +85,8 @@ export class NotificationService {
     );
   }
 
+  // Called by UserDataService when the level rises. The body is HTML (the notifications page renders it with [innerHTML], through Angular's sanitizer).
+  // The RPC only lets a person write to their own inbox.
   async createLevelUpNotification(level: LevelDefinition): Promise<void> {
     const user = this.authService.user();
     if (!user) return;
@@ -95,6 +105,7 @@ export class NotificationService {
     this.loaded.set(false);
   }
 
+  // `subscribing` and the userId re-check after the await stop two overlapping calls, and a sign-out in between, from leaving a channel behind.
   private async subscribeRealtime(): Promise<void> {
     if (this.channel || this.subscribing) return;
     const userId = this.authService.user()?.id;

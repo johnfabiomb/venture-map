@@ -1,3 +1,5 @@
+// Paints the shareable Malta Passport story picture (1080x1920 JPEG) on a canvas for the passport page. Uses story-canvas.util.ts.
+// Reads only what the caller passes in; images must be same-site or CORS-enabled so the canvas can be exported.
 import { CHARCOAL, FONT, GOLD, H, SOFT, W, fit, heroFade, kicker, loadImage, ringedAvatar, stampRow, storyCanvas, text, toJpeg } from '@map/core/utils/story-canvas.util';
 
 /** What the passport picture shows. */
@@ -7,6 +9,8 @@ export interface PassportCardData {
   levelLine: string;
   visited: number;
   thirtyDone: number;
+  /** The year of the 30 Places list thirtyDone counts. */
+  thirtyYear: number;
   stamps: string[];
   hero: string | null;
   footer: string;
@@ -43,7 +47,7 @@ export async function renderPassportCard(d: PassportCardData): Promise<Blob> {
     text(ctx, d.visited === 1 ? 'place explored in Malta' : 'places explored in Malta', W / 2, 1400, `700 46px ${FONT}`, '#fff');
   }
   if (d.thirtyDone > 0) {
-    text(ctx, `${d.thirtyDone} of the 30 places to visit in Malta 2026`, W / 2, 1462, `600 36px ${FONT}`, GOLD);
+    text(ctx, `${d.thirtyDone} of the 30 places to visit in Malta ${d.thirtyYear}`, W / 2, 1462, `600 36px ${FONT}`, GOLD);
   }
 
   // A row of stamps: the places, round, the last one counting the rest.

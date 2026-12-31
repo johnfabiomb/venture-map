@@ -1,4 +1,14 @@
+// Titles, descriptions, canonical URLs, share images and noindex flags for every static page of the map app. SeoService.setPage(key)
+// copies one entry into the page head. Place, partner and experience pages build theirs from data in seo.service.ts.
+// The number of places is counted from locations.json (PLACE_COUNT), so adding a place updates every text; "2026" is still
+// typed by hand and must change with the series year. Prerendered pages (prerender-routes.txt) carry
+// these tags in their HTML; every other route gets them only after Angular starts.
+import { locations } from '@assets/locations.json';
+import type { TopPlacesYear } from '@map/pages/top-places/top-places.year';
+
 export const BASE_URL = 'https://johnfabiomb.com';
+/** How many places the map shows, for the texts that quote it. */
+export const PLACE_COUNT = locations.length;
 export const DEFAULT_IMAGE = `${BASE_URL}/assets/og-malta.jpg`;
 
 export interface SeoConfig {
@@ -12,36 +22,42 @@ export interface SeoConfig {
 }
 
 export type SeoPage =
-  | 'map' | 'list' | 'deals' | 'events' | 'pay' | 'pay-success' | 'plan'
+  | 'map' | 'list' | 'deals' | 'events' | 'pay' | 'plan' | 'admin'
   | 'privacy' | 'cookies' | 'about' | 'contact' | 'groups' | 'explorers' | 'passport' | 'wrapped' | 'together' | 'trip' | 'spot' | 'add-spot' | 'notifications' | 'me' | 'saved' | 'not-found';
 
-export const DEFAULT_SEO: SeoConfig = {
-  title: 'Malta Map - Hidden Gems, Caves & Secret Spots | Free Interactive Map',
-  desc: "Discover Malta's best hidden gems, secret caves, beaches and historical sites with the free Malta Map by John Montaño. 69 places with routes, photos, reviews from explorers and partner deals.",
-  url: `${BASE_URL}/`,
-  image: DEFAULT_IMAGE,
-  imageAlt: 'Interactive map of Malta showing hidden gems and secret spots',
-  keywords: 'Malta hidden gems, Malta caves, Malta beaches, Malta secret spots, Malta hiking, explore Malta, Malta interactive map, Gozo hidden spots, Malta travel guide, Malta deals, Malta water sports',
+// The 30 Places pages, one per year. Only the current list (top-places.year.ts) is indexed and in the sitemap; an older
+// one stays reachable for old links but asks search engines to drop it, so the two never compete for the same searches.
+export const TREND_SEO: Record<TopPlacesYear, SeoConfig> = {
+  2027: {
+    title: "30 Best Places to Visit in Malta (2027) · Explorer's Guide",
+    desc: "30 places to visit in Malta in 2027: sea caves, cliff walks, quiet bays, old cities and Comino's coast, picked by John Montaño and pinned on a free map.",
+    url: `${BASE_URL}/malta/30-places-2027/`,
+    image: `${BASE_URL}/assets/og-30-places-2027.jpg`,
+    imageAlt: '30 places to visit in Malta, 2027 edition, by John Montaño',
+    keywords: 'places to visit in Malta, best places Malta 2027, things to do in Malta 2027, top 30 Malta, Malta bucket list, Malta hidden gems, Malta travel guide, Malta sea caves, Comino caves, Gozo places to visit, Malta cliff walks, what to see in Malta',
+  },
+  2026: {
+    title: "30 Best Places to Visit in Malta (2026) · Explorer's Guide",
+    desc: "Explore 30 of Malta's most breathtaking places: sea caves, cliff trails, remote valleys and secret coastlines most tourists never find. A firsthand bucket list by John Montaño.",
+    url: `${BASE_URL}/malta/30-places-2026/`,
+    image: `${BASE_URL}/assets/og-30-places-2026.jpg`,
+    imageAlt: '30 places to visit in Malta, 2026 edition, by John Montaño',
+    keywords: 'places to visit in Malta, best places Malta 2026, Malta bucket list, Malta hidden gems, Malta travel guide, Malta sea caves, Malta cliff walks, Gozo hidden spots, Malta hiking trails, what to see in Malta, Malta must see, Malta off the beaten path',
+    noindex: true,
+  },
 };
 
-export const TREND_SEO: SeoConfig = {
-  title: "30 Best Places to Visit in Malta (2026) · Explorer's Guide",
-  desc: "Explore 30 of Malta's most breathtaking places: sea caves, cliff trails, remote valleys and secret coastlines most tourists never find. A firsthand bucket list by John Montaño.",
-  url: `${BASE_URL}/malta/30-places-2026/`,
-  image: `${BASE_URL}/assets/og-30-places-2026.jpg`,
-  imageAlt: '30 places to visit in Malta, 2026 edition, by John Montaño',
-  keywords: 'places to visit in Malta, best places Malta 2026, Malta bucket list, Malta hidden gems, Malta travel guide, Malta sea caves, Malta cliff walks, Gozo hidden spots, Malta hiking trails, what to see in Malta, Malta must see, Malta off the beaten path',
-};
-
+// One entry per SeoPage key. "plan" waits for the route builder (FEATURES.ROUTE_BUILDER, off). Groups (and groups/:id) are retired
+// with FEATURES.GROUPS, so their pages never render.
 export const PAGE_SEO: Record<SeoPage, SeoConfig> = {
   map: {
     title: 'Malta Map - Hidden Gems, Caves & Secret Spots | Free Interactive Map',
-    desc: "Discover Malta's best hidden gems, secret caves, beaches and historical sites with the free Malta Map by John Montaño. 69 places with routes, photos, reviews from explorers and partner deals.",
+    desc: `Discover Malta's best hidden gems, secret caves, beaches and historical sites with the free Malta Map by John Montaño. ${PLACE_COUNT} places with routes, photos, reviews from explorers and partner deals.`,
     url: `${BASE_URL}/malta/`,
   },
   list: {
     title: 'All Places in Malta & Gozo · Malta Map',
-    desc: 'Browse 69 hidden gems, caves, beaches and historical sites across Malta, Gozo and Comino. Search, filter by type, or sort by what is nearest to you.',
+    desc: `Browse ${PLACE_COUNT} hidden gems, caves, beaches and historical sites across Malta, Gozo and Comino. Search, filter by type, or sort by what is nearest to you.`,
     url: `${BASE_URL}/malta/list/`,
   },
   deals: {
@@ -57,17 +73,20 @@ export const PAGE_SEO: Record<SeoPage, SeoConfig> = {
   plan: {
     title: 'Route Builder · Malta Map',
     desc: "Plan your perfect route across Malta's hidden gems. Build a custom route connecting caves, beaches and historical sites curated by John Montaño.",
-    url: `${BASE_URL}/plan/`,
+    url: `${BASE_URL}/malta/plan/`,
   },
+  // A payment link for a client John sends himself, not a page for search: noindex (it stays prerendered so it opens at once),
+  // and Analytics leaves /pay out too (UNTRACKED in analytics.service.ts).
   pay: {
     title: 'Payment · John Montaño',
     desc: 'Secure payment page for content creation services by John Montaño. Pay safely via Stripe.',
     url: `${BASE_URL}/pay/`,
+    noindex: true,
   },
-  'pay-success': {
-    title: 'Payment Confirmed · John Montaño',
-    desc: 'Your payment has been confirmed. Book your slot with John Montaño.',
-    url: `${BASE_URL}/pay/success/`,
+  admin: {
+    title: 'Admin · Malta Map',
+    desc: 'Moderation for the Malta Map.',
+    url: `${BASE_URL}/malta/admin/`,
     noindex: true,
   },
   privacy: {
@@ -82,7 +101,7 @@ export const PAGE_SEO: Record<SeoPage, SeoConfig> = {
   },
   about: {
     title: 'About · Malta Map',
-    desc: 'The Malta Map is an original travel guide by John Montaño: 69 hidden gems, sea caves, trails and partner deals across Malta and Gozo.',
+    desc: `The Malta Map is an original travel guide by John Montaño: ${PLACE_COUNT} hidden gems, sea caves, trails and partner deals across Malta and Gozo.`,
     url: `${BASE_URL}/about/`,
   },
   contact: {

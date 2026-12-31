@@ -12,6 +12,7 @@
     </div>
   </header>
 
+  <!-- Latest tab: this week's quest, the Everyone / Mates filter, then the feed (photos, reviews, new spots, spot photos) -->
   @if (view() === 'latest') {
     <app-quest-card />
     <div class="ex-periods" role="group" aria-label="Whose posts">
@@ -123,6 +124,7 @@
       }
     }
   } @else {
+    <!-- Rankings tab: month / all time switch, my own rank, the best Malta Mate pairs, then the top 50 board -->
     <div class="ex-periods">
       <button type="button" [class.on]="period() === 'month'" (click)="setPeriod('month')">This month</button>
       <button type="button" [class.on]="period() === 'all'" (click)="setPeriod('all')">All time</button>
@@ -132,6 +134,7 @@
       <button type="button" class="ex-me" (click)="levelsModal.open()">
         <span>
           @if (myRank(); as r) { You're <strong>#{{ r.rank }}</strong> {{ period() === 'month' ? 'this month' : 'of all time' }} }
+          @else if (board().length >= 50) { Not in the top 50 yet. Every photo and visit moves you up }
           @else { Earn XP to get on the board }
         </span>
         <span class="ex-me__how">How to earn XP <app-icon name="forward" [size]="13" /></span>
@@ -147,10 +150,10 @@
               <li class="ex-duo">
                 <span class="ex-rank ex-rank--{{ d.rank <= 3 ? d.rank : 'n' }}">{{ d.rank }}</span>
                 <span class="ex-duo__faces">
-                  <a routerLink="/malta/passport" [queryParams]="{ id: d.a.id }" [attr.aria-label]="d.a.name + 's Malta Passport'">
+                  <a routerLink="/malta/passport" [queryParams]="{ id: d.a.id }" [attr.aria-label]="d.a.name + '\'s Malta Passport'">
                     <app-user-avatar [photoURL]="d.a.photo ?? ''" [displayName]="d.a.name" [level]="d.a.level" size="md" [clickable]="false" />
                   </a>
-                  <a routerLink="/malta/passport" [queryParams]="{ id: d.b.id }" [attr.aria-label]="d.b.name + 's Malta Passport'">
+                  <a routerLink="/malta/passport" [queryParams]="{ id: d.b.id }" [attr.aria-label]="d.b.name + '\'s Malta Passport'">
                     <app-user-avatar [photoURL]="d.b.photo ?? ''" [displayName]="d.b.name" [level]="d.b.level" size="md" [clickable]="false" />
                   </a>
                 </span>

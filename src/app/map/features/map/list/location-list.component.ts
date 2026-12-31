@@ -1,3 +1,10 @@
+/**
+ * LocationListComponent: the Places tab at /malta/list. Lists all bundled places (assets/
+ * locations.json) with a text search, filter chips (location-filter.util), three sorts and, when
+ * FEATURES.PROMOTIONS is on, a deals banner and experience cards between places. Reads
+ * CommunityService.ratings() (loaded here) and MapBridgeService.lastGps; writes bridge.reportGps
+ * after "Near me". Navigates to /malta/locations/:slug?backTo=list. No localStorage.
+ */
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -19,6 +26,7 @@ import { isDiscountValid } from '@map/core/utils/provider.utils';
 import { getAllExperiences, getExperiencePins, resolveExperienceDiscount } from '@map/core/utils/experience.utils';
 import { FEATURES } from '../../../feature-flags';
 
+// Row kinds in the list: places, and (when PROMOTIONS is on) experience cards interleaved after every 4th place.
 type SortMode = 'distance' | 'rating' | 'alpha';
 type ExperienceEntry = { experience: Experience; provider: Provider };
 type LocationItem = { type: 'location'; data: Location; area: string; distance: string | null; rating: PlaceRating | null };
@@ -30,6 +38,7 @@ const SORTS: { id: SortMode; label: string }[] = [
   { id: 'alpha',    label: 'A-Z' },
 ];
 
+// Under 1 km as metres, under 10 km with one decimal, else whole km.
 function formatDistance(km: number): string {
   return km < 1 ? `${Math.round(km * 1000)} m` : `${km < 10 ? km.toFixed(1) : Math.round(km)} km`;
 }
@@ -60,6 +69,7 @@ export class LocationListComponent implements OnInit {
   readonly bridge             = inject(MapBridgeService);
 
   readonly activeFilter = signal<FilterId | null>(null);
+  // Opens sorted by distance only when the map already has a GPS fix (the map's own tracker starts at load), else by rating.
   readonly sortMode     = signal<SortMode>(this.bridge.lastGps() ? 'distance' : 'rating');
   readonly searchQuery  = signal('');
   /** Asking the phone for a position, after the visitor tapped Near me (never before). */
@@ -83,6 +93,7 @@ export class LocationListComponent implements OnInit {
     )
   );
 
+  // Order: a typed search keeps its match order; otherwise Near me (needs a fix), A-Z, or Top rated (explorer ratings first, then the editorial rating).
   readonly filteredLocations = computed(() => {
     const q = this.searchQuery().trim();
     const filter = this.activeFilter();
@@ -152,6 +163,7 @@ export class LocationListComponent implements OnInit {
     ? this.activeExperiences().length
     : this.filteredLocations().length);
 
+  // Panel mode: the map keeps showing experience pins while the list is open. Loads CommunityService ratings; a tap on a pin opens the place with backTo=list.
   ngOnInit(): void {
     this.seo.setPage('list');
 

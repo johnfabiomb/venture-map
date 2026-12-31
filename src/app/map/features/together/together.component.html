@@ -47,12 +47,12 @@
 
           <div class="tg-body" [class.tg-body--bare]="!picture()">
             <div class="tg-faces">
-              <a routerLink="/malta/passport" [queryParams]="{ id: t.tagger.id }" [attr.aria-label]="t.tagger.name + 's Malta Passport'">
+              <a routerLink="/malta/passport" [queryParams]="{ id: t.tagger.id }" [attr.aria-label]="t.tagger.name + '\'s Malta Passport'">
                 <app-user-avatar [photoURL]="t.tagger.photo ?? ''" [displayName]="t.tagger.name" [level]="t.tagger.level" [isAdmin]="t.tagger.admin" size="lg" [clickable]="false" />
               </a>
               <span class="tg-faces__and"><app-icon name="plus" [size]="14" [stroke]="2.6" /></span>
               @if (t.tagged; as m) {
-                <a routerLink="/malta/passport" [queryParams]="{ id: m.id }" [attr.aria-label]="m.name + 's Malta Passport'">
+                <a routerLink="/malta/passport" [queryParams]="{ id: m.id }" [attr.aria-label]="m.name + '\'s Malta Passport'">
                   <app-user-avatar [photoURL]="m.photo ?? ''" [displayName]="m.name" [level]="m.level" [isAdmin]="m.admin" size="lg" [clickable]="false" />
                 </a>
               } @else {

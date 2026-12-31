@@ -1,3 +1,4 @@
+// AppUser is not imported anywhere (dead). The live user is Supabase's User plus the signals of UserDataService.
 import type { UserRole } from '@map/core/models/enums';
 
 export interface AppUser {

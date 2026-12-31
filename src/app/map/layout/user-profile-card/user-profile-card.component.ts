@@ -1,3 +1,5 @@
+// Used only by map-root.component, inside app-modal, when ProfileModalService.current() is set (a tap on
+// someone's avatar). Pure display: every value arrives as an @Input; no services, no storage.
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { DecimalPipe, NgIf } from '@angular/common';
 import { UserAvatarComponent } from '@map/ui/user-avatar/user-avatar.component';

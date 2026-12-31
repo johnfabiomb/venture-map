@@ -1,3 +1,5 @@
+// Shape of one entry of src/assets/locations.json (the places on the map) and of its optional walking routes.
+// `hidden: true` means "hidden gem" (badge), not "not shown".
 import type { Difficulty, MapPointType } from '@map/core/models/enums';
 import type { IconName } from '@map/ui/icon/icon.component';
 
@@ -32,6 +34,8 @@ export interface Location {
   lat: number;
   url?: string;
   keywords?: string;
+  /** Other names people search for ("Wied Babu" for Babu Valley): in the page title, keywords and the map's search. */
+  aka?: string[];
   rating?: number;
   images?: string[];
   mapPoints?: MapPoint[];

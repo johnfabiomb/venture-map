@@ -1,3 +1,4 @@
+// Default Angular CLI scaffold, never adapted: it puts the standalone MapComponent in `declarations`, which Angular rejects (tests were not run in this audit).
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { MapComponent } from './map.component';

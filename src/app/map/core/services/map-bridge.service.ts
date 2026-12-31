@@ -1,4 +1,8 @@
-import { computed, ElementRef, inject, Injectable, PLATFORM_ID, signal } from '@angular/core';
+// Shared state between the one persistent map (MapShellComponent) and the pages that swap inside its panel. It is NOT root-provided:
+// MapShellComponent lists it in `providers`, so only the pages under the shell (routes inside "malta" with the shell) can inject it.
+// Pages call one of the enter*Mode presets, then set signals; the map reads them. Map taps come back through the Subjects.
+// Pure in-memory state: no storage, no network. The only data it reads is the bundled locations.json (for the Nearby list).
+import { computed, ElementRef, inject, Injectable, OnDestroy, PLATFORM_ID, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { Subject } from 'rxjs';
 import { Experience, EventVenuePin, Location, MapPoint, MapSpot, Provider } from '@map/core/models';
@@ -43,7 +47,6 @@ interface MapRef {
   setRoute?(points: MapPoint[]): void;
   drawAllRoutes?(): void;
   closeLocation?(): void;
-  resetToMalta?(): void;
   fitVisiblePins?(padding?: number[]): void;
 }
 
@@ -55,7 +58,7 @@ interface MapRef {
  * to map events via Subjects. The shell registers its ViewChild refs after init.
  */
 @Injectable()
-export class MapBridgeService {
+export class MapBridgeService implements OnDestroy {
   private readonly platformId = inject(PLATFORM_ID);
   private getPanelEl?: () => ElementRef<HTMLDivElement> | undefined;
   private mapRef?: MapRef;
@@ -66,6 +69,10 @@ export class MapBridgeService {
     () => this.mapRef,
     this.platformId,
   );
+
+  ngOnDestroy(): void {
+    this.panel.dispose();
+  }
 
   // ── Map inputs (children write, shell binds to <app-map>) ──
   readonly filters          = signal<string[]>([]);
@@ -176,7 +183,6 @@ export class MapBridgeService {
   refitRoute():                        void { this.mapRef?.refitRoute?.(); }
   setRoute(points: MapPoint[]):        void { this.mapRef?.setRoute?.(points); }
   drawAllRoutes():                     void { this.mapRef?.drawAllRoutes?.(); }
-  resetToMalta():                      void { this.mapRef?.resetToMalta?.(); }
   closeLocation(): void { this.mapRef?.closeLocation?.(); }
   updateSize():    void { this.mapRef?.updateSize?.(); }
   /** Frame the currently-visible pins. Deferred so the map's inputs reflect the new layer first. */
@@ -191,6 +197,7 @@ export class MapBridgeService {
     this.panel.expand();
   }
 
+  // No caller anywhere (grep toggleMinimize): dead code.
   toggleMinimize(): void {
     if (this.panel.minimized()) {
       this.panel.expand();        // header-only → partial
@@ -206,6 +213,7 @@ export class MapBridgeService {
   // a dozen bridge signals individually.
 
   /** /malta — map + filter bar, panel closed. Layer pins are owned by the explore effect. */
+  // The first parameter is not used: the explore page sets the promo and event pins itself, through its own effect.
   enterExploreMode(_providers: Provider[], backBtn: BackButton | null = null): void {
     this.filters.set([]);
     this.selectedLocation.set(null);

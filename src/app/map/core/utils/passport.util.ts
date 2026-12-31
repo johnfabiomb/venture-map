@@ -1,3 +1,6 @@
+// Builds the three shareable links of the map (passport, trip list, tag) from the fixed site address, and reads a trip list back.
+// Used by the passport, saved-places, trip and together pages and by user-data.service (referralLink). The tokens in these URLs
+// (?t= on /malta/together/) are sent to Google Analytics as part of page_location (see analytics.service.ts).
 import { BASE_URL } from '@map/core/services/seo.config';
 
 /**

@@ -1,3 +1,9 @@
+/**
+ * MapSearchComponent: the full-screen search dialog opened from the filter bar's Search pill.
+ * Reads the bundled assets/locations.json and MapBridgeService.lastGps (for distances); writes an
+ * analytics event (search_select). A tap or Enter navigates to /malta/locations/:slug. Closes on
+ * backdrop tap, the close button or Escape.
+ */
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, inject, output, signal, viewChild, afterNextRender } from '@angular/core';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -8,9 +14,10 @@ import { AnalyticsService } from '@map/core/services/analytics.service';
 import { searchLocations } from '@map/core/utils/location-search.util';
 import { formatArea } from '@map/core/utils/location-filter.util';
 import { haversineKm } from '@map/core/utils/geo.utils';
-import { topPlaceNumber } from '@map/pages/top-places/top-places.data';
+import { CURRENT_TOP_YEAR, topPlaceNumber } from '@map/pages/top-places/top-places.data';
 import { IconComponent } from '@map/ui/icon/icon.component';
 
+// Search runs over the bundled places only (assets/locations.json): no server call.
 const ALL = locations as Location[];
 /** Shown before anything is typed: the series people arrive looking for. */
 const SUGGESTED = ALL.filter(l => topPlaceNumber(l.id) !== null)
@@ -39,7 +46,7 @@ interface Row { location: Location; area: string; km: string | null; }
       </label>
 
       @if (!query().trim()) {
-        <p class="ms__label">30 Places 2026</p>
+        <p class="ms__label">30 Places {{ topPlacesYear }}</p>
       }
       @if (rows().length) {
         <ul class="ms__list" role="listbox">
@@ -95,6 +102,7 @@ interface Row { location: Location; area: string; km: string | null; }
   `],
 })
 export class MapSearchComponent {
+  readonly topPlacesYear = CURRENT_TOP_YEAR;
   readonly closed = output<void>();
 
   private readonly router    = inject(Router);
@@ -105,6 +113,7 @@ export class MapSearchComponent {
   readonly query  = signal('');
   readonly active = signal(0);
 
+  // Typed query: up to 12 matches ranked by searchLocations. Empty query: the first six 30 Places entries. Distance shows only when the map already has a GPS fix (bridge.lastGps).
   readonly rows = computed<Row[]>(() => {
     const q = this.query().trim();
     const found = q ? searchLocations(ALL, q, 12) : SUGGESTED;

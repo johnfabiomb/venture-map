@@ -74,7 +74,7 @@
   input, textarea {
     box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-xl);
     font: inherit; font-size: 16px; font-weight: 400; line-height: 1.4; color: var(--color-text-base); background: var(--color-bg);
-    &:focus { outline: none; border-color: var(--color-primary); }
+    &:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-shadow); }
   }
   input { min-height: 44px; }
   textarea { resize: vertical; }

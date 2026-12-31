@@ -1,3 +1,7 @@
+// Share button used on place, spot, provider, experience, group and trip screens. Opens the phone's
+// share sheet (navigator.share) when there is one, otherwise copies the link and shows "Copied!"
+// for 2.5 s. Emits `shared` once the share or copy succeeded so the parent can log it. Writes to
+// the clipboard only: no database access.
 import { Component, EventEmitter, HostBinding, Input, OnDestroy, Output, PLATFORM_ID, inject } from '@angular/core';
 import { CommonModule, DOCUMENT, isPlatformBrowser } from '@angular/common';
 
@@ -96,6 +100,8 @@ export class ShareButtonComponent implements OnDestroy {
       this.document.body.removeChild(el);
       onCopied();
     };
+    // No Clipboard API (old browser, plain http): `?.` yields undefined and `?? fallback()` runs;
+    // a refused write (permission) falls back through .catch.
     navigator.clipboard?.writeText(this.url).then(onCopied).catch(fallback) ?? fallback();
   }
 

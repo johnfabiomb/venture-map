@@ -1,8 +1,8 @@
 <div id="ol-map" class="map-container">
-  <button class="compass-btn" [class.active]="compassMode || isRotated" (click)="toggleCompass()" title="Compass mode">
+  <button class="compass-btn" [class.active]="compassMode || isRotated" (click)="toggleCompass()" title="Compass mode" aria-label="Compass mode" [attr.aria-pressed]="compassMode">
     <i class="fa fa-compass"></i>
   </button>
-  <button class="locate-btn" [class.has-gps]="tracker?.hasGps ?? false" (click)="locateMe()" title="My location">
+  <button class="locate-btn" [class.has-gps]="tracker?.hasGps ?? false" (click)="locateMe()" title="My location" aria-label="Show my location">
     <i class="fa fa-location-arrow"></i>
   </button>
   <div class="location-toast" *ngIf="locationDenied">

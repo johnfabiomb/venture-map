@@ -1,8 +1,12 @@
+// The "with ..." line under a photo (explorers feed, spot page, Together page, photo viewer). The
+// people come from the server already filtered to the tags that were accepted. Reads and writes
+// no data; a tapped name opens /malta/passport?id=<user id>.
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CommunityAuthor } from '@map/core/models';
 import { UserAvatarComponent } from '@map/ui/user-avatar/user-avatar.component';
 
+// Names spelled out before "N more" takes over (up to NAMED + 1 people are all named).
 const NAMED = 2;
 
 /**

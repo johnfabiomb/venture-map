@@ -1,11 +1,17 @@
 -- ============================================================
 -- Venture Map — Supabase Schema (idempotent — safe to re-run)
 -- Run this entire file in: Supabase Dashboard → SQL Editor → Run
+-- Every CREATE POLICY has its DROP POLICY IF EXISTS and the counter seed never overwrites a live row, so a full
+-- re-run is safe (both fixed in the 30 Dec 2026 audit).
+-- Day-to-day changes belong in supabase/map-migrations/, which is what is applied to the live database.
 -- ============================================================
 
 
 -- ── Tables ───────────────────────────────────────────────────
 
+-- One row per signed-in person, created by handle_new_user(). Others never read this table:
+-- they see the user_profiles view. Which columns the app may write is set by the column grants
+-- in section 1 of the community block below (xp, level, role and referral fields are server-only).
 CREATE TABLE IF NOT EXISTS public.users (
   id              UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   email           TEXT NOT NULL,
@@ -24,6 +30,18 @@ CREATE TABLE IF NOT EXISTS public.users (
 );
 
 ALTER TABLE public.users ALTER COLUMN receive_updates SET DEFAULT TRUE;
+
+-- A name fits a passport line; a profile photo is Google's (sign-in) or the map's own photo worker (PHOTOS_URL in
+-- src/app/map/core/config/photos.config.ts), never any address on the internet (a tracking pixel on Rankings).
+-- Moving the worker means updating users_photo_url_host. Added in 2026-12-30-audit-fixes.sql.
+ALTER TABLE public.users DROP CONSTRAINT IF EXISTS users_display_name_len;
+ALTER TABLE public.users ADD CONSTRAINT users_display_name_len CHECK (display_name IS NULL OR char_length(display_name) <= 60);
+ALTER TABLE public.users DROP CONSTRAINT IF EXISTS users_photo_url_host;
+ALTER TABLE public.users ADD CONSTRAINT users_photo_url_host CHECK (
+  photo_url IS NULL OR photo_url = ''
+  OR photo_url ~ '^https://[a-z0-9-]+\.googleusercontent\.com/'
+  OR photo_url ~ '^https://malta-map-photos\.johnfabiomb\.workers\.dev/'
+);
 
 -- groups.leader_* profile columns removed — JOIN user_profiles view instead
 CREATE TABLE IF NOT EXISTS public.groups (
@@ -51,6 +69,7 @@ CREATE TABLE IF NOT EXISTS public.groups (
 );
 
 -- group_members profile columns removed — JOIN user_profiles view instead
+-- contact_phone is the number a joiner types for a paid tour (see join_group); the leader needs it.
 CREATE TABLE IF NOT EXISTS public.group_members (
   id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   group_id      UUID REFERENCES public.groups(id) ON DELETE CASCADE,
@@ -149,22 +168,30 @@ CREATE OR REPLACE VIEW public.user_profiles AS
 
 -- ── Auto-create user profile on first sign-in ────────────────
 
+-- Trigger on auth.users: writes the matching public.users row (name and photo come from the Google
+-- profile in raw_user_meta_data). Definer because the new person has no rights on public.users yet.
+-- Runs only as a trigger, never as an RPC. A photo that is not on Google's photo host is left out and the name
+-- is cut at 60 characters, so the users CHECKs (users_photo_url_host, users_display_name_len) never block a sign-up.
 CREATE OR REPLACE FUNCTION public.handle_new_user()
-RETURNS TRIGGER AS $$
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  v_photo TEXT := NEW.raw_user_meta_data->>'avatar_url';
 BEGIN
+  IF v_photo IS NOT NULL AND v_photo !~ '^https://[a-z0-9-]+\.googleusercontent\.com/' THEN
+    v_photo := NULL;
+  END IF;
   INSERT INTO public.users (id, email, display_name, photo_url, receive_updates, feature_access)
   VALUES (
     NEW.id,
     COALESCE(NEW.email, ''),
-    NEW.raw_user_meta_data->>'full_name',
-    NEW.raw_user_meta_data->>'avatar_url',
+    left(NEW.raw_user_meta_data->>'full_name', 60),
+    v_photo,
     TRUE,
     '{"groups": true}'
   )
   ON CONFLICT (id) DO NOTHING;
   RETURN NEW;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+END $$;
 
 DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
 CREATE TRIGGER on_auth_user_created
@@ -174,6 +201,8 @@ CREATE TRIGGER on_auth_user_created
 
 -- ── Trigger: auto-generate referral_code on INSERT ───────────
 
+-- The code is the first 8 hex digits of md5(user id), upper case (the backfill below uses the same
+-- formula). It is derived from the id, not random. Invoker rights: it only edits the row being inserted.
 CREATE OR REPLACE FUNCTION public.set_referral_code()
 RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
@@ -195,6 +224,9 @@ WHERE referral_code IS NULL;
 -- ── RPC: join_group ──────────────────────────────────────────
 -- Server looks up the caller's profile from users directly —
 -- no client-supplied name/photo, preventing spoofing.
+-- Callable by signed-in people. Definer because members may not update groups (only the leader and
+-- admins may), yet a join must bump member_count, member_previews and the 'full' status.
+-- p_phone is stored as group_members.contact_phone (asked for paid tours).
 
 CREATE OR REPLACE FUNCTION public.join_group(p_group_id UUID, p_phone TEXT DEFAULT NULL)
 RETURNS VOID AS $$
@@ -243,48 +275,50 @@ BEGIN
       updated_at      = NOW()
   WHERE id = p_group_id;
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public;
 
 
 -- ── RPC: leave_group ─────────────────────────────────────────
+-- Removes p_uid from the group (the caller themselves, or anyone when an admin calls), recounts member_count,
+-- fixes member_previews, reopens a 'full' group and archives a group left with no members (never deletes it).
+-- Closed to every client role since groups were retired (2026-12-30-audit-fixes.sql).
 
-CREATE OR REPLACE FUNCTION public.leave_group(
-  p_group_id UUID,
-  p_uid      UUID
-) RETURNS VOID AS $$
+CREATE OR REPLACE FUNCTION public.leave_group(p_group_id UUID, p_uid UUID)
+RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
-  v_new_count INTEGER;
+  v_gone INTEGER;
 BEGIN
-  DELETE FROM public.group_members
-  WHERE group_id = p_group_id AND uid = p_uid;
+  IF auth.uid() IS NULL OR (p_uid IS DISTINCT FROM auth.uid() AND NOT is_admin()) THEN
+    RAISE EXCEPTION 'not allowed' USING ERRCODE = '42501';
+  END IF;
+  DELETE FROM group_members WHERE group_id = p_group_id AND uid = p_uid;
+  GET DIAGNOSTICS v_gone = ROW_COUNT;
+  IF v_gone = 0 THEN RETURN; END IF;
 
-  UPDATE public.groups
-  SET member_count    = GREATEST(member_count - 1, 0),
+  UPDATE groups g
+  SET member_count    = (SELECT count(*) FROM group_members m WHERE m.group_id = g.id),
       member_previews = (
         SELECT COALESCE(jsonb_agg(elem ORDER BY ordinality), '[]'::jsonb)
-        FROM jsonb_array_elements(member_previews) WITH ORDINALITY AS t(elem, ordinality)
-        WHERE elem->>'uid' != p_uid::text
+        FROM jsonb_array_elements(g.member_previews) WITH ORDINALITY AS t(elem, ordinality)
+        WHERE elem->>'uid' <> p_uid::text
       ),
-      status          = CASE WHEN status = 'full' THEN 'open' ELSE status END,
-      updated_at      = NOW()
-  WHERE id = p_group_id
-  RETURNING member_count INTO v_new_count;
-
-  IF v_new_count = 0 THEN
-    DELETE FROM public.groups WHERE id = p_group_id;
-  END IF;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+      status          = CASE WHEN g.status = 'full' THEN 'open' ELSE g.status END,
+      updated_at      = now()
+  WHERE g.id = p_group_id;
+  UPDATE groups SET status = 'archived', updated_at = now() WHERE id = p_group_id AND member_count = 0;
+END $$;
 
 
 -- ── Admin helper ─────────────────────────────────────────────
 
+-- True when the caller's users.role is 'admin' (false for visitors who are not signed in). Used inside
+-- policies and by every admin RPC. Definer so it can read users despite that table's row security.
 CREATE OR REPLACE FUNCTION public.is_admin()
 RETURNS BOOLEAN AS $$
   SELECT EXISTS (
     SELECT 1 FROM public.users WHERE id = auth.uid() AND role = 'admin'
   );
-$$ LANGUAGE sql SECURITY DEFINER STABLE;
+$$ LANGUAGE sql SECURITY DEFINER STABLE SET search_path = public;
 
 
 -- ── Row Level Security ────────────────────────────────────────
@@ -306,12 +340,16 @@ CREATE POLICY "users: insert own"
   ON public.users FOR INSERT
   WITH CHECK (auth.uid() = id);
 
+-- Row rule only (own row). WHICH columns may change is the column grant in section 1 below.
 DROP POLICY IF EXISTS "users: update own" ON public.users;
 CREATE POLICY "users: update own"
   ON public.users FOR UPDATE
   USING (auth.uid() = id);
 
 -- Groups
+-- The list is a public page. Any signed-in person may insert; the policy does not check
+-- leader_id, member_count or status. Only the leader or an admin may update; joins and leaves go
+-- through the RPCs above.
 DROP POLICY IF EXISTS "groups: public read" ON public.groups;
 CREATE POLICY "groups: public read"
   ON public.groups FOR SELECT
@@ -328,6 +366,9 @@ CREATE POLICY "groups: leader or admin can update"
   USING (auth.uid() = leader_id OR public.is_admin());
 
 -- Group members
+-- Readable by everyone including visitors who are not signed in, and that read covers
+-- every column (contact_phone too). The write policy is FOR ALL with one test, so a member may also
+-- insert, update or delete their own row directly instead of using join_group / leave_group.
 DROP POLICY IF EXISTS "members: public read" ON public.group_members;
 CREATE POLICY "members: public read"
   ON public.group_members FOR SELECT
@@ -339,6 +380,8 @@ CREATE POLICY "members: own or admin can write"
   USING (auth.uid() = uid OR public.is_admin());
 
 -- Group messages
+-- Any signed-in person reads every group's chat (not only members). Insert only as
+-- yourself, but display_name, photo_url, level, is_admin and is_system come from the client's row.
 DROP POLICY IF EXISTS "messages: authenticated read" ON public.group_messages;
 CREATE POLICY "messages: authenticated read"
   ON public.group_messages FOR SELECT
@@ -364,23 +407,26 @@ GRANT SELECT                 ON public.users        TO authenticated;  -- INSERT
 
 GRANT SELECT               ON public.user_profiles  TO anon, authenticated;
 
-GRANT SELECT               ON public.groups         TO anon;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.groups TO authenticated;
+-- Groups are retired (FEATURES.GROUPS false, 2026-12-30-audit-fixes.sql): the group rows stay readable, but
+-- only the service role writes the three group tables, and members (their phone numbers) and chats are not
+-- readable through the API at all.
+GRANT SELECT               ON public.groups         TO anon, authenticated;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.groups FROM anon, authenticated;
 
-GRANT SELECT               ON public.group_members  TO anon;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.group_members TO authenticated;
+REVOKE ALL ON public.group_members FROM anon, authenticated;
 
-GRANT SELECT               ON public.group_messages TO anon;
-GRANT SELECT, INSERT, DELETE ON public.group_messages TO authenticated;
+REVOKE ALL ON public.group_messages FROM anon, authenticated;
 
 GRANT SELECT               ON public.xp_events      TO authenticated;
 
 GRANT EXECUTE ON FUNCTION public.is_admin()                TO anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.join_group(UUID, TEXT)    TO authenticated;
-GRANT EXECUTE ON FUNCTION public.leave_group(UUID, UUID)   TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.join_group(UUID, TEXT)  FROM PUBLIC, anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.leave_group(UUID, UUID) FROM PUBLIC, anon, authenticated;
 
 
 -- ── Table: user_interaction_stats ────────────────────────────
+-- Per-person counters (views, saves, shares, book now, coupon copies) per place or provider.
+-- Written only by track_interaction(); each person reads and changes only their own rows.
 
 CREATE TABLE IF NOT EXISTS public.user_interaction_stats (
   user_id           UUID        NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
@@ -412,6 +458,8 @@ GRANT ALL ON public.user_interaction_stats TO authenticated;
 
 
 -- ── Table: location_aggregate_stats ──────────────────────────
+-- Everyone's totals per place, shown on place pages. Public read; changed only by track_interaction()
+-- (and the seed below). The slug is not checked against the places table.
 
 CREATE TABLE IF NOT EXISTS public.location_aggregate_stats (
   slug         TEXT        PRIMARY KEY,
@@ -435,19 +483,22 @@ GRANT ALL    ON public.location_aggregate_stats TO service_role;
 -- Anon users: increments location_aggregate_stats for viewed/shared only.
 -- Auth users: increments both aggregate and per-user user_interaction_stats.
 -- Saves always require auth (UI enforces; RPC double-checks via v_uid).
+-- Definer: the callers have no write access to either stats table. Anyone, signed in or not, can call
+-- it. A 'location' id must be a real place (places.slug); other entity ids only touch the caller's own rows.
+-- No limit per caller: the public total is no longer shown on place pages (seeded, never real).
 
-CREATE OR REPLACE FUNCTION public.track_interaction(
-  p_entity_type TEXT,
-  p_entity_id   TEXT,
-  p_event       TEXT
-) RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER AS $$
+CREATE OR REPLACE FUNCTION public.track_interaction(p_entity_type TEXT, p_entity_id TEXT, p_event TEXT)
+RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
-  v_uid UUID                             := auth.uid();
+  v_uid UUID := auth.uid();
   v_row public.user_interaction_stats;
   v_agg public.location_aggregate_stats;
 BEGIN
+  IF p_entity_type = 'location' AND NOT EXISTS (SELECT 1 FROM places WHERE slug = p_entity_id) THEN
+    RETURN jsonb_build_object('stats', NULL, 'aggregate', NULL);
+  END IF;
 
-  -- ── Aggregate (locations only; anon-safe for viewed + shared) ──
+  -- Aggregate (locations only; anon-safe for viewed + shared)
   IF p_entity_type = 'location'
      AND p_event IN ('viewed', 'shared')
      OR (p_entity_type = 'location' AND p_event = 'saved' AND v_uid IS NOT NULL)
@@ -466,7 +517,7 @@ BEGIN
     RETURNING * INTO v_agg;
   END IF;
 
-  -- ── Per-user stats (authenticated only) ──
+  -- Per-user stats (authenticated only)
   IF v_uid IS NOT NULL THEN
     INSERT INTO public.user_interaction_stats (user_id, entity_type, entity_id)
     VALUES (v_uid, p_entity_type, p_entity_id)
@@ -505,13 +556,14 @@ BEGIN
       'total_shares', v_agg.total_shares
     ) ELSE NULL END
   );
-END;
-$$;
+END $$;
 
 GRANT EXECUTE ON FUNCTION public.track_interaction(TEXT, TEXT, TEXT) TO authenticated, anon;
 
 
 -- ── Reports ───────────────────────────────────────────────────────────────────
+-- Group chat messages reported by members (text copied at report time). Anyone signed in may file one
+-- as themselves; only admins read or delete. Place photo and review reports use report_post() instead.
 CREATE TABLE IF NOT EXISTS public.reports (
   id            UUID        DEFAULT gen_random_uuid() PRIMARY KEY,
   reporter_id   UUID        NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
@@ -525,8 +577,11 @@ CREATE TABLE IF NOT EXISTS public.reports (
 );
 ALTER TABLE public.reports ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "reports: insert own" ON public.reports;
 CREATE POLICY "reports: insert own"   ON public.reports FOR INSERT WITH CHECK (reporter_id = auth.uid());
+DROP POLICY IF EXISTS "reports: admin read" ON public.reports;
 CREATE POLICY "reports: admin read"   ON public.reports FOR SELECT USING (public.is_admin());
+DROP POLICY IF EXISTS "reports: admin delete" ON public.reports;
 CREATE POLICY "reports: admin delete" ON public.reports FOR DELETE USING (public.is_admin());
 
 GRANT INSERT                ON public.reports TO authenticated;
@@ -537,8 +592,10 @@ GRANT SELECT, DELETE        ON public.reports TO authenticated;
 -- Initial values for all locations.
 -- GA-sourced slugs use real page-view data; all others use deterministic
 -- hash values matching the UI fallback (so the display never jumps on seed).
--- Re-running this is safe: ON CONFLICT resets to baseline values.
--- After seeding, the RPC auto-increments from these numbers onward.
+-- Re-running this is safe: ON CONFLICT DO NOTHING keeps the live counters (it used to reset them to these
+-- baseline values). After seeding, the RPC auto-increments from these numbers onward.
+-- Not in step with locations.json: munxar-window is no longer a place, and il-kalanka, imgiebah-beach,
+-- l-ghar-ta-santa-katarina, tas-simar-natural-arch and hidden-pool-qala have no row (they start at 0).
 
 INSERT INTO public.location_aggregate_stats (slug, total_views, total_saves, total_shares) VALUES
   ('blue-grotto', 971, 45, 29),
@@ -606,40 +663,25 @@ INSERT INTO public.location_aggregate_stats (slug, total_views, total_saves, tot
   ('qarraba-cliffs', 729, 235, 79),
   ('xlendi-tower-coastal-path', 857, 61, 58),
   ('ghar-hanex', 631, 41, 14)
-ON CONFLICT (slug) DO UPDATE SET
-  total_views  = EXCLUDED.total_views,
-  total_saves  = EXCLUDED.total_saves,
-  total_shares = EXCLUDED.total_shares,
-  updated_at   = now();
+ON CONFLICT (slug) DO NOTHING;
 
 
--- ── Avatar storage bucket ────────────────────────────────────────────────────
--- Run once in Supabase SQL Editor to enable profile photo uploads.
--- Files are stored at: avatars/{user_id}/avatar.webp
-
-INSERT INTO storage.buckets (id, name, public)
-VALUES ('avatars', 'avatars', true)
-ON CONFLICT (id) DO NOTHING;
-
-CREATE POLICY "avatars: public read"
-  ON storage.objects FOR SELECT
-  USING (bucket_id = 'avatars');
-
-CREATE POLICY "avatars: upload own"
-  ON storage.objects FOR INSERT
-  WITH CHECK (bucket_id = 'avatars' AND owner = auth.uid());
-
-CREATE POLICY "avatars: update own"
-  ON storage.objects FOR UPDATE
-  USING (bucket_id = 'avatars' AND owner = auth.uid());
-
-CREATE POLICY "avatars: delete own"
-  ON storage.objects FOR DELETE
-  USING (bucket_id = 'avatars' AND owner = auth.uid());
+-- ── Legacy avatar storage bucket ──────────────────────────────────────────────
+-- Profile photos live on the Cloudflare worker (user-data.service.ts uploadAvatar). The old public 'avatars'
+-- bucket keeps its files but has no policies any more (2026-12-30-audit-fixes.sql), so nobody can upload into
+-- it; the empty bucket itself can only be deleted from the Supabase dashboard.
+DROP POLICY IF EXISTS "avatars: public read" ON storage.objects;
+DROP POLICY IF EXISTS "avatars: upload own"  ON storage.objects;
+DROP POLICY IF EXISTS "avatars: update own"  ON storage.objects;
+DROP POLICY IF EXISTS "avatars: delete own"  ON storage.objects;
 
 
 -- ── Notifications ─────────────────────────────────────────────────────────────
 -- Run this block in Supabase SQL Editor.
+-- target_user NULL = a broadcast for everyone, otherwise one person's inbox. The body is HTML: the
+-- bell panel renders it with [innerHTML] (notifications.component.html), so every trigger that puts a
+-- person's name into a body escapes it with _html() first. Nobody inserts rows directly (no insert
+-- policy); they come from the definer functions and triggers below.
 
 CREATE TABLE IF NOT EXISTS public.notifications (
   id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -661,6 +703,9 @@ CREATE INDEX IF NOT EXISTS notifications_created_at_idx  ON public.notifications
 
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 
+-- Read only: signed-in people see their own rows and broadcasts. get_my_notifications() below is what
+-- the app calls (it adds the read flag, expiry and the "no broadcasts from before you joined" rule).
+DROP POLICY IF EXISTS "notifications: read own or broadcast" ON public.notifications;
 CREATE POLICY "notifications: read own or broadcast"
   ON public.notifications FOR SELECT
   USING (auth.uid() IS NOT NULL AND (target_user = auth.uid() OR target_user IS NULL));
@@ -674,6 +719,8 @@ CREATE TABLE IF NOT EXISTS public.notification_reads (
 
 ALTER TABLE public.notification_reads ENABLE ROW LEVEL SECURITY;
 
+-- A person reads, writes and deletes only their own "seen" marks.
+DROP POLICY IF EXISTS "notification_reads: own" ON public.notification_reads;
 CREATE POLICY "notification_reads: own"
   ON public.notification_reads FOR ALL
   USING (user_id = auth.uid())
@@ -705,6 +752,8 @@ $$;
 GRANT EXECUTE ON FUNCTION public.get_my_notifications(INTEGER) TO authenticated;
 
 -- Mark a single notification read
+-- Definer so the write is not blocked by the table's row security; it does not check that the
+-- notification is addressed to the caller.
 CREATE OR REPLACE FUNCTION public.mark_notification_read(p_notification_id UUID)
 RETURNS VOID LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$
   INSERT INTO notification_reads (notification_id, user_id)
@@ -751,6 +800,8 @@ $$;
 GRANT EXECUTE ON FUNCTION public.admin_create_notification(TEXT,TEXT,TEXT,UUID,TEXT,TEXT,TEXT,TIMESTAMPTZ) TO authenticated;
 
 -- System: create a personal notification (level-up etc.) — only for the caller themselves
+-- Callable by any signed-in person: the type (from the table's list), title, body and link are all
+-- chosen by the caller, so these rows are self-written and only ever shown to that same person.
 CREATE OR REPLACE FUNCTION public.create_system_notification(
   p_user_id    UUID,
   p_type       TEXT,
@@ -870,6 +921,8 @@ DROP FUNCTION IF EXISTS public.join_group(UUID, UUID, TEXT, TEXT);
 -- every path that moves XP (award, referral, moderation) keeps it right. The app
 -- used to add day gates and a "New" first day on top, so it showed a different
 -- level than the database stored and the leaderboard ranked by.
+-- Thresholds: level 2 at 150 XP, 3 at 500, 4 at 1500, 5 at 4000, 6 at 10000. Pure maths, no table
+-- access, so it needs no definer rights. Keep in step with level.utils.ts in the app.
 CREATE OR REPLACE FUNCTION public.level_for_xp(p_xp INTEGER)
 RETURNS INTEGER LANGUAGE sql IMMUTABLE AS $$
   SELECT CASE
@@ -954,9 +1007,9 @@ INSERT INTO public.xp_rules (action, xp, once_per_ref, per_ref_cap, daily_cap, c
   ('like_received',         5, TRUE,  NULL, 50,  FALSE, 40, 'Someone likes your photo or review, or recommends your spot'),
   ('friend_referred',     120, TRUE,  NULL, NULL, FALSE, 50, 'A friend joins with your link'),
   ('joined_via_referral',  30, TRUE,  NULL, NULL, FALSE, 51, ''),
-  ('group_created',        80, TRUE,  NULL, NULL, TRUE,  60, 'Start an Explore Together group'),
-  ('group_joined',         60, TRUE,  NULL, NULL, TRUE,  61, 'Join a group'),
-  ('group_completed',      50, TRUE,  NULL, NULL, TRUE,  62, 'Finish a group trip'),
+  ('group_created',        80, TRUE,  NULL, NULL, FALSE, 60, ''),
+  ('group_joined',         60, TRUE,  NULL, NULL, FALSE, 61, ''),
+  ('group_completed',      50, TRUE,  NULL, NULL, FALSE, 62, ''),
   ('place_shared',         10, TRUE,  NULL, 50,  TRUE,  70, 'Share a place'),
   ('location_saved',       10, TRUE,  NULL, 100, TRUE,  71, 'Save a place'),
   ('location_viewed',       5, TRUE,  NULL, 50,  TRUE,  72, 'Open a new place'),
@@ -1056,16 +1109,14 @@ BEGIN
       p_ref_id IN (to_char((now() AT TIME ZONE 'UTC') - INTERVAL '1 day', 'YYYY-MM-DD'),
                    to_char( now() AT TIME ZONE 'UTC',                    'YYYY-MM-DD'),
                    to_char((now() AT TIME ZONE 'UTC') + INTERVAL '1 day', 'YYYY-MM-DD'))
-    WHEN p_action = 'group_created' THEN
-      EXISTS (SELECT 1 FROM groups WHERE id::text = p_ref_id AND leader_id = v_uid)
-    WHEN p_action = 'group_joined' THEN
-      EXISTS (SELECT 1 FROM group_members WHERE group_id::text = p_ref_id AND uid = v_uid)
-    WHEN p_action = 'group_completed' THEN
-      EXISTS (SELECT 1 FROM groups g JOIN group_members m ON m.group_id = g.id
-              WHERE g.id::text = p_ref_id AND m.uid = v_uid AND g.status = 'completed')
     ELSE TRUE
   END;
   IF NOT v_ok THEN RETURN '{"error":"invalid_ref"}'; END IF;
+  IF p_action = 'daily_active' AND EXISTS (
+    SELECT 1 FROM xp_events WHERE user_id = v_uid AND action = 'daily_active' AND earned_at > now() - INTERVAL '20 hours'
+  ) THEN
+    RETURN _xp_result(v_uid, 0) || '{"duplicate":true}';
+  END IF;
 
   v_gain := _grant_xp(v_uid, p_action, p_ref_id);
   IF v_gain = 0 THEN
@@ -1120,6 +1171,8 @@ CREATE TABLE IF NOT EXISTS public.place_reviews (
 CREATE INDEX IF NOT EXISTS place_reviews_slug ON public.place_reviews (slug, created_at DESC);
 CREATE INDEX IF NOT EXISTS place_reviews_recent ON public.place_reviews (created_at DESC);
 
+-- One row per uploaded place photo (the file itself is in R2). Written by add_place_photo(), moderated
+-- by admin_review_photo() and admin_feature_photo(), removed by delete_post().
 CREATE TABLE IF NOT EXISTS public.place_photos (
   id         UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
   slug       TEXT        NOT NULL,
@@ -1142,6 +1195,7 @@ CREATE INDEX IF NOT EXISTS place_photos_recent ON public.place_photos (created_a
 CREATE INDEX IF NOT EXISTS place_photos_waiting ON public.place_photos (created_at) WHERE approved_at IS NULL;
 CREATE INDEX IF NOT EXISTS place_photos_featured ON public.place_photos (slug, featured_at) WHERE featured_at IS NOT NULL;
 
+-- The Malta Passport stamps: one row per person and place, written by mark_visited() / unmark_visited().
 CREATE TABLE IF NOT EXISTS public.place_visits (
   slug       TEXT        NOT NULL,
   user_id    UUID        NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
@@ -1152,6 +1206,7 @@ CREATE TABLE IF NOT EXISTS public.place_visits (
 );
 CREATE INDEX IF NOT EXISTS place_visits_user ON public.place_visits (user_id);
 
+-- Who liked what (reviews, photos, spots); toggled by toggle_like(), which keeps like_count in step.
 CREATE TABLE IF NOT EXISTS public.community_likes (
   user_id     UUID        NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
   target_type TEXT        NOT NULL CHECK (target_type IN ('review', 'photo', 'spot')),
@@ -1160,6 +1215,8 @@ CREATE TABLE IF NOT EXISTS public.community_likes (
   PRIMARY KEY (user_id, target_type, target_id)
 );
 
+-- Reports on community posts, filed by report_post(); three different reporters hide the post
+-- until an admin decides. Distinct from the older public.reports table (group chat messages).
 CREATE TABLE IF NOT EXISTS public.community_reports (
   id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
   reporter_id UUID        NOT NULL REFERENCES public.users(id) ON DELETE CASCADE,
@@ -1176,6 +1233,10 @@ ALTER TABLE public.place_visits      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.community_likes   ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.community_reports ENABLE ROW LEVEL SECURITY;
 
+-- Reads only (all writes go through the RPCs). Hidden posts, and photos still waiting for approval,
+-- are visible to their author and to admins; everyone else sees only posts that are not hidden (and,
+-- for photos, approved).
+-- Likes, visits and reports are private to their owner (reports to admins).
 DROP POLICY IF EXISTS "place_reviews: visible, own or admin" ON public.place_reviews;
 CREATE POLICY "place_reviews: visible, own or admin" ON public.place_reviews FOR SELECT
   USING (hidden_at IS NULL OR user_id = auth.uid() OR public.is_admin());
@@ -1390,6 +1451,9 @@ RETURNS TEXT LANGUAGE sql IMMUTABLE AS $$
 $$;
 REVOKE ALL ON FUNCTION public._html(TEXT) FROM PUBLIC, anon, authenticated;
 
+-- Internal: adds one row to a person's notification list. Definer because the table has no insert
+-- policy; closed to every client role, so only the other definer functions and triggers call it.
+-- created_by is whoever is signed in when it runs (the person who caused the notification).
 CREATE OR REPLACE FUNCTION public._notify(p_uid UUID, p_type TEXT, p_title TEXT, p_body TEXT, p_url TEXT, p_label TEXT)
 RETURNS VOID LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$
   INSERT INTO notifications (target_user, type, title, body, action_url, action_label, created_by)

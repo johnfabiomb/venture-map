@@ -1,3 +1,5 @@
+// Root component of the whole site (landing, map and booking). It only hosts the router outlet and starts
+// AnalyticsService.trackPageViews once, which is the single place that sends page_view events.
 import { Component, DestroyRef, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { AnalyticsService } from '@map/core/services/analytics.service';

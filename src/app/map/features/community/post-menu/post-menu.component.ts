@@ -1,3 +1,7 @@
+// Bottom sheet behind the "..." button of a post, used by explorers, passport, place-community and
+// spot-page. Which choices show (delete, report) is decided by the parent from who owns the post;
+// the fixed list of report reasons below is sent as free text to CommunityService.report by the
+// parent. This component only emits deleted / reported(reason) / closed and holds no data.
 import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { IconComponent } from '@map/ui/icon/icon.component';
 import { OnTopDirective } from '@map/ui/on-top/on-top.directive';

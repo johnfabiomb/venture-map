@@ -1,3 +1,11 @@
+// "Explore together" block: a list of hiking groups plus the "start a group" form.
+// Used in two places: on every place page with [lockedLocation] (groups for that spot only, the spot is fixed in
+// the create form) and in the groups list page (explore-together.component) with no locked spot (all open groups,
+// "my groups", past groups, spot picker).
+// Data: GroupsService (tables groups, group_members; one-off query fetchGroupsForSpot for a locked spot, the shared
+// realtime list otherwise). Bridge: pickMode + coordPicked$ + meetingPointMarker (meeting point picked on the map),
+// spotPickMode + locationSelected$ (spot picked from a map pin), panel.minimize/expand. Create success navigates
+// to /malta/groups/:id. Creating needs a login (opens the login modal); viewing does not.
 import {
   Component, DestroyRef, Input, OnDestroy, OnInit,
   PLATFORM_ID, computed, inject, signal,
@@ -103,6 +111,8 @@ export class GroupsSectionComponent implements OnInit, OnDestroy {
   formSpotLon      = 0;
   formMeetingPoint: MeetingPoint | null = null;
 
+  // Sorted on every change detection (a getter that copies and sorts): admin-led groups first, guide-led second,
+  // the visitor's own third, then the rest in the service's order (soonest first).
   get groups(): Group[] {
     const all = this.lockedLocation ? this.spotGroups() : this.groupsService.openGroups();
     const uid = this.authService.user()?.id;
@@ -123,6 +133,8 @@ export class GroupsSectionComponent implements OnInit, OnDestroy {
     return this.lockedLocation ? this.loadingGroups() : this.groupsService.loading();
   }
 
+  // Earliest date the form allows: tomorrow, as a UTC date string (so just after midnight local time it can still
+  // show today's date in zones ahead of UTC).
   get minDate(): string {
     return new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().split('T')[0];
   }
@@ -130,6 +142,9 @@ export class GroupsSectionComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     if (!isPlatformBrowser(this.platformId)) return;
 
+    // One query per place view, run once: the place page reuses this component when only the slug changes, so
+    // spotGroups is not refreshed for the next place. fetchGroupsForSpot ignores query errors (a failure looks
+    // like "no groups").
     if (this.lockedLocation) {
       this.loadingGroups.set(true);
       this.groupsService.fetchGroupsForSpot(this.lockedLocation.slug)
@@ -155,6 +170,8 @@ export class GroupsSectionComponent implements OnInit, OnDestroy {
       });
   }
 
+  // Leaves the shared map clean: ends any pick mode, removes the meeting-point preview, and clears the map's
+  // selected place when the form had a spot.
   ngOnDestroy(): void {
     this.bridge.pickMode.set(false);
     this.bridge.meetingPointMarker.set(null);
@@ -258,6 +275,9 @@ export class GroupsSectionComponent implements OnInit, OnDestroy {
 
   // ── Submit ────────────────────────────────────────────────────────────────
 
+  // Client-side checks only (title + date present, valid date, max members 2..999, price only if canSetPrice).
+  // GroupsService.createGroup then checks "one open group per leader" against its in-memory list, which is only
+  // filled after the groups list page started its listener, so a create from a place page can skip that check.
   async submitCreate(): Promise<void> {
     if (!this.formTitle.trim() || !this.formDate) {
       this.formError.set('Please fill in title and date.');

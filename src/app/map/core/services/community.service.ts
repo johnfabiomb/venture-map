@@ -1,3 +1,8 @@
+// Everything the community layer reads and writes: place reviews, photos, "been here" marks, likes, explorer spots, Explored Together tags,
+// Malta Mates, rankings, the weekly quest, Wrapped, passports and the admin moderation queue. All of it is a Supabase RPC (named at each call);
+// the only direct table read is xp_rules. Rows come back in snake_case and are mapped to the models in core/models/community.model.ts.
+// Cached in memory only: ratings 10 min, map spots 5 min, XP rules, visits and quest once per session or account. XP comes back inside
+// each write answer and is handed to UserDataService.applyXpResult. Callers: place pages, Explorers, Me, Passport, Together, spots, admin panel.
 import { Injectable, PLATFORM_ID, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { supabase } from '@map/core/config/supabase.config';
@@ -13,6 +18,7 @@ import {
 
 type Row = Record<string, unknown>;
 
+// In-memory lifetimes of the two shared lists, and how many avatar faces the sign-in prompts show.
 const RATINGS_TTL = 10 * 60 * 1000;
 const SPOTS_TTL = 5 * 60 * 1000;
 const FACES = 5;
@@ -80,6 +86,7 @@ export class CommunityService {
 
   // ── Reads ──────────────────────────────────────────────────────────────────
 
+  // Direct table read of xp_rules (public SELECT policy). A failed read is silent and retried on the next call.
   async loadRules(): Promise<void> {
     if (this.rulesLoaded || !isPlatformBrowser(this.platformId)) return;
     const { data, error } = await supabase.from('xp_rules')
@@ -89,6 +96,7 @@ export class CommunityService {
     this.rules.set((data as Row[]).map(r => ({ action: r['action'] as string, xp: r['xp'] as number, label: r['label'] as string })));
   }
 
+  // ratingsAt is set before the call so parallel callers do not repeat it, and reset to 0 if it fails.
   async loadRatings(force = false): Promise<void> {
     if (!isPlatformBrowser(this.platformId)) return;
     if (!force && Date.now() - this.ratingsAt < RATINGS_TTL) return;
@@ -164,6 +172,7 @@ export class CommunityService {
   }
 
   /** Loads myVisits once per account; a different account (or none) starts from empty. */
+  // myCommunity() also loads reviews, photos and spots, but only the visits are kept here.
   async loadMyVisits(force = false): Promise<void> {
     const uid = this.auth.user()?.id ?? null;
     if (uid !== this.visitsOwner) { this.myVisits.set(new Map()); this.visitsOwner = null; }
@@ -180,7 +189,9 @@ export class CommunityService {
 
   async loadQuest(force = false): Promise<void> {
     const uid = this.auth.user()?.id ?? null;
-    if (!force && this.questOwner === uid) return;
+    // Loaded once per account, and again once the loaded week has ended (a tab left open over Sunday night).
+    const stale = !!this.quest() && Date.parse(this.quest()!.weekStart + 'T00:00:00Z') + 7 * 86_400_000 < Date.now();
+    if (!force && !stale && this.questOwner === uid) return;
     this.questOwner = uid;
     try {
       const d = await this.call<Row | null>('current_quest', {});
@@ -256,6 +267,7 @@ export class CommunityService {
    * `invite`, an open link for someone who is not a mate or not on the map yet. Returns every tag
    * made, the invite last, so the caller can offer to send each link.
    */
+  // Two RPCs in a row: if the invite call fails after the mates call worked, the error is thrown and the tags already made are not returned.
   async tagPhoto(type: TagTarget, id: string, mates: string[], invite: boolean): Promise<MadeTag[]> {
     const made: MadeTag[] = [];
     if (mates.length) {
@@ -365,6 +377,7 @@ export class CommunityService {
   }
 
   /** The most active explorers who have a photo, read once per visit (a sign-in prompt never waits on it). */
+  // Reuses the all-time rankings (get_leaderboard, open to guests) and keeps the first five with a photo.
   loadFaces(): Promise<void> {
     if (!isPlatformBrowser(this.platformId)) return Promise.resolve();
     this.facesLoading ??= this.leaderboard('all')
@@ -420,6 +433,7 @@ export class CommunityService {
     }
   }
 
+  // The database row goes first; the photo files are then deleted from the photo server and a failure there is ignored (an orphan file stays in storage).
   async deletePost(type: PostType, id: string): Promise<void> {
     const r = await this.call<Row>('delete_post', { p_type: type, p_id: id });
     // A spot hands back its own file and its photos' (an admin may delete them all).
@@ -439,6 +453,7 @@ export class CommunityService {
   }
 
   /** Coordinates when the browser has a fix: within 400 m of the spot pays the on-site bonus. */
+  // The coordinates are the browser's own claim: the RPC cannot check them, so the on-site XP bonus can be claimed with made-up coordinates by calling the RPC directly.
   async markVisited(slug: string, coords: { lat: number; lon: number } | null): Promise<{ onsite: boolean }> {
     const r = await this.call<Row>('mark_visited', { p_slug: slug, p_lat: coords?.lat ?? null, p_lon: coords?.lon ?? null });
     const onsite = !!r['onsite'];
@@ -632,9 +647,17 @@ export class CommunityService {
   }
 
   /** One RPC call; a refusal in the JSON (`{error}`) and a transport error both throw. */
+  // The only error handling for all RPCs above: the real error object (permission, server fault, timeout) is dropped, never logged, and always shown as "check your connection".
   private async call<T>(fn: string, args: Record<string, unknown>): Promise<T> {
-    const { data, error } = await supabase.rpc(fn, args);
-    if (error) throw new CommunityError('network', 'Something went wrong. Check your connection and try again.');
+    const { data, error, status } = await supabase.rpc(fn, args);
+    if (error) {
+      // Status 0 = the request never reached the server (offline, blocked, timed out): the only case where "check your
+      // connection" is true. Anything else is ours (a refused permission, a function missing after a deploy), so it is
+      // reported to Analytics as an exception with the function and code, and the visitor is not told to fix their Wi-Fi.
+      if (status === 0) throw new CommunityError('network', 'No connection. Check your connection and try again.');
+      this.analytics.event('exception', { description: `${fn}: ${error.code || status}`, fatal: false });
+      throw new CommunityError(error.code || 'server', 'That did not work on our side. Try again in a moment.');
+    }
     const code = (data as Row | null)?.['error'];
     if (typeof code === 'string') throw new CommunityError(code, MESSAGES[code] ?? 'That did not work. Try again.');
     return data as T;

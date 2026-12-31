@@ -1,3 +1,10 @@
+// AdminPanelComponent: the admin tools at /malta/admin (map.routes.ts, behind the adminMatch canMatch guard).
+// That guard only hides the page; every action is protected again on the server: RPCs admin_create_notification,
+// activate_groups_access, activate_guide_role and the moderation RPCs check is_admin(), and the direct table
+// calls here (reports select/delete, group_messages delete, groups update, users select by email) pass only
+// through RLS policies that allow is_admin() (supabase/schema.sql). Tabs: Community (child component),
+// Groups (data fix), Users (grant Groups access / guide role by email), Reports (group message reports), the last three
+// shown only while FEATURES.GROUPS is on, and Notify (send an in-app notification). No localStorage.
 import {
   Component, DestroyRef, OnInit, PLATFORM_ID, inject, signal,
 } from '@angular/core';
@@ -9,6 +16,8 @@ import { Router } from '@angular/router';
 
 import { PanelShellComponent } from '@map/ui/panel-shell/panel-shell.component';
 import { MapBridgeService } from '@map/core/services/map-bridge.service';
+import { SeoService } from '@map/core/services/seo.service';
+import { FEATURES } from '../../feature-flags';
 import { GroupsService } from '@map/core/services/groups.service';
 import { supabase } from '@map/core/config/supabase.config';
 import { ReportRow } from '@map/core/models/group.model';
@@ -33,17 +42,20 @@ import { CommunityModerationComponent } from './community-moderation/community-m
               <span class="ap-tab__badge">{{ communityFlagged() }}</span>
             }
           </button>
-          <button class="ap-tab" [class.ap-tab--active]="adminView() === 'groups'"
-            (click)="adminView.set('groups')">Groups</button>
-          <button class="ap-tab" [class.ap-tab--active]="adminView() === 'users'"
-            (click)="adminView.set('users')">Users</button>
-          <button class="ap-tab" [class.ap-tab--active]="adminView() === 'reports'"
-            (click)="adminView.set('reports'); loadReports()">
-            Reports
-            @if (reports().length) {
-              <span class="ap-tab__badge">{{ reports().length }}</span>
-            }
-          </button>
+          <!-- Groups, Users (Groups access, guide role) and Reports (group chat) belong to the retired groups feature. -->
+          @if (groupsOn) {
+            <button class="ap-tab" [class.ap-tab--active]="adminView() === 'groups'"
+              (click)="adminView.set('groups')">Groups</button>
+            <button class="ap-tab" [class.ap-tab--active]="adminView() === 'users'"
+              (click)="adminView.set('users')">Users</button>
+            <button class="ap-tab" [class.ap-tab--active]="adminView() === 'reports'"
+              (click)="adminView.set('reports'); loadReports()">
+              Reports
+              @if (reports().length) {
+                <span class="ap-tab__badge">{{ reports().length }}</span>
+              }
+            </button>
+          }
           <button class="ap-tab" [class.ap-tab--active]="adminView() === 'notifications'"
             (click)="adminView.set('notifications')">Notify</button>
         </div>
@@ -439,10 +451,13 @@ export class AdminPanelComponent implements OnInit {
   private readonly platformId = inject(PLATFORM_ID);
   readonly router             = inject(Router);
   readonly bridge             = inject(MapBridgeService);
+  private readonly seo        = inject(SeoService);
   private readonly destroyRef = inject(DestroyRef);
   readonly groupsService      = inject(GroupsService);
 
   readonly adminView      = signal<'community' | 'groups' | 'users' | 'reports' | 'notifications'>('community');
+  /** False while groups are retired (FEATURES.GROUPS): their three tabs are hidden. */
+  readonly groupsOn       = FEATURES.GROUPS;
   readonly communityFlagged = signal(0);
   readonly migrating      = signal(false);
   readonly migrateResult  = signal<string | null>(null);
@@ -466,6 +481,7 @@ export class AdminPanelComponent implements OnInit {
   readonly notifResult      = signal<string | null>(null);
 
   ngOnInit(): void {
+    this.seo.setPage('admin');  // noindex, and its own title instead of the previous page's
     if (!isPlatformBrowser(this.platformId)) return;
     this.bridge.enterPanelMode([]);
     this.bridge.floatingBackBtn.set(null);
@@ -474,6 +490,7 @@ export class AdminPanelComponent implements OnInit {
       .subscribe(loc => { if (loc) this.router.navigate(['/malta/locations', loc.slug]); });
   }
 
+  // One-time data fix button. The screen says it backfills leaderIsAdmin and completedAt, but GroupsService.migrateCompletedAt only fills groups.completed_at from updated_at for completed groups; it counts a row even if its update failed.
   async runMigration(): Promise<void> {
     this.migrating.set(true);
     this.migrateResult.set(null);
@@ -501,6 +518,7 @@ export class AdminPanelComponent implements OnInit {
     }
   }
 
+  // dismissReport / deleteReportedMessage: GroupsService ignores the result of its delete calls, so the row leaves this list even if the server refused (RLS); it would reappear on the next load.
   async dismissReport(reportId: string): Promise<void> {
     await this.groupsService.dismissReport(reportId);
     this.reports.update(rs => rs.filter(r => r.id !== reportId));
@@ -551,6 +569,7 @@ export class AdminPanelComponent implements OnInit {
     }
   }
 
+  // Empty target = broadcast to every user (p_target_user null). A target email is turned into users.id first (readable only by admins under RLS). The RPC admin_create_notification re-checks is_admin() on the server.
   async sendNotification(): Promise<void> {
     const title = this.notifTitle().trim();
     if (!title) return;

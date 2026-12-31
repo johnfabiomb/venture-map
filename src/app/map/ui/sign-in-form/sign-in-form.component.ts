@@ -1,5 +1,12 @@
+// The one sign-in form behind every "Sign in" prompt (auth-modal and welcome-popup): Continue with
+// Google, or an emailed magic link. In-app browsers (Instagram, Facebook, Line, TikTok) block
+// Google, so Android is sent to Chrome and iOS gets an email-only version. It only calls AuthService
+// (signInWithGoogle, sendEmailSignInLink) and InAppBrowserService; the session, the return path
+// (sessionStorage auth_return_path, localStorage vm_email_return) and the referral code are
+// handled in AuthService, and the email is never stored here. Turnstile is built in but switched
+// off (TURNSTILE_SITE_KEY is empty).
 import {
-  Component, EventEmitter, OnInit, Output, PLATFORM_ID,
+  Component, EventEmitter, HostListener, OnInit, Output, PLATFORM_ID,
   computed, inject, signal,
 } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
@@ -55,7 +62,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
         (keydown.enter)="sendLink(emailDefault.value, 'default')">
       <p *ngIf="emailError" class="sf-error">{{ emailError }}</p>
       <div id="cf-turnstile-slot" class="sf-turnstile" *ngIf="captchaEnabled"></div>
-      <button class="sf-btn sf-btn--secondary" (click)="sendLink(emailDefault.value, 'default')" [disabled]="busy || (captchaEnabled && !captchaToken())">
+      <button class="sf-btn sf-btn--secondary" (click)="sendLink(emailDefault.value, 'default')" [disabled]="loadingEmail || (captchaEnabled && !captchaToken())">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
         </svg>
@@ -349,11 +356,15 @@ export class SignInFormComponent implements OnInit {
   }
 
   get busy(): boolean { return this.loadingGoogle || this.loadingEmail; }
+  private googleTimer?: ReturnType<typeof setTimeout>;
 
   private isEmailState(s: FormState): boolean {
     return s === 'default' || s === 'email-input';
   }
 
+  // In-app browsers cannot do Google sign-in. Android: show the notice, then 400 ms later (time
+  // to paint it) hand the page to Chrome through an intent:// link. iOS has no such hand-off, so
+  // it gets the email-only form.
   ngOnInit(): void {
     if (!isPlatformBrowser(this.platformId)) return;
     if (this.iab.isInAppBrowser()) {
@@ -369,17 +380,25 @@ export class SignInFormComponent implements OnInit {
     this.scheduleTurnstileRender();
   }
 
+  // The button reads "Signing in…" while the browser leaves for Google. It is released again after 10 s (the page did not
+  // leave) and when the visitor comes Back from Google's page (Safari restores this page as it was, see onPageShow).
   async signInWithGoogle(): Promise<void> {
     if (this.busy) return;
     this.loadingGoogle = true;
     this.googleError = '';
+    clearTimeout(this.googleTimer);
+    this.googleTimer = setTimeout(() => this.loadingGoogle = false, 10_000);
     try {
       await this.auth.signInWithGoogle();
-      // Don't reset loadingGoogle — browser navigates away; keep spinner visible
     } catch (err: any) {
       this.loadingGoogle = false;
       this.googleError = this.resolveGoogleError(err?.message);
     }
+  }
+
+  @HostListener('window:pageshow', ['$event'])
+  onPageShow(e: PageTransitionEvent): void {
+    if (e.persisted) this.loadingGoogle = false;
   }
 
   retryAndroidRedirect(): void {
@@ -404,14 +423,22 @@ export class SignInFormComponent implements OnInit {
       this.emailAddress.set(trimmed);
       this.backToState.set(from);
       this.setState('email-sent');
-    } catch {
-      this.emailError = 'Could not send the link. Please try again.';
+    } catch (err: unknown) {
+      // Supabase's AuthError carries the HTTP status: 429 is its per-address cooldown, which a plain "try again" only repeats.
+      const status = (err as { status?: number } | null)?.status;
+      this.emailError = status === 429 ? 'A link was just sent. Wait a minute, then ask for a new one.'
+        : status === 400 || status === 422 ? 'That email address was not accepted. Check it and try again.'
+        : !status ? 'No connection. Check your connection and try again.'
+        : 'Could not send the link. Please try again.';
       this.resetTurnstile(); // Turnstile tokens are single-use — refresh for a retry.
     } finally {
       this.loadingEmail = false;
     }
   }
 
+  // Reads this browser's own session. A link opened in Safari signs in Safari, not the in-app
+  // browser that asked for it (separate storage), so this can only succeed if the session
+  // arrived in this same webview.
   checkSignIn(): void {
     if (this.auth.currentSignedInUser()) {
       this.auth.closeLoginModal();

@@ -263,7 +263,7 @@
 </app-panel-shell>
 
 @if (signOutState() !== 'idle') {
-  <app-modal [showClose]="false" maxWidth="300px">
+  <app-modal [showClose]="false" maxWidth="300px" label="Signing out">
     <div class="me-so">
       @if (signOutState() === 'busy') {
         <div class="me-so__spinner"></div>

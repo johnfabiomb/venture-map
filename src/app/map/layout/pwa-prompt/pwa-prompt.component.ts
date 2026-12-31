@@ -1,13 +1,18 @@
+// "Use offline" install card. Rendered once by map-root.component. Reads AuthService.isLoggedIn;
+// writes localStorage "pwa-prompt-dismissed". Uses the browser beforeinstallprompt event (Chromium)
+// or a text hint on iOS. The offline promise relies on the service worker in src/sw.js.
 import { Component, OnDestroy, OnInit, PLATFORM_ID, effect, inject, signal } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { AuthService } from '@map/core/services/auth.service';
 import { IconComponent } from '@map/ui/icon/icon.component';
+import { readLocal, writeLocal } from '@map/core/utils/local-store.util';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
+// localStorage key: timestamp of the last "Later" or install; the card stays hidden for 30 days after it.
 const DISMISSED_KEY = 'pwa-prompt-dismissed';
 const DISMISS_TTL   = 30 * 24 * 60 * 60 * 1000; // 30 days
 
@@ -143,6 +148,7 @@ export class PwaPromptComponent implements OnInit, OnDestroy {
   private deferredPrompt: BeforeInstallPromptEvent | null = null;
   private readonly wantsToShow = signal(false);
 
+  // The card only appears once the visitor is signed in, 4 s after sign-in (the 4 s timer is not cleared on destroy).
   constructor() {
     // Show only once the user is logged in — avoids colliding with the welcome popup
     // which auto-dismisses on login, so by the time we show the prompt it's already gone.
@@ -154,12 +160,13 @@ export class PwaPromptComponent implements OnInit, OnDestroy {
     });
   }
 
+  // Skipped when already installed (standalone display mode or iOS navigator.standalone) or dismissed within 30 days. iOS (no beforeinstallprompt) shows the manual "Add to Home Screen" hint; other browsers wait for beforeinstallprompt.
   ngOnInit(): void {
     if (!isPlatformBrowser(this.platformId)) return;
     if (window.matchMedia('(display-mode: standalone)').matches) return;
     if ((window.navigator as any).standalone) return;
 
-    const ts = localStorage.getItem(DISMISSED_KEY);
+    const ts = readLocal(DISMISSED_KEY);
     if (ts && Date.now() - parseInt(ts) < DISMISS_TTL) return;
 
     this.isIos = /iphone|ipad|ipod/i.test(navigator.userAgent.toLowerCase());
@@ -187,7 +194,7 @@ export class PwaPromptComponent implements OnInit, OnDestroy {
 
   dismiss(): void {
     this.visible = false;
-    localStorage.setItem(DISMISSED_KEY, Date.now().toString());
+    writeLocal(DISMISSED_KEY, Date.now().toString());
   }
 
   ngOnDestroy(): void {

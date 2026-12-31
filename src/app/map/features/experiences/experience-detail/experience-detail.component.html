@@ -22,7 +22,8 @@
 <!-- Image gallery (only when the experience has its own photos) -->
 <app-image-gallery
   *ngIf="experience.images?.length"
-  [src]="experience.images!">
+  [src]="experience.images!"
+  [label]="experience.title">
 </app-image-gallery>
 
 <!-- Description -->

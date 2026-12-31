@@ -1,3 +1,6 @@
+// Social proof on the sign-in prompts (auth-modal) and the signed-out me-page. Reads the top
+// explorers who have a photo through CommunityService.loadFaces (RPC get_leaderboard, 'all', the
+// first 5 with a photo, loaded once per visit and never awaited by the prompt).
 import { Component, OnInit, inject } from '@angular/core';
 import { CommunityService } from '@map/core/services/community.service';
 import { MemberAvatarsComponent } from '@map/ui/member-avatars/member-avatars.component';

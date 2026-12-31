@@ -53,9 +53,13 @@ const TYPES: Record<string, string> = { webp: 'image/webp', jpg: 'image/jpeg' };
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url  = new URL(req.url);
-    const path = decodeURIComponent(url.pathname.slice(1));
     const cors = corsHeaders(req, env);
+    // A malformed escape ("/%E0") makes decodeURIComponent throw, which would end the request with a Worker error (500).
+    let path: string;
+    try { path = decodeURIComponent(url.pathname.slice(1)); } catch { return json({ error: 'not_found' }, 404, cors); }
 
+    // Origin checks only steer browsers (preflight and the CORS headers); a script can send any Origin
+    // header, so the real gate for uploads and deletes is the bearer token (callerId).
     if (req.method === 'OPTIONS') return new Response(null, { status: cors ? 204 : 403, headers: cors ?? {} });
     if ((req.method === 'GET' || req.method === 'HEAD') && (FILE_RE.test(path) || AVATAR_RE.test(path))) return serve(req, env, path);
     if (req.method === 'POST' && path === 'photos') return upload(req, env, cors);
@@ -65,6 +69,8 @@ export default {
   },
 };
 
+// Reads need no sign-in and no origin: anyone holding the exact URL gets the file, even a photo still
+// waiting for approval (its name holds a random id, which is the only protection).
 async function serve(req: Request, env: Env, path: string): Promise<Response> {
   const obj = req.method === 'HEAD' ? await env.PHOTOS.head(path) : await env.PHOTOS.get(path);
   if (!obj) return new Response('Not found', { status: 404, headers: { 'cache-control': 'no-store' } });
@@ -73,6 +79,8 @@ async function serve(req: Request, env: Env, path: string): Promise<Response> {
     'cache-control': YEAR,
     'etag': obj.httpEtag,
     'access-control-allow-origin': '*',
+    // Served as the image type it was checked as on upload, never sniffed into something a browser would run.
+    'x-content-type-options': 'nosniff',
   };
   if (req.headers.get('if-none-match') === obj.httpEtag) return new Response(null, { status: 304, headers });
   return new Response('body' in obj ? obj.body : null, { headers });
@@ -82,6 +90,8 @@ async function upload(req: Request, env: Env, cors: Record<string, string> | nul
   if (!cors) return json({ error: 'forbidden' }, 403, null);
   const uid = await callerId(req, env);
   if (!uid) return json({ error: 'unauthenticated' }, 401, cors);
+  // Early refusal from the declared size (16 KB of slack for the multipart boundaries). A body sent without
+  // a content-length skips this check; the per-file limits in imageOf() apply after the form is parsed.
   if (Number(req.headers.get('content-length') ?? 0) > MAX_PHOTO_BYTES + MAX_THUMB_BYTES + 16 * 1024) {
     return json({ error: 'too_big' }, 413, cors);
   }
@@ -93,6 +103,8 @@ async function upload(req: Request, env: Env, cors: Record<string, string> | nul
   if (!photo || !thumb || photo.ext !== thumb.ext) return json({ error: 'invalid_upload' }, 400, cors);
 
   const day = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  // Daily cap by listing today's files (each photo has a thumbnail, so twice the cap plus two spare keys
+  // lists them all). The check and the put are not atomic: parallel uploads can each pass it.
   const today = await env.PHOTOS.list({ prefix: `${uid}/${day}-`, limit: 2 * DAILY_UPLOADS + 2 });
   if (today.objects.filter(o => !o.key.includes('_t.')).length >= DAILY_UPLOADS) {
     return json({ error: 'too_many' }, 429, cors);
@@ -136,6 +148,8 @@ async function remove(req: Request, env: Env, path: string, cors: Record<string,
   if (!cors) return json({ error: 'forbidden' }, 403, null);
   const uid = await callerId(req, env);
   if (!uid) return json({ error: 'unauthenticated' }, 401, cors);
+  // The first path segment is the uploader's id: the author may delete; anyone else must be an admin
+  // (is_admin() is asked of the database as the caller).
   if (path.split('/')[0] !== uid && !(await rest<boolean>(req, env, 'POST', 'rpc/is_admin'))) {
     return json({ error: 'forbidden' }, 403, cors);
   }
@@ -149,6 +163,7 @@ async function remove(req: Request, env: Env, path: string, cors: Record<string,
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
+// The thumbnail sits beside the photo with `_t` before the extension: a.webp has a_t.webp.
 function thumbKey(key: string): string {
   return key.replace(/(\.\w+)$/, '_t$1');
 }
@@ -192,6 +207,8 @@ async function sign(secret: string, message: string): Promise<string> {
   return [...mac].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
+// CORS headers for an allowed browser origin (ALLOWED_ORIGINS in wrangler.toml), or null when the
+// request has no Origin header or comes from any other site. Local dev (localhost) is not in the list.
 function corsHeaders(req: Request, env: Env): Record<string, string> | null {
   const origin = req.headers.get('origin');
   if (!origin || !env.ALLOWED_ORIGINS.split(',').map(o => o.trim()).includes(origin)) return null;

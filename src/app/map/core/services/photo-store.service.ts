@@ -1,3 +1,7 @@
+// Client side of the photo server (config/photos.config.ts): shrinks and re-encodes a picked photo on the device (WebP by libwebp
+// wasm), uploads it with the person's Supabase access token as bearer, and deletes files again. Used by CommunityService
+// (place photos, spots, spot photos, deletes) and UserDataService (profile photo, route "avatar").
+// It writes no database rows: the callers register the returned path and proof with their own RPC.
 import { Injectable } from '@angular/core';
 import { supabase } from '@map/core/config/supabase.config';
 import { PHOTOS_URL } from '@map/core/config/photos.config';
@@ -79,6 +83,8 @@ export class PhotoStoreService {
     return { path, proof, width: full.width, height: full.height };
   }
 
+  // The token is read from the cached session: if it expired offline, the Worker answers an error that surfaces as a generic upload failure.
+  // Every non-OK answer without a known code becomes the "check your connection" message, even a real server fault.
   async request<T>(method: 'POST' | 'DELETE', route: string, body?: FormData): Promise<T | null> {
     const token = (await supabase.auth.getSession()).data.session?.access_token;
     if (!token) throw new CommunityError('unauthenticated', PHOTO_MESSAGES['unauthenticated']);

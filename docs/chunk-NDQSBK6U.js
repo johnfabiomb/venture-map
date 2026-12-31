@@ -1,0 +1,1 @@
+import{Da as s,Y as e}from"./chunk-RNMG5H4L.js";var c=(()=>{class t{constructor(){this.isOpen=s(!1)}open(){this.isOpen.set(!0)}close(){this.isOpen.set(!1)}static{this.\u0275fac=function(i){return new(i||t)}}static{this.\u0275prov=e({token:t,factory:t.\u0275fac,providedIn:"root"})}}return t})();export{c as a};

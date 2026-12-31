@@ -1,3 +1,6 @@
+// The blue "you are here" dot on the OpenLayers map: watches the phone's GPS, draws the dot, the accuracy ring and an optional heading cone
+// in a vector source, can follow the position, and reports the first fix and every update to the map component.
+// Browser only (navigator.geolocation); the position is never stored or sent anywhere from here.
 import OlMap from 'ol/Map';
 import Feature from 'ol/Feature';
 import { Point, Circle as OlCircle } from 'ol/geom';
@@ -31,6 +34,8 @@ export class LocationTracker {
   }
 
   get hasGps(): boolean { return this.lastCoord !== null; }
+  /** A position watch is running (start() was called and not destroyed). */
+  get isWatching(): boolean { return this.watchId !== null; }
 
   start(): void {
     if (!navigator.geolocation) { this.unavailable = true; return; }
@@ -39,6 +44,7 @@ export class LocationTracker {
 
   private triedFallback = false;
 
+  // First a high-accuracy watch; on its first error one retry with the low-accuracy settings, after which `unavailable` stays true. There is no message to the visitor either way.
   private startWatch(highAccuracy: boolean): void {
     this.watchId = navigator.geolocation.watchPosition(
       pos => { this.unavailable = false; this.onPosition(pos); },
@@ -77,6 +83,7 @@ export class LocationTracker {
   private updateFeatures(coord: [number, number], accuracy: number, heading: number | null): void {
     // Accuracy ring
     let ring = this.source.getFeatureById('accuracy') as Feature | null;
+    // The radius is capped at 200 and given in map units (EPSG:3857), which at Malta's latitude are about 1.24 times longer than real metres, so the ring looks larger than the real accuracy.
     const r = Math.min(accuracy ?? 50, 200);
     if (!ring) {
       ring = new Feature(new OlCircle(coord, r));
@@ -149,6 +156,7 @@ export class LocationTracker {
     return canvas;
   }
 
+  // Centre on the last fix, or ask once for a position. A refusal or timeout does nothing visible (empty error callback).
   locateMe(): void {
     if (this.lastCoord) {
       this.following = true;
@@ -167,6 +175,7 @@ export class LocationTracker {
     }
   }
 
+  // No caller anywhere (grep stopFollowing): dead code.
   stopFollowing(): void { this.following = false; }
 
   destroy(): void {

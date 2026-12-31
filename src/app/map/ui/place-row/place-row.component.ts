@@ -1,3 +1,6 @@
+// A tappable place row (thumbnail, name, difficulty / island / hidden-gem badges). Used by
+// saved-places and the shared trip page. Input is a Location from assets/locations.json; a tap goes
+// to /malta/locations/<slug>, carrying backTo so the place page's back button returns here.
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Location } from '@map/core/models';

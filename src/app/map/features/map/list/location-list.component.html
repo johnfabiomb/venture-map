@@ -10,6 +10,7 @@
 
   <span panelActions class="list-count">{{ count() }}</span>
 
+  <!-- Search box, sort buttons (Near me / Top rated / A-Z) and filter chips -->
   <div class="controls">
     <label class="search-wrap">
       <app-icon class="search-icon" name="search" [size]="16" />
@@ -57,6 +58,7 @@
     </div>
   </div>
 
+  <!-- The rows: optional deals banner, then places with an experience card after every 4th, or the empty state -->
   <div class="location-list">
 
     @if (FEATURES.PROMOTIONS && activeFilter() !== 'deals' && !searchQuery().trim()) {

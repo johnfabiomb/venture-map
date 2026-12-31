@@ -1,3 +1,8 @@
+// Opens after a photo is posted with mates tagged (place-community, spot-page, add-spot). Input is
+// the tags the server just made (MadeTag: a bearer token, plus the mate if they are on the map).
+// Each row shares /malta/together/?t=<token> through the phone's share sheet or the clipboard
+// (shareLink); the link is the invitation, so keep tokens out of logs. Writes nothing; only
+// analytics (tag_link_shared).
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { MadeTag } from '@map/core/models';
 import { AnalyticsService } from '@map/core/services/analytics.service';

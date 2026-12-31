@@ -1,4 +1,9 @@
-const SHELL_CACHE = 'shell-v1';
+// Offline worker of johnfabiomb.com (registered from src/main.ts; copied to the site root by angular.json).
+// VERSION is stamped by scripts/stamp-sw.js on every production deploy, so each release is a new worker file:
+// the browser installs it, the shell cache gets a new name (fresh index.html and locations.json), and activate
+// deletes the previous release's shell cache. 'dev' stays in the source and in ng serve.
+const VERSION = 'dev';
+const SHELL_CACHE = 'shell-' + VERSION;
 const TILE_CACHE  = 'map-tiles-v2'; // v2: switched CARTO Voyager → OpenStreetMap tiles; purge old watermarked tiles
 const IMG_CACHE   = 'location-imgs-v1';
 const MAX_TILES   = 1200;
@@ -56,8 +61,12 @@ self.addEventListener('fetch', event => {
     event.respondWith(
       fetch(request)
         .then(res => {
-          const clone = res.clone();
-          caches.open(SHELL_CACHE).then(c => c.put(request, clone));
+          // Only good answers: after a deploy an open tab can ask for a chunk that no longer exists, and GitHub
+          // Pages answers with 404.html; caching that under the .js URL would replace a working copy.
+          if (res.ok) {
+            const clone = res.clone();
+            caches.open(SHELL_CACHE).then(c => c.put(request, clone));
+          }
           return res;
         })
         .catch(() => caches.match(request))

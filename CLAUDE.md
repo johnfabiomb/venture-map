@@ -78,7 +78,7 @@ All shared tokens and reusable classes live in **`src/styles.scss`** — never d
 --transition           0.15s
 
 # Editorial brand palette (landing page look, used by public editorial pages
-# such as /malta/30-places-2026, not by the map-app UI)
+# such as /malta/30-places-2027, not by the map-app UI)
 --color-primary-deep   #d98e12
 --color-cream          #fbf7ef
 --color-cream-line     #e7ddca
@@ -163,9 +163,9 @@ MapShellComponent  (path: '' under /malta)
         └── DealsComponent       (path: 'deals')
 ```
 
-Non-map routes (`/malta/30-places-2026`, `/malta/plan`) are direct siblings of the shell — **not** children.
+Non-map routes (`/malta/30-places-2027`, `/malta/30-places-2026`, `/malta/plan`) are direct siblings of the shell — **not** children.
 
-**Communication via `MapBridgeService`** (`src/app/shared/services/map-bridge.service.ts`):
+**Communication via `MapBridgeService`** (`src/app/map/core/services/map-bridge.service.ts`):
 - Provided in `MapShellComponent` (scoped, not root)
 - Child components inject the bridge to configure map inputs (`filters`, `providerPins`, `selectedLocation`) and UI state (`showFilterBar`, `panelOpen`, `mapOnly`, `floatingBackBtn`)
 - Map events flow to children via Subjects: `locationSelected$`, `providerPinSelected$`, `gpsCoord$`
@@ -208,7 +208,7 @@ this.bridge.locationSelected$.pipe(takeUntilDestroyed(this.destroyRef))
 - This is standard — do not hide it on mobile in panel-shell.component.scss
 
 ### Full-screen (non-map) pages
-Pages like `top-places`, `home`, `privacy` use their own root class and don't use `.map-layout`.
+Pages like `top-places`, `privacy`, `cookies` use their own root class and don't use `.map-layout`.
 
 ---
 
@@ -256,7 +256,8 @@ Routes are prerendered via **`prerender-routes.txt`** (project root). Every rout
 /malta                            (map explore)
 /malta/list                       (location list)
 /malta/deals                      (deals)
-/malta/30-places-2026             (top places editorial)
+/malta/30-places-2027             (top places editorial: the CURRENT list, linked everywhere)
+/malta/30-places-2026             (the 2026 list: still opens for old Instagram/ManyChat links, noindex, banner to 2027)
 /malta/explorers                  (latest photos + reviews, rankings; /malta/leaderboard redirects here)
 /malta/passport                   (Malta Passport: yours, or anyone's from ?u=CODE / ?id=UUID)
 /malta/wrapped                    (Your Malta Wrapped: the signed-in explorer's year; noindex, shown until 1 Feb)
@@ -295,7 +296,7 @@ When adding a new public route, do **all four** of these:
 | Home (`/`) | 1.0 | weekly |
 | Individual locations (`/malta/locations/:slug`) | 0.8 | daily |
 | Browse/discovery pages (`/malta`, `/malta/list`, `/malta/deals`) | 0.7 | weekly |
-| Content/editorial pages (`/malta/30-places-2026`) | 0.6 | monthly |
+| The current 30 Places list (`/malta/30-places-2027`; older years are noindex and left out) | 0.8 | monthly |
 | Utility pages (`/about`, `/contact`, `/privacy`, `/cookies`) | 0.4 | monthly |
 | Internal/transactional (`/pay`, `/pay/success`) | omit from sitemap | noindex |
 
@@ -329,10 +330,11 @@ analyticsService.event(name: string, params: Record<string, any>)  // fires a cu
 - Every significant **user interaction** (opening a location, navigating to a map point, clicking a CTA, posting) should fire a named `analyticsService.event()`
 
 **Existing event names to stay consistent with:**
-- `location_view` — params: `location_title`, `location_id`, `location_tags`
-- `navigate_to_point` — params: `location_title`, `point_type`
+- `location_view` — params: `location_title`, `location_id`, `location_tags` (sent by `location-page` after every place opens; it was missing from 2.1.0 to 30 Dec 2026)
+- `navigate_to_point` — params: `location_title`, `point_type` (`nearby` = the "Walk me there" banner on the spot)
 - `recommendation_click` — params: `from_location`, `to_location`
-- `explore_malta_click` — params: `from_location`
+- `been_here_opened` (the place bar's "Been here?" sheet), `search_select` (a result picked in the map search)
+- `exception` — `description` (`<rpc>: <code>`), `fatal: false`: a community RPC the server refused (CommunityService.call); a lost connection is not reported
 - `place_visited`: params `location_slug`, `onsite`
 - `photo_posted`: params `location_slug`
 - `review_posted`: params `location_slug`, `rating`, `with_text`
@@ -341,7 +343,11 @@ analyticsService.event(name: string, params: Record<string, any>)  // fires a cu
 - Malta Mates: `mate_added` (`mutual`), `mate_removed`
 - Explore together: `mates_tagged` (`type`, `mates`), `tag_invite_made` (`type`), `tag_link_shared` (`invite`, `how`), `tag_answered` (`yes`, `state`), `together_shared` (`places`, `method`), `tag_emails_stopped` (the stop link in a tag email)
 - Hints: `tip_shown`, `tip_action`, `tip_dismissed` (`tip`)
-- Nearby: `nearby_pin_tap`, `nearby_explore`, `half_day_plan`, `trip_shared`
+- Nearby: `nearby_pin_tap`, `nearby_explore`, `half_day_plan`, `trip_shared`, `trip_saved`
+- Passport and Wrapped: `passport_shared`, `wrapped_viewed`, `wrapped_shared`
+- Top 30: `top_place_click`, `top_places_filter`
+
+**Page addresses are cleaned before they reach Google** (`cleanPageLocation` in `analytics.service.ts`, the same rule inline in `index.html` for the first hit): only `utm_*`, `gclid`, `id`, `p` and `been` are kept, never the hash. Tag tokens (`?t=`), invite and passport codes and a magic-link session must never be sent; a new query key the reports need goes in `KEPT_PARAMS` and in `index.html` together.
 
 ---
 
@@ -353,17 +359,12 @@ Feature flags live in `src/app/map/feature-flags.ts` and are swapped at build ti
 |---|---|---|---|
 | `FEATURES.PROMOTIONS` | `true` | `true` | `true` |
 | `FEATURES.ROUTE_BUILDER` | `false` | `false` | `false` |
-| `FEATURES.GROUPS` | `true` | `true` | `true` (teaser visible to all; per-user Supabase field controls real access) |
-| `FEATURES.EVENTS` | `false` | `false` | `false` (off while `events.json` is empty) |
+| `FEATURES.GROUPS` | `false` | `false` | `false` (retired 30 Dec 2026, see below) |
+| `FEATURES.EVENTS` | `false` | `false` | `false` (off while `events.json` holds no upcoming event) |
 
-**Events is switched off** (27 Dec 2026, no events listed yet). With `FEATURES.EVENTS` false there is no Events chip, no event pins, no "nearby events" on place pages, no "What's on" tile on Top 30, and `/malta/events` redirects to the map. To switch it back on once `events.json` holds upcoming events: set `EVENTS: true` in all three flag files, add `/malta/events` back to `prerender-routes.txt`, and restore its `url(...)` line in `scripts/generate-sitemap.js` (left there as a comment).
+**Events is switched off** (27 Dec 2026: `events.json` holds only past events, the last GetYourTickets import). With `FEATURES.EVENTS` false there is no Events chip, no event pins, no "nearby events" on place pages, no "What's on" tile on Top 30, and `/malta/events` redirects to the map. To switch it back on once `events.json` holds upcoming events: set `EVENTS: true` in all three flag files, add `/malta/events` back to `prerender-routes.txt`, and restore its `url(...)` line in `scripts/generate-sitemap.js` (left there as a comment).
 
-**Per-user feature access (Groups early access):**
-- `FEATURES.GROUPS = true` shows the teaser to all users (locked state)
-- `users.feature_access_groups = true` in Supabase gives real access to a specific user
-- Checked via `UserDataService.groupsUnlocked()` computed signal (read once at login)
-- Admin activates users via the **Users** tab in the admin panel at `/malta/admin` (email input)
-- Change takes effect on the user's next login
+**Groups are retired** (30 Dec 2026): two archived groups and no use all year, and the name collided with "Explore together" (tagging mates on photos), which is what replaced it. With `FEATURES.GROUPS` false the `/malta/groups` routes do not match, the admin panel hides its Groups, Users and Reports tabs, and `/malta/groups` is out of `prerender-routes.txt` and the sitemap. The database keeps the rows but refuses every write (`2026-12-30-audit-fixes.sql`: table writes revoked, `join_group`/`leave_group` not executable, the group XP rules unpaid and hidden from the levels sheet with `label = ''`). The code under `features/groups/` and `GroupsService` stays until a decision to delete it.
 
 **Adding a new flag:**
 1. Add the key to all three files (`feature-flags.ts`, `feature-flags.staging.ts`, `feature-flags.production.ts`)
@@ -383,11 +384,13 @@ The site is hosted on **GitHub Pages** at `johnfabiomb.com` (CNAME in `docs/`). 
 | Staging | `ng build` (default) | `docs/test/` | `https://johnfabiomb.com/test/` |
 
 **Deploy steps:**
-1. Run the build command
+1. Run `npm run deploy` (the production build plus every post-build script; `predeploy` first regenerates the sitemap and `supabase/map-places.sql`). Database changes go to the live map project BEFORE the build that needs them: trial the migration in a transaction that rolls back, apply it, then deploy
 2. Commit the `docs/` changes
 3. Push to **`page-final`** — that is the branch GitHub Pages actually serves (Pages source: branch `page-final`, path `/docs`, confirmed against the Pages API). **Not `main`:** `origin/main` has had no `docs/` commit since 2026-06-01, so pushing there deploys nothing while appearing to succeed.
 
-Staging (`/test/`) has `<meta name="robots" content="noindex">` in `index.staging.html` and a `[STAGING]` title prefix — it is never indexed by Google.
+Staging (`/test/`) has `<meta name="robots" content="noindex">` in `index.staging.html` and a `[STAGING]` title prefix, and `robots.txt` disallows `/test/`, so it is never indexed by Google.
+
+**The service worker is versioned at build** (`src/sw.js` ships `const VERSION = 'dev'`; `scripts/stamp-sw.js`, run by `deploy` after the build, writes the package version into `docs/sw.js` and fails if the marker is missing). A new version drops the old app-shell cache, so a visitor never keeps last release's files. The map tiles are requested with `crossOrigin: 'anonymous'` so the worker can cache them for offline use (an opaque no-cors response cannot be cached by `res.ok`).
 
 **Social link previews for dynamic/token pages** (pay link `/book/:token`, invoice `/book/invoice?token=…`, booking `/book`): social crawlers don't run JS, so the client-side `seo.service.ts` can't set their card — that only works on **prerendered** routes. Instead the OG meta is baked into static HTML at build (shared rewriter `scripts/og-meta.js`; branded 1200×630 images from `scripts/gen-og-images.js`):
 - **`scripts/make-404.js`** stamps `docs/404.html` (the booking-app fallback for every non-prerendered route, incl. the path-token pay link) with a "Booking" card.
@@ -462,12 +465,12 @@ GitHub Pages serves each file for its path (query ignored), so crawlers get a re
 | `src/app/booking/ui/confirm/` | App-wide confirmations — `ConfirmService.ask({ title, message, confirmLabel, cancelLabel, danger }): Promise<boolean>` + `ConfirmHostComponent` mounted once in `platform-shell` (renders through `app-modal`). **Use this instead of `window.confirm()`** for any destructive/blocking confirmation so it matches the modal style |
 | `src/app/map/core/models/enums.ts` | Shared typed enum constants — `Difficulty`, `Island`, `MapPointType`, `GroupStatus`, `GroupRole`, `UserRole` |
 | `src/app/map/core/models/` | All domain types — `Location`, `Provider`, `Group`, `GroupMessage`, `User`, etc. |
-| `src/app/map/core/services/seo.service.ts` | `setPage()` and `updateMetaData()` for all SEO tags |
+| `src/app/map/core/services/seo.service.ts` | `setPage()` and `updateMetaData()` for all SEO tags. Every call writes the whole set: keywords are removed when a page has none, and every page that is not a place or the 30 list gets the default JSON-LD back (`resetJsonLd`), so nothing leaks from the previous page. A place title carries its first `aka` and says "Malta Hidden Gem" only when `hidden` |
 | `src/app/map/core/services/analytics.service.ts` | `pageView()` and `event()` wrappers around gtag |
 | `src/app/map/core/services/route-builder.service.ts` | Itinerary plan generation logic |
 | `src/app/map/core/services/map-bridge.service.ts` | Scoped bridge between persistent shell map and swappable panel children |
-| `src/app/map/core/services/groups.service.ts` | All Supabase group operations — realtime channels, mutations, presence |
-| `src/app/map/core/services/auth.service.ts` | Supabase auth — Google OAuth + magic link OTP; `userDisplayName()`, `userPhotoURL()`, `userEmail()` |
+| `src/app/map/core/services/groups.service.ts` | Group operations (realtime, mutations, presence). Retired with `FEATURES.GROUPS`; the database refuses its writes |
+| `src/app/map/core/services/auth.service.ts` | Supabase auth — Google OAuth + magic link OTP; `userDisplayName()`, `userPhotoURL()`, `userEmail()`, `userId()`. **Effects read `userId()`, never `user()`**: Supabase replaces the user object on every auth event (token refresh, tab focus), and an effect on `user()` re-runs each time (it wiped ticked mates and reloaded Wrapped). It owns the **sign-in return trip** (`returnAfterSignIn`, on `SIGNED_IN`/`INITIAL_SESSION`, only in the tab the link opened, read from the URL as the module loads) and sends a stored invite code to `process_referral`, clearing it only once the server has answered |
 | `src/app/map/core/services/user-data.service.ts` | User record, XP/level signals, `isAdmin()`, `groupsUnlocked()`. Saved places: a signed-in change is written to the cache and to `vm_saved_pending` (per account) at once, sent after an 800 ms debounce or as soon as the page is hidden, and the pending copy is cleared only when the database confirms that exact list. `fetchAndApply` prefers a pending list over the database's and sends it, so a reload or closed tab inside the debounce never loses a save. `referralLink` is the explorer's passport link |
 | `src/app/map/core/services/interaction-tracking.service.ts` | Per-entity interaction stats via `track_interaction` RPC |
 | `src/app/map/core/services/navigation.service.ts` | Back-button and panel navigation helpers |
@@ -475,7 +478,7 @@ GitHub Pages serves each file for its path (query ignored), so crawlers get a re
 | `src/app/map/core/utils/location-filter.util.ts` | `matchesFilter()`, `getIslandLabel()`, `difficultyColor()` |
 | `src/app/map/core/utils/geo.utils.ts` | `haversineKm()`, `haversineM()` distance helpers |
 | `src/app/map/core/utils/route-drawing.ts` | Builds OpenLayers features from `mapPoints[]` |
-| `src/app/map/core/utils/location-tracker.ts` | GPS dot + heading cone on the map |
+| `src/app/map/core/utils/location-tracker.ts` | GPS dot + heading cone on the map. **Location is asked for on a tap, never on load**: the watch starts from the locate button, or at once only when the Permissions API says it is already granted; Deals and Near me use the last fix (`bridge.lastGps()`). The compass listeners run only while compass mode is on, and Android's `alpha` is turned into a heading as `360 - alpha` |
 | `src/app/map/core/utils/level.utils.ts` | The six levels (name, icon, threshold, perk). **Thresholds mirror `level_for_xp()` in the map database, which is the source of truth**: the server stores the level, the app only reads it and draws the progress bar. A level is XP and nothing else; never add day gates or a "New" state back, they made the app show a level the database and the rankings did not use |
 | `src/app/map/core/services/community.service.ts` | Everything explorers post: ratings per place (`ratings` signal, read by the Places list), a place's reviews/photos/visits, the Explorers feed, rankings, `xp_rules` (`rules`), and the writes (`postReview`, `uploadPhoto`, `markVisited`, `toggleLike`, `report`, `deletePost`, admin `adminQueue`/`adminSetHidden`/`adminReviewPhoto`/`adminFeaturePhoto`). **Every write is an RPC**, never a table insert. Photos are shrunk on the device (see *Place photos on Cloudflare R2* below) and sent to the photo server through `PhotoStoreService`; if the RPC then fails the files are removed again, because a file nothing points at is never shown or cleaned up |
 | `src/app/map/core/services/photo-store.service.ts` | The one door to the photo server (the `malta-map-photos` Worker): `url(path)` and `request(method, route, body)` as the signed-in person, its refusal codes turned into sentences (`PHOTO_MESSAGES`). Place photos (`CommunityService`) and profile photos (`UserDataService.uploadAvatar`) both go through it; never `fetch` the Worker anywhere else |
@@ -483,7 +486,7 @@ GitHub Pages serves each file for its path (query ignored), so crawlers get a re
 | `src/app/map/core/utils/location-search.util.ts` | `searchLocations()`: the one place search, used by the map search overlay, the Places list and the not-found page. Matches title, area, tags and keywords, forgives one typo from 4 letters and two from 5 (`editsApart`), and returns results ordered by how well they match |
 | `src/app/map/features/community/` | `place-community` (the "From explorers" block on a place: visited, photo, rate + review, photos grid, reviews), `photo-viewer`, `post-author` (name + level badge), `post-menu` (report / delete), and the explore-together pieces: `tag-mates` ("Who were you with?", writes nothing: the host sends `selected`/`invite` with the photo through `CommunityService.tagPhoto` AFTER the photo is saved, so a refused tag never loses a photo), `together-sheet` (send each tag's link after posting) and `with-line` ("with Noah and Maria"). Your own posts show their like count and never a Like button |
 | `src/app/map/features/together/` | `/malta/together?t=` (not a shell child, Explorers tab): what a tag link shows, worked out per visitor (`role`: answer / claim / join / own / view) from `together_tag(p_token)`. A guest's yes is kept in localStorage (`vm_together_yes`, 1 h) and given after sign-in; an open invite stores the poster's code with `rememberReferral`. Copy and buttons are computed in the component, never branched in the template |
-| `src/app/map/core/utils/share.util.ts` | `shareLink({title, text, url})`: the phone's share sheet, or the message and link copied on a computer. Use it for any "send this link" button |
+| `src/app/map/core/utils/share.util.ts` | `shareLink({title, text, url})`: the phone's share sheet, or the message and link copied on a computer. Use it for any "send this link" button. `copyText(text)` returns whether the clipboard took it: say "Copied" only then |
 | `src/app/map/core/utils/together-card.util.ts` | "Our Malta": the 1080 x 1920 story picture of two explorers and the places they explored together, built from `story-canvas.util.ts` (`heroFade`, `kicker`, `ringedAvatar`, `stampRow`, which the passport picture uses too) |
 | `src/app/map/features/explorers/` | `/malta/explorers`: Latest (photos, reviews, new spots and photos of spots) with **Everyone / Your Malta Mates** (`?who=mates`, `community_feed(..., p_mates)`; a guest is asked to sign in) and Rankings (this month / all time), headed by **Best Malta Mates** (`top_duos`, the five pairs who explored the most places together in that period) |
 | `src/app/map/features/me/` | `/malta/me`: your level and XP, counts, saved places, the spots you found, **Malta Mates** (who added you, with Add back / Not now; whom you wait for; your mates), notifications and account (the two email switches: new spots = `receive_updates`, a mate tags me = `email_tags`), and a link to your Malta Passport; for a guest, what joining gives them |
@@ -498,7 +501,8 @@ GitHub Pages serves each file for its path (query ignored), so crawlers get a re
 | `src/app/map/core/services/tips.service.ts` + `ui/tip-bubble/` | Hints that invite people to take part (`save-place`, `onsite-photo`, `rate-after-visit`, `map-add-spot`, `spot-comment`): a page calls `offer(id)` at its moment and shows the bubble while `current()` is that id. At most one per visit, each once ever, never over a sign-in prompt |
 | `src/app/map/ui/explorer-faces/` | Real explorers' faces on sign-in prompts (from the all-time rankings, `CommunityService.loadFaces`), the compass mark while they load. Never the creator's photo there |
 | `src/app/map/features/trip/` | `/malta/trip` (shell child): a shared list (`?p=slug,slug&by=CODE`, built by `tripLink` in `core/utils/passport.util.ts`, parsed by `parseTrip`, which drops unknown slugs). Titled with the sharer's first name (looked up by code), **Save all** through `UserDataService.saveLocations` (one write, no XP). `by` is an invite code, stored for a guest like the passport's |
-| `src/app/map/core/utils/referral.util.ts` | `rememberReferral(code)` / `takeReferral()`: the invite code a visitor arrived with, in **localStorage** for 7 days. Not sessionStorage: the magic link opens a new tab, which does not share it, and that lost every referral by email sign-in |
+| `src/app/map/core/utils/referral.util.ts` | `rememberReferral(code)` / `peekReferral()` / `clearReferral()`: the invite code a visitor arrived with, in **localStorage** for 7 days. Not sessionStorage: the magic link opens a new tab, which does not share it, and that lost every referral by email sign-in. Read with peek and cleared only after the RPC answers, so a failed first sign-in keeps it |
+| `src/app/map/core/utils/local-store.util.ts` | `readLocal` / `writeLocal`: localStorage that never throws (blocked storage in some in-app browsers stopped the welcome popup and the install card). Use it in any always-mounted component |
 | `src/app/map/ui/place-row/` | One place in a list (thumbnail, name, badges, an `ng-content` slot on the right), used by Saved and shared lists |
 | `src/app/map/features/map/map-search/` | The search overlay on the map (the filter bar's Search button) |
 | `src/app/map/layout/tab-bar/` | The map's one navigation: Map, Places, Top 30, Explorers, Me. `[fixed]="true"` pins it on pages that scroll; inside the map layout it sits in the flow where the footer was. The Me tab shows your avatar and the unread notification count |
@@ -518,14 +522,14 @@ GitHub Pages serves each file for its path (query ignored), so crawlers get a re
 | `src/app/map/features/locations/location-detail/` | Location detail panel content. **The bar under the thumb (`.dock`, sticky at the bottom of the panel) leads with "Been here?" and keeps Google Maps beside it, always visible**: contributions (a photo, which counts as a verified visit once approved, a rating, a visit) matter more to the map than sending people out to Google, but Google Maps is never hidden or gated. "Been here?" opens an action sheet (add your photo / rate it / mark visited, each with its XP from `xp_rules`) that hands over to `place-community`. Google Maps opens a plain `<a>` to a PIN (`googleMapsPinUrl` in `core/utils/geo.utils.ts`), open to everyone; when a place also has a car park or kayak start it asks which one in a sheet first. Never a directions link: a route starts wherever the visitor is, which for someone planning from abroad is a route across Europe, and the mode belongs to them in Google Maps. Never behind sign-in, a countdown or an ad card (the old 10 s guest interstitial was removed on purpose, 2026-12-27). Save, share and the 30 Places badge sit in a row ABOVE the photos: anything laid over the carousel ends up under its active slide. The carousel shows the place's own photos, then the photos an admin picked for its gallery, each credited "Photo by <name>" (`app-image-gallery [credits]`). Under the description, **Found by** (`place_community.found_by`) |
 | `src/app/map/features/providers/provider-page/` | Provider detail route — SEO, Book Now, back navigation |
 | `src/app/map/features/providers/provider-detail/` | Provider detail panel content |
-| `src/app/map/features/groups/groups-list/` | Explore Together list + create form at `/malta/groups` |
-| `src/app/map/features/groups/group-detail/` | Group detail + member list + chat at `/malta/groups/:id` |
+| `src/app/map/features/groups/groups-list/` | Old groups list + create form at `/malta/groups` (retired, route off) |
+| `src/app/map/features/groups/group-detail/` | Group detail + member list + chat at `/malta/groups/:id` (retired, route off) |
 | `src/app/map/features/groups/group-card/` | Single group card for the groups list |
 | `src/app/map/ui/member-avatars/` | Overlapping avatar bubbles with `+N` overflow (Groups, and the explorer faces on sign-in prompts) |
 | `src/app/map/features/saved-places/` | Saved locations panel |
 | `src/app/map/features/route-builder/` | Route builder (feature-flagged: ROUTE_BUILDER) |
-| `src/app/map/pages/admin/` | Admin panel — Groups migration + Users tab + Reports tab |
-| `src/app/map/pages/top-places/` | "30 Places to Visit in Malta" editorial. Signed in, it shows how many of the 30 you have been to (from `CommunityService.myVisits`) and ticks those cards; a guest gets a sign-in prompt in the same place. The list lives in `top-places.data.ts` as `{num, name, id}` only; everything else (photo, area, island, difficulty, slug) is resolved from `locations.json`, so never copy location data into it. `name` is the series name from the reels and deliberately omits the island (the card shows the area). Cards use the `card` image. `TopPlacesState` (root) keeps the filter and the last opened card so "Back to list" lands where the visitor left. The 2027 edition should be a sibling data list + route, not an edit of this one (the 2026 URL is what the Instagram "30" DM links to). Share image: `assets/og-30-places-2026.jpg` from `scripts/gen-og-top-places.js` |
+| `src/app/map/pages/admin/` | Admin panel: Community (moderation) and Notify; Groups, Users and Reports appear only while `FEATURES.GROUPS` is on. Noindex (`setPage('admin')`) |
+| `src/app/map/pages/top-places/` | "30 Places to Visit in Malta" editorial. Signed in, it shows how many of the 30 you have been to (from `CommunityService.myVisits`) and ticks those cards; a guest gets a sign-in prompt in the same place. The list lives in `top-places.data.ts` as `{num, name, id}` only; everything else (photo, area, island, difficulty, slug) is resolved from `locations.json`, so never copy location data into it. `name` is the series name from the reels and deliberately omits the island (the card shows the area). Cards use the `card` image. `TopPlacesState` (root) keeps the filter and the last opened card so "Back to list" lands where the visitor left. **One page per year** (route `data.year`): `TOP_PLACES_2026` (the series as filmed; #15 is id 71, the Rock Passage, fixed 31 Dec 2026) and `TOP_PLACES_2027` (30 places not on the 2026 list), joined in `TOP_PLACES`. **Which list is current lives in `top-places.year.ts`** (`CURRENT_TOP_YEAR`, `TOP_PLACES_PATH`): the tab bar, landing page, place badge (`topPlaceNumber`), passport count and card, search suggestions, not-found and the old `#/trend` link all read it. An older year keeps its URL working forever (automations link it), is `noindex` (`TREND_SEO[year].noindex`), out of the sitemap, and shows a banner and footer to the current list. Wrapped counts the list of the year it looks back on (`TOP_PLACES[WRAPPED_YEAR]`). A new year = its list in the data file, a route in `map.routes.ts`, an entry in `TREND_SEO`, a line in `prerender-routes.txt` and the sitemap generator, `isTopPlacesKey`, the hero photo modifier, `node scripts/gen-og-top-places.js <year>`, then flip `CURRENT_TOP_YEAR`. Share images: `assets/og-30-places-<year>.jpg` |
 | `src/app/map/ui/panel-shell/` | Reusable panel wrapper (header, drag handle, scrollable body) |
 | `src/app/map/ui/share-button/` | Copy-to-clipboard share button with `(shared)` output; `[round]` for the 40px icon button |
 | `src/app/map/ui/action-sheet/` | A sheet that slides up with a title, the caller's own items and Cancel (tap outside / Escape close it). Used by the place page's bar |
@@ -542,7 +546,7 @@ GitHub Pages serves each file for its path (query ignored), so crawlers get a re
 
 ## Navigation & Routing
 
-**The map's navigation is the tab bar** (`layout/tab-bar/`): Map (`/malta`), Places (`/malta/list`), Top 30 (`/malta/30-places-2026`), Explorers (`/malta/explorers`), Me (`/malta/me`). The tab a URL belongs to is decided in one function (`tabFor`): everything that opens on the map (places, deals, events, providers, shared lists) belongs to Map; passports and tag links (`/malta/together`) belong to Explorers; saved places, notifications, admin and the Wrapped belong to Me. There is no footer and no "Explore" pop-up menu any more; a new map page either belongs to one of the five tabs or does not need navigation. `/malta/leaderboard` redirects to `/malta/explorers`. `**` and unknown place slugs render `NotFoundComponent` in place (the URL stays as typed). `/malta/admin` is guarded by `adminMatch` (async, waits for the account).
+**The map's navigation is the tab bar** (`layout/tab-bar/`): Map (`/malta`), Places (`/malta/list`), Top 30 (the current list, `TOP_PLACES_PATH`, `/malta/30-places-2027`), Explorers (`/malta/explorers`), Me (`/malta/me`). The tab a URL belongs to is decided in one function (`tabFor`): everything that opens on the map (places, deals, events, providers, shared lists) belongs to Map; passports and tag links (`/malta/together`) belong to Explorers; saved places, notifications, admin and the Wrapped belong to Me. There is no footer and no "Explore" pop-up menu any more; a new map page either belongs to one of the five tabs or does not need navigation. `/malta/leaderboard` redirects to `/malta/explorers`. `**` and unknown place slugs render `NotFoundComponent` in place (the URL stays as typed). `/malta/admin` is guarded by `adminMatch` (async, waits for the account).
 
 Routes are split by module: `src/app/map/map.routes.ts` owns all map routes; `src/app/booking/booking.routes.ts` owns all booking routes. `src/app/app.routes.ts` combines them. All map-adjacent pages use `/malta/*`.
 
@@ -597,6 +601,7 @@ Old `?locationId=X` and `?title=X` query-param URLs are still handled by `MapExp
 | `clusterPriority` | `boolean?` | This location's image is used as the cluster representative |
 | `mapPoints` | `MapPoint[]?` | Route waypoints drawn on the map when location is open |
 | `keywords` | `string?` | Injected into `<meta name="keywords">` by `seo.service.ts` |
+| `aka` | `string[]?` | Other names people search for ("Wied Babu" for Babu Valley): the first goes in the page title (`Babu Valley (Wied Babu)`), all in keywords, the JSON-LD `alternateName` and the map's search, and the place page says "Also called …". Add one when Search Console shows a page ranking for a name its title lacks |
 | `url` | `string?` | External reference URL |
 
 **Tags used in filter matching:** `beach`, `bay`, `cave`, `sea-cave`, `historical`, `religious`, `fortress`, `fortification`, `cultural`, `hidden`, `easy`, `hard`, `gozo`, `comino`
@@ -632,7 +637,7 @@ Malta events (parties, pool days, concerts) from the GetYourTickets **affiliate*
 
 ### Community & XP (map): `features/community`, `/malta/explorers`, `/malta/me`
 
-Explorers mark places visited, post photos, rate and review, like and report. **The server owns all of it:** every write is a `SECURITY DEFINER` RPC (`mark_visited`, `add_place_photo`, `post_review`, `toggle_like`, `report_post`, `delete_post`, admin `admin_set_hidden`) and every XP point goes through `_grant_xp(uid, action, ref)`, which reads the **`xp_rules`** table (amount, once per place, per-place cap, daily cap). The levels sheet lists `xp_rules`, so the app can never promise an amount the database does not pay. Clients may award only rules marked `client_awardable` (via `award_xp`), and never the community ones. On-site check-in: `mark_visited` takes the phone's coordinates and pays the `place_visited_onsite` bonus within 400 m of the spot. Three reports hide a post (`hidden`) until an admin shows it again; deleting a post takes back the XP it earned (`moderation` entries). **Write holes closed:** `users` has column-level INSERT/UPDATE grants only (`display_name, photo_url, saved_locations, receive_updates`, + `phone` and `email_tags` on update) and `xp_events` is not client-writable; **a new column the app writes to `users` must be added to that GRANT**, or the whole statement fails with `42501` (which is why the fallback upsert in `UserDataService` uses `ignoreDuplicates`). Migration: `supabase/map-migrations/2026-12-27-community-and-levels.sql`, then `supabase/map-places.sql`.
+Explorers mark places visited, post photos, rate and review, like and report. **The server owns all of it:** every write is a `SECURITY DEFINER` RPC (`mark_visited`, `add_place_photo`, `post_review`, `toggle_like`, `report_post`, `delete_post`, admin `admin_set_hidden`) and every XP point goes through `_grant_xp(uid, action, ref)`, which reads the **`xp_rules`** table (amount, once per place, per-place cap, daily cap). The levels sheet lists `xp_rules`, so the app can never promise an amount the database does not pay. Clients may award only rules marked `client_awardable` (via `award_xp`), and never the community ones. On-site check-in: `mark_visited` takes the phone's coordinates and pays the `place_visited_onsite` bonus within 400 m of the spot. Three reports hide a post (`hidden`) until an admin shows it again; deleting a post takes back the XP it earned (`moderation` entries). **Write holes closed:** `users` has column-level INSERT/UPDATE grants only (`display_name, photo_url, saved_locations, receive_updates`, + `phone` and `email_tags` on update) and `xp_events` is not client-writable; **a new column the app writes to `users` must be added to that GRANT**, or the whole statement fails with `42501` (which is why the fallback upsert in `UserDataService` uses `ignoreDuplicates`). Two CHECKs guard what others see (`2026-12-30-audit-fixes.sql`): `users_display_name_len` (60 characters at most) and `users_photo_url_host` (a profile photo is NULL, a Google picture `*.googleusercontent.com`, or our photo server `malta-map-photos.johnfabiomb.workers.dev`): an address anywhere else would load in every visitor's browser unmoderated. `handle_new_user` clears any other photo and trims the name at sign-up. `track_interaction` refuses slugs that are not places, and `award_xp` has no group actions any more. Migration: `supabase/map-migrations/2026-12-27-community-and-levels.sql`, then `supabase/map-places.sql`.
 
 **Malta Passport and invitations** (`2026-12-29-malta-passport.sql`): every passport link (`passportLink(code)`, `/malta/passport/?u=CODE`) and shared list (`&by=CODE`) carries the explorer's `users.referral_code`, so they are all invitations: a guest who opens one has the code stored (`rememberReferral`), and `AuthService` sends it to `process_referral` on their first sign-in (120 XP to the inviter, 30 to them, accounts under 7 days old only). The 30 Places page reads `CommunityService.myVisits` for its "You've been to X of 30" band and the ticks on its cards.
 

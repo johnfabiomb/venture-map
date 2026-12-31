@@ -1,14 +1,3 @@
-<!-- Confirm close banner (shown when hiking mode is active and close is requested) -->
-@if (confirmingClose) {
-  <div class="confirm-banner">
-    <span class="confirm-text">Leave your route?</span>
-    <div class="confirm-actions">
-      <button class="confirm-stay" (click)="cancelClose()">Stay</button>
-      <button class="confirm-leave" (click)="confirmClose()">Leave</button>
-    </div>
-  </div>
-}
-
 <!-- Nearby prompt: shown when GPS places the visitor within 500 m -->
 @if (showNearbyPrompt) {
   <div class="nearby-banner">
@@ -18,13 +7,12 @@
     </div>
     <div class="nearby-banner__actions">
       <button class="nearby-btn nearby-btn--stay" (click)="dismissNearbyPrompt()">Just exploring</button>
-      <button class="nearby-btn nearby-btn--start" (click)="activateHikingMode()">I'm heading there</button>
+      @if (spotPin) {
+        <!-- A real link, so a phone hands it to the Google Maps app with walking directions from here. -->
+        <a class="nearby-btn nearby-btn--start" [href]="spotPin.url" target="_blank" rel="noopener" (click)="headThere()">Walk me there</a>
+      }
     </div>
   </div>
-}
-
-@if (nearbyMode) {
-  <div class="hiking-active"><app-icon name="footprints" [size]="14" /> Route active: closing will ask first</div>
 }
 
 <!-- The place first: its photos, then what kind of place it is. Above them, in the flow (never
@@ -33,9 +21,9 @@
   @if (location) {
     <div class="hero__bar">
       @if (seriesNumber) {
-        <a class="hero__series" routerLink="/malta/30-places-2026">
+        <a class="hero__series" [routerLink]="topPlacesPath">
           <span class="hero__series-num">{{ seriesNumber < 10 ? '0' + seriesNumber : seriesNumber }}</span>
-          <span>30 Places in Malta 2026</span>
+          <span>30 Places in Malta {{ topPlacesYear }}</span>
         </a>
       }
       <div class="hero__tools">
@@ -59,10 +47,13 @@
     </div>
   }
   @let g = gallery();
-  <app-image-gallery [src]="g.src" [credits]="g.credits"></app-image-gallery>
+  <app-image-gallery [src]="g.src" [credits]="g.credits" [label]="location?.title ?? ''"></app-image-gallery>
 </div>
 
 @if (location) {
+  @if (location.aka?.length) {
+    <p class="aka">Also called {{ location.aka!.join(' or ') }}</p>
+  }
   <div class="facts">
     <span class="facts__area"><app-icon name="pin" [size]="13" /> {{ area }}</span>
     @if (rating(); as r) {
@@ -72,12 +63,18 @@
       </span>
     }
     <span class="badge" [style.background]="difficultyColor(location.difficulty)">{{ location.difficulty }}</span>
-    @if (views(); as v) { <span class="facts__muted"><app-icon name="eye" [size]="13" /> {{ v }} views</span> }
     @if (location.hidden) { <span class="badge badge--hidden">hidden gem</span> }
     @for (tag of displayTags; track tag) { <span class="facts__tag">{{ formatTag(tag) }}</span> }
   </div>
+  @if (swimOffSeason) {
+    <p class="season-note">
+      <app-icon name="sun" [size]="14" />
+      Swim season here is May to October. In winter, come for the walk, the views and the sunset.
+    </p>
+  }
 }
 
+<!-- Text body. The description is HTML from the bundled locations.json, run through Angular's sanitizer. -->
 <div class="px-2">
   <div [innerHTML]="location?.description" class="description"></div>
 
@@ -135,6 +132,8 @@
     </section>
   }
 
+  <!-- Explorers' section (PlaceCommunityComponent). Its data also feeds the gallery photos and "Found by" above,
+       and the dock's "Been here?" sheet acts through it. -->
   @if (location) {
     <app-place-community
       [slug]="location.slug" [title]="location.title" [lat]="location.lat" [lon]="location.lon"

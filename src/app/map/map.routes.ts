@@ -1,3 +1,7 @@
+// Every route of the map app, lazy-loaded from app.routes.ts and all wrapped by MapRootComponent (modals, toasts).
+// Under "malta", the pages inside MapShellComponent share one persistent OpenLayers map while the panel page swaps;
+// 30-places-2027 (and 2026), explorers, passport, wrapped, together and plan are full-screen pages without the map.
+// Prerendered routes are listed in prerender-routes.txt, SEO texts in core/services/seo.config.ts.
 import { Router, Routes } from '@angular/router';
 import { inject } from '@angular/core';
 import { FEATURES } from './feature-flags';
@@ -8,15 +12,6 @@ export const mapRoutes: Routes = [
         path: '',
         loadComponent: () => import('./map-root.component').then(m => m.MapRootComponent),
         children: [
-            {
-                path: '',
-                pathMatch: 'full',
-                redirectTo: 'malta'
-            },
-            {
-                path: '',
-                loadComponent: () => import('@map/pages/home/home.component').then(mod => mod.HomeComponent)
-            },
             {
                 path: 'privacy',
                 loadComponent: () => import('@map/pages/privacy/privacy.component').then(mod => mod.PrivacyComponent)
@@ -55,6 +50,7 @@ export const mapRoutes: Routes = [
                             },
                             {
                                 path: 'events',
+                                // Matches only while FEATURES.EVENTS is true (false today); otherwise the redirect below takes the URL.
                                 canMatch: [() => FEATURES.EVENTS],
                                 loadComponent: () => import('@map/features/events/events-page/events.component').then(m => m.EventsComponent)
                             },
@@ -97,10 +93,12 @@ export const mapRoutes: Routes = [
                             },
                             {
                                 path: 'admin',
+                                // Admins only (admin.guard.ts). A UI gate: the data itself is protected by Supabase RLS and RPC checks.
                                 canMatch: [adminMatch],
                                 loadComponent: () => import('@map/pages/admin/admin-panel.component').then(m => m.AdminPanelComponent)
                             },
                             {
+                                // Both group routes match only while FEATURES.GROUPS is true (false in every build since 30 Dec 2026: groups are retired).
                                 path: 'groups',
                                 canMatch: [() => FEATURES.GROUPS],
                                 loadComponent: () => import('@map/features/groups/groups-list/explore-together.component').then(m => m.ExploreTogetherComponent)
@@ -116,8 +114,16 @@ export const mapRoutes: Routes = [
                             },
                         ]
                     },
+                    // The 30 Places lists, one page per year (data.year). The current one (top-places.year.ts) is linked
+                    // everywhere; 2026 stays reachable for the links Instagram and ManyChat automations still send.
+                    {
+                        path: '30-places-2027',
+                        data: { year: 2027 },
+                        loadComponent: () => import('@map/pages/top-places/top-places.component').then(m => m.TopPlacesComponent)
+                    },
                     {
                         path: '30-places-2026',
+                        data: { year: 2026 },
                         loadComponent: () => import('@map/pages/top-places/top-places.component').then(m => m.TopPlacesComponent)
                     },
                     {
@@ -143,12 +149,14 @@ export const mapRoutes: Routes = [
                     },
                     {
                         path: 'plan',
+                        // The itinerary builder; false in every build today, so /malta/plan lands on the not-found page.
                         canMatch: [() => FEATURES.ROUTE_BUILDER],
                         loadComponent: () => import('@map/features/route-builder/route-builder.component').then(m => m.RouteBuilderComponent)
                     },
                 ]
             },
             {
+                // The map app's payment page (the booking app's own pay/success route in app.routes.ts is matched first).
                 path: 'pay',
                 loadComponent: () => import('@map/pages/payment/payment.component').then(m => m.PaymentComponent)
             },

@@ -74,6 +74,9 @@ RETURNS TEXT LANGUAGE sql IMMUTABLE AS $$
 $$;
 REVOKE ALL ON FUNCTION public._html(TEXT) FROM PUBLIC, anon, authenticated;
 
+-- Internal: adds one row to a person's notification list. Definer because the table has no insert
+-- policy; closed to every client role, so only the other definer functions and triggers call it.
+-- created_by is whoever is signed in when it runs (the person who caused the notification).
 CREATE OR REPLACE FUNCTION public._notify(p_uid UUID, p_type TEXT, p_title TEXT, p_body TEXT, p_url TEXT, p_label TEXT)
 RETURNS VOID LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$
   INSERT INTO notifications (target_user, type, title, body, action_url, action_label, created_by)
@@ -318,6 +321,7 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.place_community(TEXT, INTEGER) FROM PUBLIC;
 GRANT  EXECUTE ON FUNCTION public.place_community(TEXT, INTEGER) TO anon, authenticated;
 
+-- Community rating + visits per place, for lists and the map (one small call per session).
 CREATE OR REPLACE FUNCTION public.place_ratings()
 RETURNS TABLE (slug TEXT, rating_avg NUMERIC, rating_count BIGINT, visit_count BIGINT, photo_count BIGINT)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
@@ -331,6 +335,7 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.place_ratings() FROM PUBLIC;
 GRANT  EXECUTE ON FUNCTION public.place_ratings() TO anon, authenticated;
 
+-- The newest photos, reviews, spots and photos added to spots across Malta (the Explorers feed).
 CREATE OR REPLACE FUNCTION public.community_feed(p_limit INTEGER DEFAULT 30, p_before TIMESTAMPTZ DEFAULT NULL)
 RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT COALESCE(jsonb_agg(x ORDER BY x->>'created_at' DESC), '[]'::jsonb) FROM (
@@ -355,6 +360,7 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.community_feed(INTEGER, TIMESTAMPTZ) FROM PUBLIC;
 GRANT  EXECUTE ON FUNCTION public.community_feed(INTEGER, TIMESTAMPTZ) TO anon, authenticated;
 
+-- One person's own footprint: visited places, what they posted and the spots they added (the Me page).
 CREATE OR REPLACE FUNCTION public.my_community()
 RETURNS JSONB LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT jsonb_build_object(
@@ -419,6 +425,8 @@ END $$;
 REVOKE EXECUTE ON FUNCTION public.delete_post(TEXT, UUID) FROM PUBLIC, anon;
 GRANT  EXECUTE ON FUNCTION public.delete_post(TEXT, UUID) TO authenticated;
 
+-- Like or unlike a review, a photo or a spot. The author earns XP the first time each person likes a post;
+-- liking your own does nothing, and unlike + like again pays nothing new.
 CREATE OR REPLACE FUNCTION public.toggle_like(p_type TEXT, p_id UUID)
 RETURNS JSONB LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE

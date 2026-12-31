@@ -1,3 +1,16 @@
+/**
+ * MapComponent (selector app-map): the OpenLayers map of the whole Malta Map. It is declared once, in
+ * MapShellComponent's template, which binds every @Input below from MapBridgeService signals and
+ * forwards the @Output events back to it; pages never touch it directly.
+ *
+ * Data: all places come from the bundled assets/locations.json (no Supabase here); promo, spot,
+ * nearby and draft pins arrive as inputs. Nothing is written (no localStorage, no tables).
+ * Browser APIs: geolocation (LocationTracker, started at load), deviceorientation (compass).
+ * Layers by zIndex: spot pins 8, places + clusters + experience/event pins 10, provider pins 15,
+ * nearby pins 40, draft pin 45, route 50 and its labels 51, meeting point 60, GPS dot 200.
+ * Below CLUSTER_ZOOM (12) places merge into one photo bubble per locality; experience and event
+ * pins merge by screen distance (PIN_CLUSTER_PX). Tiles: see map-functions.ts.
+ */
 import { AfterViewInit, Component, EventEmitter, HostBinding, Input, NgZone, OnDestroy, Output, PLATFORM_ID, inject } from '@angular/core';
 import { isPlatformBrowser, NgIf } from '@angular/common';
 import { fromLonLat, transformExtent } from 'ol/proj';
@@ -30,6 +43,7 @@ import { EVENTS_ACCENT } from '@map/core/utils/event.utils';
 import type { SpotsShown } from '@map/core/services/map-bridge.service';
 import { FEATURES } from '../../../feature-flags';
 
+// Pin canvases are drawn at 80 px and scaled with Icon.scale (see getIconSize / getLocalityScale), so one canvas serves every zoom.
 const ICON_CANVAS_SIZE = 80;
 const ICON_TAIL_H = 18;
 const PROVIDER_PIN_SIZE = 80;
@@ -99,7 +113,6 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   private allFeatures: Feature[] = [];
   private filteredFeatures: Feature[] = [];
   private localityFeatures: Feature[] = [];
-  private showingClusters: boolean | null = null;
 
   private providerSource = new VectorSource();
   private providerLayer!: VectorLayer<VectorSource>;
@@ -192,14 +205,14 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   /** Gems layer toggle — when false the location/cluster pins are hidden (overlay pins stay). */
   @Input() set showGems(v: boolean) {
     this._showGems = v;
-    if (this.map) this.refreshLayer(true);
+    if (this.map) this.refreshLayer();
   }
   private _showGems = true;
 
   /** When false, promo pins render individually (no proximity clustering) — Events/Deals pages. */
   @Input() set clusterPins(v: boolean) {
     this._clusterPins = v;
-    if (this.map) this.refreshLayer(true);
+    if (this.map) this.refreshLayer();
   }
   private _clusterPins = true;
 
@@ -229,7 +242,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
       });
     }
     this.localityIconCache.clear();
-    this.refreshLayer(true);
+    this.refreshLayer();
     // Framing is handled by fitVisiblePins(), triggered explicitly when the user taps a
     // filter chip — so we don't fight the zoom-to-location animation during navigation.
   }
@@ -333,6 +346,11 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   private readonly ngZone = inject(NgZone);
   private readonly router = inject(Router);
 
+  /**
+   * Builds the map once the template exists (skipped while prerendering: no browser). Layers are
+   * ordered by zIndex, not by the order they are added. "moveend" re-runs refreshLayer (the whole
+   * cluster source is refilled after every pan or zoom) and the nearby/spot pin layout.
+   */
   ngAfterViewInit(): void {
 
     if (!isPlatformBrowser(this.platformId)) return;
@@ -369,6 +387,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
       }
     });
 
+    // One handler for every pin kind: the tapped feature's "type" property picks the @Output to emit; a tap on nothing (or on the draft pin) is a mapTapped.
     this.map.on('click', (evt: MapBrowserEvent<UIEvent>) => {
       const [lon, lat] = getCoordinatesfromPixel(evt.coordinate);
 
@@ -444,6 +463,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     this.drawDraftPin();
   }
 
+  // An open place hides every other pin (the cluster layer) and draws only its own route or hero pin.
   private showLocation(location: Location): void {
     if (!location) return;
     this.currentLocation = location;
@@ -454,12 +474,6 @@ export class MapComponent implements AfterViewInit, OnDestroy {
 
   closeLocation(): void {
     this.router.navigate(['/malta']);
-  }
-
-  resetToMalta(): void {
-    if (!this.fitMalta(600)) {
-      this.map.getView().animate({ center: this.getMaltaViewCoordinates(), zoom: FALLBACK_START_ZOOM, duration: 600 });
-    }
   }
 
   /** Shows both islands whole in this map's box; false while the map has no size yet. */
@@ -480,6 +494,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
 
   // ── Icon preloading ───────────────────────────────────────
 
+  // Starts loading the thumbnail of every place in locations.json at map start; each image that arrives drops the caches built from the placeholder and redraws.
   private preloadIcons(): void {
     // Only cache the loaded bitmap here. The teardrop pin canvas is built lazily at
     // render time in individualPinStyle — building eagerly inside onload/decode is too
@@ -516,16 +531,16 @@ export class MapComponent implements AfterViewInit, OnDestroy {
       zIndex: 10,
     });
     this.map.addLayer(this.clusterLayer);
-    this.refreshLayer(true);
+    this.refreshLayer();
   }
 
   // Rebuilds the cluster layer: locality vs individual gem pins by zoom, plus
   // proximity-clustered overlay pins (which re-cluster as you zoom, so it runs every refresh).
-  private refreshLayer(_force = false): void {
+  // Runs on every "moveend" (see ngAfterViewInit).
+  private refreshLayer(): void {
     if (!this.clusterSource || !this.map) return;
     const zoom = this.map.getView().getZoom() ?? 10;
     const shouldCluster = zoom < CLUSTER_ZOOM;
-    this.showingClusters = shouldCluster;
     this.clusterSource.clear();
     if (this._showGems) {
       if (shouldCluster) {
@@ -694,6 +709,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   }
 
   /** Loads + decodes a pin image, calling back once it's canvas-ready (Safari-safe deferral). */
+  // onReady can run twice (img.onload and decode() both call done()); every caller only fills a cache and redraws, so a repeat is harmless.
   private loadPinImage(src: string, onReady: (img: HTMLImageElement) => void): void {
     const img = new Image();
     const done = () => { if (img.naturalWidth) onReady(img); };
@@ -733,6 +749,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     return this.pinIconStyle(canvas, feature);
   }
 
+  // Style function of a place pin: runs for every visible pin on each render. Shows a grey dot until the photo bitmap has loaded.
   private individualPinStyle(feature: FeatureLike): Style {
     const location = feature.get('location');
     const zoom = this.map.getView().getZoom() ?? 10;
@@ -1108,7 +1125,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
         this.experienceCanvasCache.set(experience.id, this.buildExperienceCanvas(experience, pin.provider));
       }
     }
-    this.refreshLayer(true);
+    this.refreshLayer();
   }
 
   private experiencePinStyle(feature: FeatureLike): Style {
@@ -1169,7 +1186,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
         this.clusterLayer.changed();
       });
     }
-    this.refreshLayer(true);
+    this.refreshLayer();
   }
 
   private eventPinStyle(feature: FeatureLike): Style {
@@ -1446,6 +1463,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     ctx.fill();
   }
 
+  // Stepped scale of a locality bubble per zoom: 0.52 at the whole-islands view, 1.0 above zoom 12.
   private getLocalityScale(zoom: number): number {
     if (zoom <= 10.5) return 0.52;
     if (zoom <= 11) return 0.62;
@@ -1454,6 +1472,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     return 1.0;
   }
 
+  // Stepped size in px of a single place pin per zoom (14 px dot at the whole-islands view, 52 px once zoomed in); the Icon scale is size / ICON_CANVAS_SIZE.
   private getIconSize(zoom: number): number {
     if (zoom <= 10.8) return 14;
     if (zoom <= 11.5) return 30;
@@ -1525,6 +1544,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     return img.complete && img.naturalWidth ? img : undefined;
   }
 
+  // Spots show in mode "always", or in mode "zoomed" past the same zoom where promo pins join (wholeMaltaZoom + PROMO_ZOOM_STEP). Called on moveend and when the mode input changes.
   private updateSpotPins(): void {
     if (!this.spotPins || !this.map) return;
     const zoom = this.map.getView().getZoom() ?? 10;
@@ -1534,6 +1554,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     if (visible) this.spotPins.layout();
   }
 
+  // Animates to a point and zooms in to at least SPOT_FOCUS_ZOOM; never zooms out.
   private focusOn(spot: { lat: number; lon: number }): void {
     const view = this.map.getView();
     view.animate({ center: getCoordinatesfromLonLat(spot.lon, spot.lat), zoom: Math.max(view.getZoom() ?? 0, SPOT_FOCUS_ZOOM), duration: 500 });
@@ -1691,6 +1712,12 @@ export class MapComponent implements AfterViewInit, OnDestroy {
     this.nearbyPins?.layout();
   }
 
+  /**
+   * Re-frames the open place. Order: a pending fitPoint (route plus that point), the Nearby view,
+   * the route itself when it has one, else the place with its closest neighbours (two on a phone,
+   * every one within NEARBY_FRAME_KM when the map is at least WIDE_MAP_PX wide), else the place
+   * centred at zoom 14. Called by the shell (map-bridge refitRoute) and by PanelResize after a drag.
+   */
   refitRoute(): void {
     if (!this.currentLocation) return;
     if (this.pendingFitPoint) {
@@ -1819,6 +1846,8 @@ export class MapComponent implements AfterViewInit, OnDestroy {
 
   // ── GPS location layer ────────────────────────────────────
 
+  // GPS dot layer. The watch starts at load only when the visitor has already allowed location for the site; a first
+  // visit never meets a location prompt before seeing a pin: the prompt comes from the locate button (locateMe).
   private setupLocationLayer(): void {
     const source = new VectorSource();
     this.map.addLayer(new VectorLayer({ source, zIndex: 200 }));
@@ -1827,53 +1856,79 @@ export class MapComponent implements AfterViewInit, OnDestroy {
       followZoom: 15,
       onPositionUpdate: (lat, lon) => this.gpsCoord.emit({ lat, lon }),
     });
-    this.tracker.start();
+    void this.startTrackerIfAllowed();
     this.setupCompass();
   }
 
+  /** Starts the GPS watch at once when location is already allowed (Permissions API); otherwise waits for a tap. */
+  private async startTrackerIfAllowed(): Promise<void> {
+    const status = await navigator.permissions?.query({ name: 'geolocation' as PermissionName }).catch(() => null);
+    if (status?.state === 'granted' && this.tracker && !this.tracker.isWatching) this.tracker.start();
+  }
+
+  // Releases the GPS tracker and the orientation listeners. The OpenLayers map itself is not disposed (no setTarget(null)).
   ngOnDestroy(): void {
     this.tracker?.destroy();
-    if (this.absoluteHandler)
-      window.removeEventListener('deviceorientationabsolute' as any, this.absoluteHandler, true);
-    if (this.relativeHandler)
-      window.removeEventListener('deviceorientation', this.relativeHandler, true);
+    this.setCompassListeners(false);
+    clearTimeout(this.locationDeniedTimer);
   }
 
   // ── Compass ───────────────────────────────────────────────
 
+  // Builds the two orientation handlers: deviceorientationabsolute (Android) and deviceorientation (iOS
+  // webkitCompassHeading, else alpha when no absolute event came in the last 200 ms). They are attached only while
+  // compass mode is on (setCompassListeners), so the sensors and change detection rest while the visitor just looks.
   private setupCompass(): void {
     let lastAbsoluteTs = 0;
 
+    // `heading` is a compass heading: degrees clockwise from north.
     const applyHeading = (heading: number) => {
       if (!this.compassMode) return;
       this.map.getView().setRotation(-(heading * Math.PI) / 180);
     };
 
+    // The W3C alpha grows counter-clockwise, so the clockwise compass heading is 360 - alpha. (Passing alpha as is
+    // turned the map the right way only facing north or south, mirrored facing east or west.)
     const absoluteHandler = (e: Event) => {
       const oe = e as DeviceOrientationEvent;
       if (oe.alpha == null) return;
       lastAbsoluteTs = Date.now();
-      applyHeading(oe.alpha);
+      applyHeading(360 - oe.alpha);
     };
 
     const relativeHandler = (e: DeviceOrientationEvent) => {
       if ((e as any).webkitCompassHeading != null) {
-        applyHeading((e as any).webkitCompassHeading);
+        applyHeading((e as any).webkitCompassHeading);   // iOS: already clockwise from north
       } else if (Date.now() - lastAbsoluteTs > 200 && e.alpha != null) {
-        applyHeading(e.alpha);
+        applyHeading(360 - e.alpha);
       }
     };
 
     this.absoluteHandler = absoluteHandler;
     this.relativeHandler = relativeHandler;
-    window.addEventListener('deviceorientationabsolute' as any, absoluteHandler, true);
-    window.addEventListener('deviceorientation', relativeHandler, true);
   }
 
+  private compassListening = false;
+
+  /** Attaches or removes the orientation listeners (idempotent). */
+  private setCompassListeners(on: boolean): void {
+    if (on === this.compassListening || !this.absoluteHandler || !this.relativeHandler) return;
+    this.compassListening = on;
+    if (on) {
+      window.addEventListener('deviceorientationabsolute' as any, this.absoluteHandler, true);
+      window.addEventListener('deviceorientation', this.relativeHandler, true);
+    } else {
+      window.removeEventListener('deviceorientationabsolute' as any, this.absoluteHandler, true);
+      window.removeEventListener('deviceorientation', this.relativeHandler, true);
+    }
+  }
+
+  // Compass button. Compass on: turn off and face north. Map rotated by hand: face north. Otherwise ask the iOS motion permission (no-op elsewhere) and turn compass mode on.
   async toggleCompass(): Promise<void> {
     this.controlTapped.emit();
     if (this.compassMode) {
       this.compassMode = false;
+      this.setCompassListeners(false);
       this.map.getView().animate({ rotation: 0, duration: 300 });
       return;
     }
@@ -1887,6 +1942,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
       if (state !== 'granted') return;
     }
     this.compassMode = true;
+    this.setCompassListeners(true);
   }
 
   // ── Public API ────────────────────────────────────────────
@@ -1898,6 +1954,9 @@ export class MapComponent implements AfterViewInit, OnDestroy {
   locationDenied = false;
   private locationDeniedTimer?: ReturnType<typeof setTimeout>;
 
+  // Locate button: uses the tracker's last fix, else a one-off getCurrentPosition (the browser's location prompt on a
+  // first visit). Once a position comes back the watch starts, so the dot keeps following; a refusal shows the
+  // "location denied" toast for 4 s.
   locateMe(): void {
     this.controlTapped.emit();
     const last = this.tracker?.lastCoord;
@@ -1908,12 +1967,15 @@ export class MapComponent implements AfterViewInit, OnDestroy {
         const coord = this.tracker?.lastCoord
           ?? fromLonLat([pos.coords.longitude, pos.coords.latitude]) as [number, number];
         this.fitGpsAndLocation(coord);
+        this.gpsCoord.emit({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+        if (this.tracker && !this.tracker.isWatching) this.tracker.start();
       }, () => this.showLocationDenied());
     } else {
       this.showLocationDenied();
     }
   }
 
+  // With a place open, frames you and the place together; otherwise centres on you at zoom 15.
   private fitGpsAndLocation(gpsCoord: [number, number]): void {
     if (this.selectedLocation) {
       const locCoord = fromLonLat([this.selectedLocation.lon, this.selectedLocation.lat]) as [number, number];
@@ -1936,6 +1998,7 @@ export class MapComponent implements AfterViewInit, OnDestroy {
 
   // ── Helpers ───────────────────────────────────────────────
 
+  // A place's anchor: the Destination point of its first route (or its last map point), else its own lat/lon.
   private getLocationMapCoordinates(location: Location): number[] {
     const points = location.routes?.[0]?.mapPoints ?? location.mapPoints;
     if (points?.length) {

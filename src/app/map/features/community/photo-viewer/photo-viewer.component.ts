@@ -1,3 +1,7 @@
+// Full-screen viewer for explorers' photos, used by the explorers feed, passport pages and
+// place-community. The parent passes the photo list and the index and owns every action: like,
+// the "..." menu and delete are outputs, so this component reads and writes no data itself. The
+// caption is user text, shown as an interpolation (never innerHTML) with its line breaks kept.
 import { ChangeDetectionStrategy, Component, HostListener, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PlacePhoto } from '@map/core/models';

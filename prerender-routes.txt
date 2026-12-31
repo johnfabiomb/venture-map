@@ -2,7 +2,6 @@
 /malta
 /malta/list
 /malta/deals
-/malta/groups
 /malta/providers/santa-maria-watersports
 /malta/providers/block-hotel-gozo
 /malta/experiences/santa-maria-wakeboard
@@ -17,6 +16,7 @@
 /malta/experiences/yippee-jeep
 /malta/experiences/yippee-comino-boat
 /malta/experiences/yippee-round-gozo-cruise
+/malta/30-places-2027
 /malta/30-places-2026
 /pay
 /privacy

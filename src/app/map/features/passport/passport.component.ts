@@ -1,6 +1,14 @@
+// Route /malta/passport (public, prerendered shell): one explorer's passport, found by ?u=<invite code>
+// (shared links) or ?id=<user id> (in-app links); with neither it is the signed-in person's own, or
+// the pitch for a guest. Reads RPC explorer_passport through CommunityService.passport (callable by
+// anyone, signed in or not): author, invite code, XP, join date, every place they marked visited (with
+// month only), up to 24 approved photos and spots, Top 8 mates, places explored together and, for a
+// signed-in viewer, "with me". Writes: add / remove Malta Mate, like, delete own photo, report.
+// Browser-side: a ?u= code is kept in localStorage (vm_ref, 7 days) for a guest so the owner is paid
+// the referral XP when they join, and the story picture is drawn in a canvas (passport-card.util).
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, PLATFORM_ID, computed, effect, inject, signal, untracked } from '@angular/core';
 import { DatePipe, DecimalPipe, isPlatformBrowser } from '@angular/common';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { locations } from '@assets/locations.json';
 import { CommunityError, ExplorerPassport, Location, PlacePhoto } from '@map/core/models';
@@ -14,7 +22,7 @@ import { nextMilestone, passportLink } from '@map/core/utils/passport.util';
 import { renderPassportCard } from '@map/core/utils/passport-card.util';
 import { renderTogetherCard } from '@map/core/utils/together-card.util';
 import { rememberReferral } from '@map/core/utils/referral.util';
-import { TOP_PLACES_2026 } from '@map/pages/top-places/top-places.data';
+import { CURRENT_TOP_YEAR, TOP_PLACES, TOP_PLACES_PATH } from '@map/pages/top-places/top-places.data';
 import { IconComponent } from '@map/ui/icon/icon.component';
 import { UserAvatarComponent } from '@map/ui/user-avatar/user-avatar.component';
 import { PhotoViewerComponent } from '@map/features/community/photo-viewer/photo-viewer.component';
@@ -25,7 +33,8 @@ import { TabBarComponent } from '@map/layout/tab-bar/tab-bar.component';
 const ALL = locations as Location[];
 const BY_SLUG = new Map(ALL.map(l => [l.slug, l]));
 const BY_ID = new Map(ALL.map(l => [l.id, l]));
-const THIRTY = new Set(TOP_PLACES_2026.map(p => BY_ID.get(p.id)?.slug).filter((s): s is string => !!s));
+// Slugs of the current "30 Places" list (top-places.year.ts), for the "X of 30" count on the passport.
+const THIRTY = new Set(TOP_PLACES[CURRENT_TOP_YEAR].map(p => BY_ID.get(p.id)?.slug).filter((s): s is string => !!s));
 
 /**
  * The Malta Passport: one explorer's stamps (every place they marked, gold once an approved
@@ -45,6 +54,7 @@ const THIRTY = new Set(TOP_PLACES_2026.map(p => BY_ID.get(p.id)?.slug).filter((s
 export class PassportComponent implements OnInit {
   private readonly seo        = inject(SeoService);
   private readonly route      = inject(ActivatedRoute);
+  private readonly router     = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly community  = inject(CommunityService);
   private readonly analytics  = inject(AnalyticsService);
@@ -54,6 +64,8 @@ export class PassportComponent implements OnInit {
 
   readonly totalPlaces = ALL.length;
   readonly totalThirty = THIRTY.size;
+  readonly thirtyYear = CURRENT_TOP_YEAR;
+  readonly thirtyPath = TOP_PLACES_PATH;
 
   /** Whose passport the address asks for; null = the visitor's own. */
   private readonly who = signal<{ id?: string; code?: string } | null>(null);
@@ -136,6 +148,9 @@ export class PassportComponent implements OnInit {
     });
   }
 
+  // No address and no account = the guest pitch. A missing passport (unknown id or code) is its own
+  // state; a failed request is 'error'. After a guest signs in from "Add as Malta Mate" the pending
+  // add is finished here, once the passport is back.
   async load(who: { id?: string; code?: string } | null): Promise<void> {
     if (!who) { this.passport.set(null); this.state.set('guest'); return; }
     this.state.set('loading');
@@ -156,6 +171,11 @@ export class PassportComponent implements OnInit {
   retry(): void {
     const uid = this.myId();
     void this.load(this.who() ?? (uid ? { id: uid } : null));
+  }
+
+  /** From a broken link to your own passport: the address loses the bad ?u= / ?id=, so a reload stays on yours. */
+  openMine(): void {
+    void this.router.navigate(['/malta/passport']);
   }
 
   startOwn(): void {
@@ -236,6 +256,7 @@ export class PassportComponent implements OnInit {
         levelLine: `${this.level().name} · ${p.xp.toLocaleString('en')} XP`,
         visited: count,
         thirtyDone: this.thirtyDone(),
+        thirtyYear: CURRENT_TOP_YEAR,
         stamps: this.stamps().map(s => s.location.card ?? s.location.img),
         hero: this.stamps()[0] ? (this.stamps()[0].location.card ?? this.stamps()[0].location.img) : '/assets/images/places/fomm.webp',  // a photo with no words on it, as the 30 Places page opens with
         footer: 'Start yours on johnfabiomb.com/malta',

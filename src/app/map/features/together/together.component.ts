@@ -1,3 +1,10 @@
+// Route /malta/together?t=<token> (public, prerendered shell): the page a tag link opens, from a
+// WhatsApp message or a tag email. The token is a bearer secret in the address: whoever holds it can
+// read the tag and, if it is theirs, answer it. Reads RPC together_tag (callable by anyone: tagger,
+// tagged mate, place, the photo only once approved); writes answer_tag (yes / not me, signed in only),
+// and stop_tag_emails when the address also has &emails=off (no sign-in: the token names whom). A
+// guest's yes is parked in localStorage (vm_together_yes, 1 h) across the sign-in; an open invite's
+// code is kept as the referral (vm_ref) so the author is paid when the friend joins.
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, PLATFORM_ID, computed, effect, inject, signal, untracked } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -62,6 +69,8 @@ export class TogetherComponent implements OnInit {
   readonly emailsOff = signal<'idle' | 'done' | 'failed'>('idle');
   private stopFor: string | null = null;
 
+  // Who the visitor is for this tag: its author, the person it names, anyone with an open invite
+  // (an invite expires after 30 days), or just a viewer.
   readonly role = computed<Role>(() => {
     const t = this.tag();
     if (!t) return 'view';
@@ -149,7 +158,7 @@ export class TogetherComponent implements OnInit {
     // The tag says different things to different visitors, so it is read again when the account changes.
     effect(() => {
       const token = this.token();
-      this.auth.user()?.id;
+      this.auth.userId();
       if (!this.paramsRead()) return;
       untracked(() => void this.load(token));
     });
@@ -162,6 +171,7 @@ export class TogetherComponent implements OnInit {
       this.token.set(q.get('t')?.trim() || null);
       this.paramsRead.set(true);
       const token = this.token();
+      // The stop link in a tag email: acts at once, once per token for this page visit.
       if (token && q.get('emails') === 'off' && this.stopFor !== token) {
         this.stopFor = token;
         void this.stopEmails(token);

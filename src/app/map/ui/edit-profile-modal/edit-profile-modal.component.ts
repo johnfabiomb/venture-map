@@ -1,3 +1,8 @@
+// The "Edit profile" dialog (name, optional phone, avatar), mounted once in map-root and opened
+// through EditProfileModalService (map-root on first login, me-page, notifications). Reads name, photo and
+// phone from AuthService / UserDataService; writes through UserDataService.updateProfile (auth
+// metadata full_name, users.display_name and users.phone) and uploadAvatar (photo worker, then
+// users.photo_url and auth metadata avatar_url). Photo and name are shown on posts and passports.
 import { Component, ElementRef, Input, OnInit, Output, EventEmitter, ViewChild, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -11,10 +16,10 @@ import { CommunityError } from '@map/core/models';
   standalone: true,
   imports: [CommonModule, FormsModule, AppModalComponent],
   template: `
-    <app-modal [showClose]="!isFirstLogin" maxWidth="360px" (closeRequested)="onDismiss()">
+    <app-modal [showClose]="!isFirstLogin" maxWidth="360px" label="Edit profile" (closeRequested)="onDismiss()">
       <div class="ep">
         <h2 class="ep__title">{{ isFirstLogin ? 'What should we call you?' : 'Edit profile' }}</h2>
-        <p class="ep__sub" *ngIf="isFirstLogin">Add your name so others can recognise you in groups and chats.</p>
+        <p class="ep__sub" *ngIf="isFirstLogin">Add your name so other explorers recognise you on your photos, reviews and passport.</p>
 
         <!-- Avatar picker -->
         <div class="ep__avatar-section">
@@ -200,7 +205,7 @@ import { CommunityError } from '@map/core/models';
       transition: border-color var(--transition);
       outline: none;
 
-      &:focus { border-color: var(--color-primary); }
+      &:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-shadow); }
       &::placeholder { color: var(--color-text-light); }
     }
 
@@ -228,6 +233,9 @@ import { CommunityError } from '@map/core/models';
   `],
 })
 export class EditProfileModalComponent implements OnInit {
+  // First-login mode: map-root opens it when a signed-in person has no full_name in their auth
+  // metadata (a first magic-link sign-in). It has no close button and onDismiss ignores the
+  // backdrop, so a name must be saved to leave it.
   @Input() isFirstLogin = false;
   @Output() saved     = new EventEmitter<void>();
   @Output() dismissed = new EventEmitter<void>();
@@ -284,6 +292,7 @@ export class EditProfileModalComponent implements OnInit {
     }
   }
 
+  // updateProfile throws when the database refuses the save, so "saved" is only emitted for a name that was stored.
   async save(): Promise<void> {
     const name = this.displayName().trim();
     if (!name) { this.error.set('Please enter your name.'); return; }

@@ -1,9 +1,5 @@
-// Custom Theming for Angular Material
-// For more information: https://material.angular.io/guide/theming
-@use '@angular/material' as mat;
-// Plus imports for other components in your app.
-/* You can add global styles to this file, and also import other style files */
 
+// The design tokens live on body, not :root. --color-blue and --color-sand hold the same orange as --color-primary (older names kept).
 body {
   padding: 0;
   margin: 0;
@@ -241,71 +237,6 @@ button, button span {
 }
 
 
-@mixin xxl {
-  @media (min-width: 1400px) {
-    @content;
-  }
-}
-
-@mixin xl {
-  @media (min-width: 1200px) and (max-width: 1399px) {
-    @content;
-  }
-}
-
-@mixin lg {
-  @media (min-width: 992px) and (max-width: 1199px) {
-    @content;
-  }
-}
-
-@mixin md {
-  @media (min-width: 767px) and (max-width: 991px) {
-    @content;
-  }
-}
-
-@mixin sm {
-  @media (min-width: 576px) and (max-width: 767px) {
-    @content;
-  }
-}
-
-@mixin xs {
-  @media (max-width: 575px) {
-    @content;
-  }
-}
-
-@mixin mobileDevice {
-  @include md {
-    @content;
-  }
-
-  @include sm {
-    @content;
-  }
-
-  @include xs {
-    @content;
-  }
-}
-
-@mixin tabletAndDesktop {
-  @include xxl {
-    @content;
-  }
-
-  @include xl {
-    @content;
-  }
-
-  @include lg {
-    @content;
-  }
-}
-
-
 /* Ensure Material dialogs always render above everything */
 .cdk-overlay-container {
   z-index: 10000;
@@ -324,6 +255,7 @@ button, button span {
 }
 
 
+/* Attribution: small but readable and clickable (OpenStreetMap's credit rule), toggle button hidden. */
 .ol-attribution {
   right: 6px;
   bottom: 6px;
@@ -339,11 +271,14 @@ button, button span {
     padding: 0 !important;
     background: transparent !important;
     box-shadow: none !important;
-    font-size: 9px !important;
-    color: rgba(0, 0, 0, 0.16) !important;
+    font-size: 10px !important;
+    color: rgba(0, 0, 0, 0.55) !important;
     list-style: none !important;
+    // A soft halo keeps the credit readable over dark tiles without a box.
+    text-shadow: 0 0 2px rgba(255, 255, 255, 0.9);
 
-    li a { color: inherit !important; text-decoration: none !important; pointer-events: none !important; cursor: default !important; }
+    // OpenStreetMap's tile policy asks for a visible credit that links to its copyright page.
+    li a { color: inherit !important; text-decoration: none !important; }
   }
 }
 
@@ -413,6 +348,7 @@ button, button span {
   overflow: hidden;
 }
 
+// The panel is a 380px column beside the map. At 768px and below (rule further down) it becomes a bottom sheet, 62vh tall, overlapping the map by 20px; PanelResize then sets its height in px while it is dragged.
 .map-layout__panel {
   width: 380px;
   height: 100%;

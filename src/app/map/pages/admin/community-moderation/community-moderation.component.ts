@@ -1,8 +1,12 @@
+// CommunityModerationComponent: the Community tab of the admin panel (its only user). Reads the review queue
+// and acts on it through CommunityService: RPCs admin_community_queue, admin_review_photo, admin_review_spot,
+// admin_review_spot_photo, admin_feature_photo, admin_set_post_hidden and delete_post (all re-check
+// is_admin() on the server). Emits flaggedCount for the tab badge. No localStorage.
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, output, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { locations } from '@assets/locations.json';
-import { Location, ModerationItem } from '@map/core/models';
+import { CommunityError, Location, ModerationItem } from '@map/core/models';
 import { CommunityService } from '@map/core/services/community.service';
 import { googleMapsPinUrl } from '@map/core/utils/geo.utils';
 import { IconComponent } from '@map/ui/icon/icon.component';
@@ -36,6 +40,10 @@ const TITLES = new Map((locations as Location[]).map(l => [l.slug, l.title]));
         <button type="button" [class.on]="!showAll()" (click)="showAll.set(false)">Needs a look ({{ flagged().length }})</button>
         <button type="button" [class.on]="showAll()" (click)="showAll.set(true)">All posts ({{ items().length }})</button>
       </div>
+
+      @if (actionError(); as e) {
+        <p class="cm__note cm__note--error" role="alert">{{ e }}</p>
+      }
 
       @if (loading()) {
         <p class="cm__note">Loading...</p>
@@ -236,6 +244,7 @@ const TITLES = new Map((locations as Location[]).map(l => [l.slug, l.title]));
     }
     .cm__seg button.on { background: var(--color-bg); color: var(--color-text-base); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1); }
     .cm__note { margin: 8px 0; font-size: 13px; color: var(--color-text-muted); }
+    .cm__note--error { color: #b91c1c; font-weight: 600; }
     .cm__link { border: none; background: none; padding: 0; font: inherit; color: var(--color-primary-deep); font-weight: 600; cursor: pointer; }
     .cm__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
     .cm__item { display: flex; gap: 12px; padding: 12px; border: 1px solid var(--color-border); border-radius: 14px; background: var(--color-bg); }
@@ -304,7 +313,14 @@ export class CommunityModerationComponent implements OnInit {
   readonly flagged = computed(() => this.items().filter(p => this.isWaiting(p) || p.reports > 0 || p.hidden));
   readonly visible = computed(() => (this.showAll() ? this.items() : this.flagged()));
 
+  /** The last action that failed, said above the list; the item keeps its buttons so it can be tried again. */
+  readonly actionError = signal<string | null>(null);
+
   ngOnInit(): void { void this.load(); }
+
+  private fail(e: unknown, what: string): void {
+    this.actionError.set(`${what} did not work: ${e instanceof CommunityError ? e.message : 'try again.'}`);
+  }
 
   async load(): Promise<void> {
     this.loading.set(true);
@@ -331,6 +347,7 @@ export class CommunityModerationComponent implements OnInit {
   async reviewSpot(p: QueueItem, approve: boolean): Promise<void> {
     if (p.type !== 'spot') return;
     this.busy.set(p.id);
+    this.actionError.set(null);
     try {
       const name = this.spotName()[p.id] ?? '';
       const { title } = await this.community.adminReviewSpot(p.id, approve, approve ? '' : this.note().trim(), approve ? name : '');
@@ -338,7 +355,7 @@ export class CommunityModerationComponent implements OnInit {
       if (approve) this.items.update(list => list.map(x => (x.id === p.id && x.type === 'spot' ? { ...x, pending: false, title: title ?? x.title } as QueueItem : x)));
       else this.items.update(list => list.filter(x => !(x.id === p.id && x.type === 'spot')));
       this.flaggedCount.emit(this.flagged().length);
-    } catch { /* still waiting; the buttons stay */ }
+    } catch (e) { this.fail(e, approve ? 'Approving the spot' : 'Refusing the spot'); }
     finally { this.busy.set(null); }
   }
 
@@ -355,13 +372,14 @@ export class CommunityModerationComponent implements OnInit {
   async reviewSpotPhoto(p: QueueItem, approve: boolean): Promise<void> {
     if (p.type !== 'spot_photo') return;
     this.busy.set(p.id);
+    this.actionError.set(null);
     try {
       await this.community.adminReviewSpotPhoto(p.id, approve, approve ? '' : this.note().trim());
       this.rejecting.set(null);
       if (approve) this.items.update(list => list.map(x => (x.id === p.id && x.type === 'spot_photo' ? { ...x, pending: false } as QueueItem : x)));
       else this.items.update(list => list.filter(x => !(x.id === p.id && x.type === 'spot_photo')));
       this.flaggedCount.emit(this.flagged().length);
-    } catch { /* still waiting; the buttons stay */ }
+    } catch (e) { this.fail(e, approve ? 'Approving the photo' : 'Refusing the photo'); }
     finally { this.busy.set(null); }
   }
 
@@ -371,23 +389,25 @@ export class CommunityModerationComponent implements OnInit {
    */
   async review(p: QueueItem, approve: boolean, feature = false): Promise<void> {
     this.busy.set(p.id);
+    this.actionError.set(null);
     try {
       await this.community.adminReviewPhoto(p.id, approve, approve ? '' : this.note().trim(), feature);
       this.rejecting.set(null);
       if (approve) this.items.update(list => list.map(x => (x.id === p.id && x.type === 'photo' ? { ...x, pending: false, featured: feature } as QueueItem : x)));
       else this.items.update(list => list.filter(x => !(x.id === p.id && x.type === 'photo')));
       this.flaggedCount.emit(this.flagged().length);
-    } catch { /* still waiting; the buttons stay */ }
+    } catch (e) { this.fail(e, approve ? 'Approving the photo' : 'Refusing the photo'); }
     finally { this.busy.set(null); }
   }
 
   /** In or out of the place's gallery, where it shows with the author's name. */
   async feature(p: QueueItem, featured: boolean): Promise<void> {
     this.busy.set(p.id);
+    this.actionError.set(null);
     try {
       await this.community.adminFeaturePhoto(p.id, featured);
       this.items.update(list => list.map(x => (x.id === p.id && x.type === 'photo' ? { ...x, featured } as QueueItem : x)));
-    } catch { /* stays as it was */ }
+    } catch (e) { this.fail(e, featured ? 'Adding to the gallery' : 'Removing from the gallery'); }
     finally { this.busy.set(null); }
   }
 
@@ -397,23 +417,26 @@ export class CommunityModerationComponent implements OnInit {
 
   async setHidden(p: QueueItem, hidden: boolean): Promise<void> {
     this.busy.set(p.id);
+    this.actionError.set(null);
     try {
       await this.community.adminSetHidden(p.type, p.id, hidden);
       // Showing a post again also clears its reports on the server.
       this.patch(p, { hidden, reports: hidden ? p.reports : 0 });
-    } catch { /* the buttons stay as they were; the list reloads on the next visit */ }
+    } catch (e) { this.fail(e, hidden ? 'Hiding the post' : 'Showing the post again'); }
     finally { this.busy.set(null); }
   }
 
+  // Two taps: the first arms the delete (confirming), the second calls delete_post (which also takes back the XP).
   async remove(p: QueueItem): Promise<void> {
     if (this.confirming() !== p.id) { this.confirming.set(p.id); return; }
     this.confirming.set(null);
     this.busy.set(p.id);
+    this.actionError.set(null);
     try {
       await this.community.deletePost(p.type, p.id);
       this.items.update(list => list.filter(x => !(x.id === p.id && x.type === p.type)));
       this.flaggedCount.emit(this.flagged().length);
-    } catch { /* nothing removed */ }
+    } catch (e) { this.fail(e, 'Deleting the post'); }
     finally { this.busy.set(null); }
   }
 

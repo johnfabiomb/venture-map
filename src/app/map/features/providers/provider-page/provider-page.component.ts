@@ -1,3 +1,9 @@
+// Provider page (route /malta/providers/:id), a panel over the persistent map shell.
+// Looks the provider up in assets/providers.json (no database), sets SEO, tracks 'viewed' / 'book_now' / 'shared'
+// through InteractionTrackingService and puts experience pins on the map (event venue pins only if FEATURES.EVENTS).
+// Query param fromLocation (a place slug) keeps that place's pin on the map and is what Back returns to.
+// Visiting the website: sets bridge.interstitialProvider + bridge.pendingNavUrl so the shell shows the coupon
+// reminder before opening the link. Unknown id: redirects to /malta.
 import { Component, DestroyRef, OnInit, PLATFORM_ID, inject } from '@angular/core';
 import { CommonModule, DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';

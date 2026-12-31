@@ -1,3 +1,8 @@
+// Member list popup for the leader or an admin (also shows who is muted and when each member was last active).
+// Used only by GroupDetailComponent, which supplies the live member list. Actions go through GroupsService:
+// make leader (transferOwnership), mute for 60 min, unmute, remove, and bulk mute / bulk remove (tables
+// group_members, groups; a system chat message is posted for each). The template also shows each member's phone
+// number (contactPhone, given when joining a priced group) to the people who can manage members.
 import {
   Component, EventEmitter, HostListener, Input, OnInit, Output, computed, inject, signal,
 } from '@angular/core';
@@ -76,6 +81,8 @@ export class GroupMembersModalComponent implements OnInit {
     this.memberActionMenu.set(this.memberActionMenu() === uid ? null : uid);
   }
 
+  // make-leader and unmute ask for confirmation one by one; remove and mute switch on bulk mode with this member
+  // pre-selected (so a single remove or mute goes through executeBulkAction).
   pickMemberAction(action: 'remove' | 'make-leader' | 'mute' | 'unmute', member: GroupMember, event: MouseEvent): void {
     event.stopPropagation();
     this.memberActionMenu.set(null);
@@ -91,6 +98,8 @@ export class GroupMembersModalComponent implements OnInit {
     this.bulkSelectMode.set(true);
   }
 
+  // Only make-leader and unmute can reach here (see pickMemberAction), so the 'remove' and 'mute' lines are never
+  // run. Bulk mute below uses a fixed 60 minutes.
   async executeMemberAction(): Promise<void> {
     const target = this.confirmingMemberAction();
     if (!target) return;

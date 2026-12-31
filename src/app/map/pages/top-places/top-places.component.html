@@ -1,6 +1,16 @@
 <div class="tp">
 
-  <header class="tp-hero">
+  <!-- An older year's page (still opened from old Instagram and ManyChat links) points to the current list first -->
+  @if (archived) {
+    <a class="tp-newer" [routerLink]="currentPath">
+      <app-icon name="award" [size]="18" />
+      <span class="tp-newer__text">This is the {{ year }} list. <strong>See the new 30 places for {{ currentYear }}</strong></span>
+      <app-icon name="forward" [size]="16" />
+    </a>
+  }
+
+  <!-- Hero: title, lead text, counts and the two buttons. The text is fixed all year, it does not change with the season -->
+  <header class="tp-hero" [class.tp-hero--2027]="year === 2027">
     <a class="tp-hero__back" routerLink="/malta">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
         stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
@@ -8,11 +18,16 @@
     </a>
 
     <div class="tp-hero__inner">
-      <p class="tp-kicker">The complete list · all 30 revealed</p>
-      <h1 class="tp-hero__title">30 places to visit<br>in Malta <span class="tp-hero__year">2026</span></h1>
+      <p class="tp-kicker">{{ year === 2026 ? 'The complete list · all 30 revealed' : 'The ' + year + ' list · 30 new places' }}</p>
+      <h1 class="tp-hero__title">30 places to visit<br>in Malta <span class="tp-hero__year">{{ year }}</span></h1>
       <p class="tp-hero__lead">
-        The spots I filmed this year, from sea caves you can swim into to clifftop sunsets most
-        visitors never find. Every one is pinned on the map, one tap from Google Maps.
+        @if (year === 2026) {
+          The spots I filmed in 2026, from sea caves and hidden coves to clifftop sunsets most
+          visitors never find. Every one is pinned on the map, one tap from Google Maps.
+        } @else {
+          Thirty new places for {{ year }}, none of them on last year's list: sea caves, cliff walks,
+          quiet bays, old cities and the coast of Comino. Every one is pinned on the map, one tap from Google Maps.
+        }
       </p>
 
       <ul class="tp-stats">
@@ -37,11 +52,12 @@
 
       <a class="tp-byline" href="https://www.instagram.com/johnfabiomb/" target="_blank" rel="noopener">
         <img src="assets/landing/john-badge-2026-12.jpg" alt="" width="36" height="36" />
-        <span>Filmed by <strong>John Montaño</strong> · &#64;johnfabiomb</span>
+        <span>{{ year === 2026 ? 'Filmed' : 'Picked' }} by <strong>John Montaño</strong> · &#64;johnfabiomb</span>
       </a>
     </div>
   </header>
 
+  <!-- Filter chips: only those with at least one place are listed -->
   <nav class="tp-filters" aria-label="Filter the places">
     <div class="tp-filters__row">
       @for (f of filters; track f.id) {
@@ -53,6 +69,7 @@
     </div>
   </nav>
 
+  <!-- The list. First the passport progress card (signed in: count of visited places; guest: sign-in prompt), then the 30 cards -->
   <main id="places" class="tp-list">
     @if (auth.isLoggedIn()) {
       <a class="tp-progress" routerLink="/malta/passport">
@@ -76,7 +93,7 @@
 
     <p class="tp-list__summary">
       @if (filter() === 'all') {
-        All {{ visible().length }}, in the order of the 2026 series
+        @if (year === 2026) { All {{ visible().length }}, in the order of the 2026 series } @else { All {{ visible().length }} of the {{ year }} list }
       } @else {
         {{ visible().length }} of {{ places.length }} places
       }
@@ -86,7 +103,7 @@
       @for (p of visible(); track p.num) {
         <li [id]="'place-' + p.slug">
           <a class="tp-card" [routerLink]="['/malta/locations', p.slug]"
-            [queryParams]="{ backTo: '30-places-2026' }" (click)="onOpen(p)">
+            [queryParams]="{ backTo }" (click)="onOpen(p)">
             <figure class="tp-card__media">
               <img [src]="p.image" [alt]="p.name + ', ' + p.area" loading="lazy" decoding="async"
                 width="600" height="750" />
@@ -115,6 +132,7 @@
     </ol>
   </main>
 
+  <!-- Links to other parts of the map; deals and events only while their feature flags are on -->
   <section class="tp-more" aria-labelledby="tp-more-title">
     <h2 id="tp-more-title" class="tp-section-title">Plan your day out</h2>
     <div class="tp-more__grid">
@@ -145,16 +163,24 @@
     </div>
   </section>
 
+  <!-- An older list sends people on to the current one; the current list asks them to follow the series -->
   <footer class="tp-next">
-    <p class="tp-kicker">Coming in 2027</p>
-    <h2 class="tp-next__title">A brand new list of 30</h2>
-    <p class="tp-next__text">Follow along on Instagram to see every new place first.</p>
-    <a class="tp-btn tp-btn--primary" href="https://www.instagram.com/johnfabiomb/" target="_blank" rel="noopener">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-        stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/>
-        <circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>
-      Follow &#64;johnfabiomb
-    </a>
+    @if (archived) {
+      <p class="tp-kicker">New for {{ currentYear }}</p>
+      <h2 class="tp-next__title">A brand new list of 30</h2>
+      <p class="tp-next__text">Thirty places that are not on this one, pinned on the same map.</p>
+      <a class="tp-btn tp-btn--primary" [routerLink]="currentPath">See the {{ currentYear }} list</a>
+    } @else {
+      <p class="tp-kicker">Filming all through {{ year }}</p>
+      <h2 class="tp-next__title">Every place, on Instagram</h2>
+      <p class="tp-next__text">Follow along to see each of the 30 as I film it.</p>
+      <a class="tp-btn tp-btn--primary" href="https://www.instagram.com/johnfabiomb/" target="_blank" rel="noopener">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/>
+          <circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>
+        Follow &#64;johnfabiomb
+      </a>
+    }
   </footer>
 
 </div>

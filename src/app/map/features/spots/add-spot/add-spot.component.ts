@@ -1,3 +1,10 @@
+// Route /malta/add-spot[?lat=&lon=] (a side panel over the map): the form for an explorer to add a new
+// spot (photo, pin, optional name and note, optional mates). A guest can fill it in but must sign in
+// to send. Reads: map_spots (to warn about a spot already near the pin), the photo's own GPS
+// (photo-gps.util, EXIF read in the browser) and the phone's location. Writes: CommunityService.addSpot
+// (R2 photo upload, then RPC add_spot; the spot is waiting until an admin approves it) and tag_mates
+// for tagged mates. The form lives only in memory: reloading the page (a Google sign-in, for one)
+// loses the photo and the pin. Talks to the map through MapBridgeService (pick mode, draftPin).
 import { ChangeDetectionStrategy, Component, DestroyRef, OnDestroy, OnInit, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -73,6 +80,7 @@ export class AddSpotComponent implements OnInit, OnDestroy {
   readonly sourceLabel = computed(() => (this.source() ? SOURCE_LABEL[this.source()!] : null));
   readonly outside = computed(() => !!this.point() && !inMalta(this.point()!.lat, this.point()!.lon));
   /** A pin on top of a map place: a photo of that place belongs on its page, not as a new spot. */
+  // The 0.1 is kilometres: 100 m (the default for a tapped point is AT_PLACE_KM, 300 m).
   readonly atPlace = computed(() => {
     const p = this.point();
     return p ? placeAt(p.lat, p.lon, locations as Location[], 0.1)?.location ?? null : null;
@@ -94,6 +102,7 @@ export class AddSpotComponent implements OnInit, OnDestroy {
     this.seo.setPage('add-spot');
     if (!this.isBrowser) return;
     void this.community.loadMapSpots();
+    void this.community.loadRules();
     this.bridge.enterPanelMode([]);
     this.bridge.spotsShown.set('always');
     this.bridge.coordPicked$.pipe(takeUntilDestroyed(this.destroyRef))
@@ -113,10 +122,23 @@ export class AddSpotComponent implements OnInit, OnDestroy {
     if (url) URL.revokeObjectURL(url);
   }
 
+  /** What an approved spot pays, from xp_rules (never typed into the page). */
+  readonly spotXp = computed(() => this.community.rules().find(r => r.action === 'spot_added')?.xp ?? 0);
+
+  // A guest is asked for an account at the first tap, before anything is filled in: Google sign-in leaves the page, and a
+  // picked photo cannot survive the trip (the return path keeps ?lat=&lon=, so the pin does).
+  onPhotoTap(e: Event): void {
+    if (this.auth.isLoggedIn()) return;
+    e.preventDefault();
+    this.signIn();
+  }
+
   async onFile(input: HTMLInputElement): Promise<void> {
     const file = input.files?.[0];
     input.value = '';  // picking the same photo again still fires
     if (!file) return;
+    // accept="image/*" is only a hint: a computer's "All files" choice gets past it.
+    if (!file.type.startsWith('image/')) { this.error.set('Pick a photo.'); return; }
     this.error.set(null);
     const old = this.preview();
     if (old) URL.revokeObjectURL(old);
@@ -142,6 +164,7 @@ export class AddSpotComponent implements OnInit, OnDestroy {
         this.locating.set(false);
         this.error.set('Could not get your location. Allow it in your browser, or tap the map instead.');
       },
+      // Wait up to 12 s for a GPS fix; a fix up to a minute old is fine for a pin.
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 },
     );
   }

@@ -1,3 +1,7 @@
+// The "why make an account" list shown under the sign-in prompts (welcome-popup, auth-modal)
+// and on the signed-out me-page. Static text, no data read or written. Keep each line true to
+// what the map really does: XP, rankings and groups are server rules, the last line is a manual
+// announcement or the "Email me new spots" switch, not an automatic alert.
 import { Component } from '@angular/core';
 import { IconComponent, IconName } from '@map/ui/icon/icon.component';
 

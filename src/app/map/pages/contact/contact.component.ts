@@ -1,3 +1,5 @@
+// Static Contact page at /contact (email, phone, Instagram written in the template). Sets the SEO tags only.
+// No data, no storage.
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';

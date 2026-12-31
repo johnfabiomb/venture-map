@@ -1,3 +1,6 @@
+// Compact experience card (icon or photo, title, provider name, tagline, deal strip). Pure presentation: inputs
+// experience + provider, output selected on tap. Used by the Deals list, the places list and the place page;
+// no data written.
 import { Component, Input, Output, EventEmitter } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Experience, Provider } from '@map/core/models';
@@ -22,6 +25,7 @@ export class ExperienceCardComponent {
     return resolveExperienceDiscount(this.experience, this.provider)?.label ?? '';
   }
 
+  // Only "NN%" deals produce the deal strip; a fixed-price or free-extra deal label gives '' and shows no strip.
   get discountPct(): string {
     return this.discountLabel.match(/\d+%/)?.[0] ?? '';
   }

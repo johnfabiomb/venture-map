@@ -1,3 +1,5 @@
 User-agent: *
 Allow: /
+# The staging copy of the site (noindex on every page too).
+Disallow: /test/
 Sitemap: https://johnfabiomb.com/sitemap.xml

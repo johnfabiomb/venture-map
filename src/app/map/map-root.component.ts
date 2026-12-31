@@ -1,3 +1,7 @@
+// Wrapper of every map-app page: the router outlet plus everything that floats above pages (sign-in modal, welcome
+// popup, XP toast, profile card, levels and edit-profile dialogs, install prompt). On first load it also rescues old
+// links (?locationId, #/ hash routes, ?redirect) and stores an invite code (?ref=); the sign-in return trip is AuthService's.
+// Reads: AuthService, UserDataService and the three small modal services; locations.json for legacy place links.
 import { Component, DestroyRef, OnInit, PLATFORM_ID, effect, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { isPlatformBrowser, CommonModule } from '@angular/common';
@@ -19,6 +23,7 @@ import { ProfileModalService } from '@map/core/services/profile-modal.service';
 import { LevelsModalService } from '@map/core/services/levels-modal.service';
 import { EditProfileModalService } from '@map/core/services/edit-profile-modal.service';
 import { rememberReferral } from '@map/core/utils/referral.util';
+import { TOP_PLACES_PATH } from '@map/pages/top-places/top-places.year';
 
 @Component({
   selector: 'app-map-root',
@@ -39,7 +44,7 @@ import { rememberReferral } from '@map/core/utils/referral.util';
     <app-xp-toast />
 
     @if (profileModal.current(); as profile) {
-      <app-modal maxWidth="280px" (closeRequested)="profileModal.hide()">
+      <app-modal maxWidth="280px" label="Explorer profile" (closeRequested)="profileModal.hide()">
         <app-user-profile-card
           [photoURL]="profile.photoURL"
           [displayName]="profile.displayName"
@@ -74,6 +79,7 @@ export class MapRootComponent implements OnInit {
   readonly editProfileModal     = inject(EditProfileModalService);
   readonly userData             = inject(UserDataService);
 
+  // A signed-in person without a display name gets the "first login" profile dialog at once.
   constructor() {
     effect(() => {
       if (this.userData.needsDisplayName()) {
@@ -82,21 +88,23 @@ export class MapRootComponent implements OnInit {
     });
   }
 
+  // Old hash-route paths (#/list ...) mapped to today's URLs; anything else keeps its old path.
   private readonly HASH_RENAMES: Record<string, string> = {
     '/list':  '/malta/list',
-    '/trend': '/malta/30-places-2026',
+    '/trend': TOP_PLACES_PATH,  // the old "trend" list link opens the current 30 Places
     '/plan':  '/malta/plan',
   };
 
+  // Browser only. The invite code is kept first, so a legacy place link (which ends the chain) can carry one too.
+  // The sign-in return trip is AuthService's (returnAfterSignIn): it hears the sign-in itself instead of racing the URL.
   ngOnInit(): void {
     if (isPlatformBrowser(this.platformId)) {
+      this.captureReferralCode();
       // Resolve a legacy location link FIRST (it reads the param from the query OR the old
       // hash route), so it isn't lost when handleLegacyHashUrls async-rewrites the URL.
       if (this.handleLegacyLocationParams()) return;
       this.handleLegacyHashUrls();
       this.handleRedirectParam();
-      this.handleAuthRedirect();
-      this.captureReferralCode();
     }
   }
 
@@ -153,6 +161,7 @@ export class MapRootComponent implements OnInit {
       .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   }
 
+  // Keeps ?ref=CODE for the later sign-in (referral.util), then removes it from the address bar.
   private captureReferralCode(): void {
     const params = new URLSearchParams(window.location.search);
     const ref = params.get('ref');
@@ -175,19 +184,11 @@ export class MapRootComponent implements OnInit {
     this.router.navigateByUrl(newUrl, { replaceUrl: true });
   }
 
+  // Legacy ?redirect=<path>, decoded as far as it was encoded (fullyDecode never throws on a stray "%"). Only a path on this site.
   private handleRedirectParam(): void {
     const redirect = new URLSearchParams(window.location.search).get('redirect');
-    if (redirect) {
-      this.router.navigateByUrl(decodeURIComponent(redirect), { replaceUrl: true });
-    }
-  }
-
-  private handleAuthRedirect(): void {
-    const hash   = window.location.hash;
-    const search = window.location.search;
-    if (hash.includes('access_token=') || new URLSearchParams(search).has('code')) {
-      const returnPath = this.authService.consumeReturnPath();
-      this.router.navigateByUrl(returnPath, { replaceUrl: true });
-    }
+    if (!redirect) return;
+    const path = this.fullyDecode(redirect);
+    if (path.startsWith('/') && !path.startsWith('//')) this.router.navigateByUrl(path, { replaceUrl: true });
   }
 }

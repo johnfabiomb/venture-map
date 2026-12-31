@@ -1,3 +1,5 @@
+// Shape of src/assets/providers.json: partner businesses (deals, coupons, booking links) and the experiences
+// (things to do) they offer, which can get their own pins on the map.
 import type { ExperienceType } from '@map/core/models/enums';
 
 export interface BookingConfig {
@@ -60,6 +62,8 @@ export interface Provider {
   lon?: number;
   showOnMap?: boolean;
   mapLabel?: string;
+  /** Places this partner serves, picked by hand. Not read by the app today (experiences use their spots'
+   *  nearLocationIds); kept for a future "partners near this place" block. */
   nearLocationIds?: number[];
   discount?: ProviderDiscount;
   bookingConfig?: BookingConfig;

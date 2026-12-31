@@ -1,3 +1,5 @@
+// Used only by top-places.component.ts. Lives in the root injector (outside the page) so the filter and the
+// last opened card survive the trip to a place page and back. In memory only: a reload starts again.
 import { Injectable, signal } from '@angular/core';
 import { TopPlaceFilterId } from './top-places.data';
 

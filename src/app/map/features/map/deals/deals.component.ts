@@ -1,3 +1,9 @@
+/**
+ * DealsComponent: the Local Deals panel at /malta/deals. Lists every experience from
+ * assets/providers.json as cards, nearest first once the phone gives a position, and shows the
+ * experience pins on the map unclustered (bridge.clusterPins false). Route: /malta/deals
+ * (linked from the Places banner when FEATURES.PROMOTIONS is on). No Supabase, no localStorage.
+ */
 import { Component, DestroyRef, OnInit, PLATFORM_ID, computed, signal, inject } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -67,15 +73,13 @@ export class DealsComponent implements OnInit {
     this.bridge.floatingBackBtnClicked$.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.navigateBack());
 
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        pos => {
-          this.userLat.set(pos.coords.latitude);
-          this.userLon.set(pos.coords.longitude);
-        },
-        () => {},
-        { maximumAge: 60000, timeout: 10000 },
-      );
+    // Sorts the cards by nearest spot when the map already knows where the visitor is (bridge.lastGps, set once they
+    // allowed location); the page never asks for it by itself. No expiry filter: every experience is listed,
+    // unlike the Places list.
+    const gps = this.bridge.lastGps();
+    if (gps) {
+      this.userLat.set(gps.lat);
+      this.userLon.set(gps.lon);
     }
   }
 

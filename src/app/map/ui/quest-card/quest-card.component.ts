@@ -1,4 +1,8 @@
-import { ChangeDetectionStrategy, Component, PLATFORM_ID, computed, effect, inject, untracked } from '@angular/core';
+// Weekly quest card on the explorers and passport pages. Reads only CommunityService.quest()
+// (RPC current_quest: the quest of the current Monday to Sunday in Malta time, plus done / xp for
+// the signed-in user). The XP shown is the server's number; this card never computes rewards.
+// Place slugs that are not in locations.json are dropped silently.
+import { ChangeDetectionStrategy, Component, HostListener, PLATFORM_ID, computed, effect, inject, untracked } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { locations } from '@assets/locations.json';
@@ -40,9 +44,9 @@ const BY_SLUG = new Map((locations as Location[]).map(l => [l.slug, l]));
           @if (q.done) {
             <app-icon name="check" [size]="15" [stroke]="2.6" /> Done{{ q.together ? ' together' : '' }}: +{{ q.xp }} XP. A new quest starts on Monday.
           } @else if (q.together) {
-            <app-icon name="users" [size]="15" [stroke]="2.2" /> Go with a mate, tag them in your photo by Sunday: +{{ q.xp }} XP each
+            <app-icon name="users" [size]="15" [stroke]="2.2" /> Go with a mate, tag them in your photo by Sunday: +{{ q.xp }} XP each once it is approved and they say yes
           } @else {
-            <app-icon name="camera" [size]="15" [stroke]="2.2" /> Your photo from one of them by Sunday: +{{ q.xp }} XP
+            <app-icon name="camera" [size]="15" [stroke]="2.2" /> Your photo from one of them by Sunday: +{{ q.xp }} XP once it is approved
           }
         </p>
       </section>
@@ -90,6 +94,12 @@ export class QuestCardComponent {
   constructor() {
     if (!isPlatformBrowser(inject(PLATFORM_ID))) return;
     // Per account: "done" is the signed-in explorer's.
-    effect(() => { this.auth.user(); untracked(() => void this.community.loadQuest()); });
+    effect(() => { this.auth.userId(); untracked(() => void this.community.loadQuest()); });
+  }
+
+  // Coming back to a tab left open over Sunday night: loadQuest reloads only when the loaded week has ended.
+  @HostListener('document:visibilitychange')
+  onVisible(): void {
+    if (document.visibilityState === 'visible') void this.community.loadQuest();
   }
 }

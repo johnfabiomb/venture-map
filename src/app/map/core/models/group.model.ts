@@ -1,3 +1,5 @@
+// Types for Explore Together groups (tables groups, group_members, group_messages) and the error classes
+// GroupsService throws, which the pages turn into messages. Dates are wrapped in Timestamp (ISO strings from Supabase).
 import { Timestamp } from '@map/core/models/timestamp';
 import type { GroupStatus, GroupRole, Difficulty } from '@map/core/models/enums';
 

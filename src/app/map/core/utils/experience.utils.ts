@@ -1,3 +1,6 @@
+// Helpers over providers.json experiences (things to do offered by partners): flatten to map pins, find one by id, icon and colour,
+// which discount or booking link applies, and which experiences belong near a place. Pure functions; used by the map, place,
+// partner and experience pages.
 import { Experience, ExperienceSpot, Location, Provider, ProviderDiscount } from '@map/core/models';
 import { ExperienceType } from '@map/core/models/enums';
 import { haversineKm } from '@map/core/utils/geo.utils';

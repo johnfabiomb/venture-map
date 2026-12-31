@@ -1,3 +1,11 @@
+// The explorers' section of a place page (mounted by location-detail). Reads RPC place_community
+// through CommunityService.getPlace (rating, reviews, approved photos, "mine": my visit, review and
+// waiting photos) and the XP rules. Writes through CommunityService: mark_visited (sends my GPS fix,
+// the server measures the distance), post_review, uploadPhoto (R2 worker, then RPC add_place_photo)
+// with tag_mates for the tagged mates, like, delete and report. All XP numbers shown are the
+// server's rules (xp_rules); the server decides what is really paid. A photo with approved_at
+// empty is only returned to its own author, so "mine.pendingPhotos" counts waiting photos while
+// the public list shows approved ones.
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, OnDestroy, PLATFORM_ID, afterNextRender, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -18,6 +26,7 @@ import { TogetherSheetComponent } from '@map/features/community/together-sheet/t
 
 /** Matches the server's on-site radius in mark_visited(). */
 const ONSITE_M = 400;
+// Characters a review needs for the "words" XP: the same 40 the server checks in post_review.
 const REVIEW_XP_CHARS = 40;
 
 interface MenuTarget { type: PostType; id: string; own: boolean; }
@@ -138,7 +147,7 @@ export class PlaceCommunityComponent implements OnDestroy {
     // Reload when the place or the signed-in person changes ("mine" depends on both).
     effect(() => {
       const slug = this.slug();
-      this.auth.user()?.id;
+      this.auth.userId();
       untracked(() => void this.load(slug));
     });
   }
@@ -305,6 +314,7 @@ export class PlaceCommunityComponent implements OnDestroy {
     const draft = this.photoDraft();
     if (!draft) return;
     this.busy.set('photo');
+    // Taken before the upload: afterwards the data reloads and the "first photo" bonus is spoken for.
     const reward = this.photoReward();
     try {
       const { id, pending } = await this.community.uploadPhoto(this.slug(), draft.file, this.photoCaption());

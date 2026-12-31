@@ -1,6 +1,11 @@
+// Photo carousel of a place (location-detail) and of provider / experience pages: a stack of cards
+// that auto-advances, swipes and taps, with dots and a full-screen lightbox (zoom, swipe, double
+// tap). Input is a list of image URLs plus an optional "Photo by ..." credit per index (the
+// explorers' photos of a place). Reads no database; the parent decides which photos come in.
 import { Component, Input, OnDestroy, HostListener, ViewChild, TemplateRef, ApplicationRef, EmbeddedViewRef, PLATFORM_ID, inject } from '@angular/core';
 import { CommonModule, DOCUMENT, isPlatformBrowser } from '@angular/common';
 
+// Time between automatic slides, and how long auto-play stays paused after the visitor touches it.
 const AUTO_MS = 2500;
 const RESUME_MS = 5000;
 
@@ -47,6 +52,14 @@ export class ImageGalleryComponent implements OnDestroy {
 
   /** Who took each photo, by index (null for the place's own photos): "Photo by Maria". */
   @Input() credits: (string | null)[] = [];
+  /** What the photos show (the place, spot or partner name): screen readers hear "Name, photo 2 of 5". */
+  @Input() label = '';
+
+  /** The alt text of photo i ("" without a label, so screen readers skip it rather than read the file name). */
+  altFor(i: number): string {
+    if (!this.label) return '';
+    return this.images.length > 1 ? `${this.label}, photo ${i + 1} of ${this.images.length}` : this.label;
+  }
 
   images: string[] = [];
   active = 0;
@@ -177,6 +190,8 @@ export class ImageGalleryComponent implements OnDestroy {
     this.lbTouchStartX = e.touches[0].clientX;
   }
 
+  // Under 10 px of movement is a tap: two taps within 300 ms toggle 2x zoom. A swipe of more than
+  // 40 px changes photo, but only while not zoomed in (a zoomed photo is for looking).
   onLightboxTouchEnd(e: TouchEvent): void {
     const dx = e.changedTouches[0].clientX - this.lbTouchStartX;
     const now = Date.now();
@@ -210,6 +225,7 @@ export class ImageGalleryComponent implements OnDestroy {
 
   // ── Helpers ───────────────────────────────────────────────
 
+  // One photo is drawn three times so the card stack still looks like a stack.
   get stackImages(): string[] {
     return this.images.length === 1
       ? [this.images[0], this.images[0], this.images[0]]
@@ -225,6 +241,8 @@ export class ImageGalleryComponent implements OnDestroy {
     return this.images.length > 1;
   }
 
+  // Signed distance of a card from the active one, the short way round the loop (written to
+  // data-offset, which the stylesheet uses to place each card).
   circularOffset(index: number): number {
     const n = this.stackImages.length;
     let d = index - this.active;

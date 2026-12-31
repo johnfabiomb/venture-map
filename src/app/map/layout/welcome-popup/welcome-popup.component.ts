@@ -1,4 +1,8 @@
-import { Component, DestroyRef, OnInit, PLATFORM_ID, effect, inject, signal } from '@angular/core';
+// Soft sign-in invitation. Rendered once by map-root.component. Reads AuthService (isLoggedIn,
+// showLoginModal) and the router (NavigationEnd). localStorage keys: vm_welcome_shown (set when it
+// is shown, so once per device), vm_first_visit (timestamp of the first visit), vm_places_seen
+// (JSON list of the last 10 place slugs opened). The sign-in itself is SignInFormComponent.
+import { Component, DestroyRef, HostListener, OnInit, PLATFORM_ID, effect, inject, signal } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { NavigationEnd, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -7,6 +11,7 @@ import { AuthService } from '@map/core/services/auth.service';
 import { SignInFormComponent, FormState } from '@map/ui/sign-in-form/sign-in-form.component';
 import { InAppBrowserService } from '@map/core/services/in-app-browser.service';
 import { BenefitsListComponent } from '@map/ui/benefits-list/benefits-list.component';
+import { readLocal, writeLocal } from '@map/core/utils/local-store.util';
 
 @Component({
   selector: 'app-welcome-popup',
@@ -14,7 +19,7 @@ import { BenefitsListComponent } from '@map/ui/benefits-list/benefits-list.compo
   imports: [CommonModule, SignInFormComponent, BenefitsListComponent],
   template: `
     <div *ngIf="visible()" class="wp-backdrop" (click)="dismiss()">
-      <div class="wp-card" (click)="$event.stopPropagation()">
+      <div class="wp-card" role="dialog" aria-modal="true" aria-labelledby="wp-title" (click)="$event.stopPropagation()">
 
         <!-- Welcome content: shown on default and IAB email-input states -->
         <ng-container *ngIf="formState() === 'default' || formState() === 'email-input'">
@@ -22,7 +27,7 @@ import { BenefitsListComponent } from '@map/ui/benefits-list/benefits-list.compo
             <img class="wp-photo" src="/assets/images/john-profile.webp" alt="John Montaño" width="52" height="52" style="flex-shrink:0">
           </div>
           <p class="wp-hey">Hey, I'm John</p>
-          <h2 class="wp-title">Enjoying the Malta Map?</h2>
+          <h2 class="wp-title" id="wp-title">Enjoying the Malta Map?</h2>
           <p class="wp-sub">Sign in to post your photos, rate the places you've been and climb the rankings. It's free.</p>
           <app-benefits-list></app-benefits-list>
         </ng-container>
@@ -152,7 +157,7 @@ export class WelcomePopupComponent implements OnInit {
 
   // Pages people arrive at to READ (the 30 Places list is what the Instagram "30"
   // DM links to), and pages about the account itself: never interrupted.
-  private static readonly QUIET_PATHS = ['/malta/30-places-2026', '/malta/me', '/privacy', '/cookies', '/about', '/contact', '/pay'];
+  private static readonly QUIET_PATHS = ['/malta/30-places-2027', '/malta/30-places-2026', '/malta/me', '/privacy', '/cookies', '/about', '/contact', '/pay'];
 
   private readonly router     = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
@@ -171,18 +176,19 @@ export class WelcomePopupComponent implements OnInit {
     });
   }
 
+  // Ask rules: never when signed in, never again once shown (vm_welcome_shown), never on QUIET_PATHS; shown 2.5 s after the 3rd distinct place page, or on the second page of a visit made more than 12 h after the first.
   ngOnInit(): void {
     if (!isPlatformBrowser(this.platformId)) return;
     const now = Date.now();
-    const first = Number(localStorage.getItem(this.FIRST_KEY) ?? 0);
-    if (!first) localStorage.setItem(this.FIRST_KEY, String(now));
+    const first = Number(readLocal(this.FIRST_KEY) ?? 0);
+    if (!first) writeLocal(this.FIRST_KEY, String(now));
     const returning = !!first && now - first > WelcomePopupComponent.RETURN_AFTER_MS;
     let pagesThisVisit = 0;
     const onPage = (url: string) => {
       const path = url.split(/[?#]/)[0].replace(/\/$/, '');
       pagesThisVisit++;
       const placesSeen = this.notePlace(path);
-      if (this.auth.isLoggedIn() || localStorage.getItem(this.STORAGE_KEY)) return;
+      if (this.auth.isLoggedIn() || readLocal(this.STORAGE_KEY)) return;
       if (WelcomePopupComponent.QUIET_PATHS.some(q => path.startsWith(q))) return;
       const engaged = placesSeen >= WelcomePopupComponent.PLACES_BEFORE_ASKING;
       // A returning visitor is asked on their second page, never the one they landed on.
@@ -201,24 +207,26 @@ export class WelcomePopupComponent implements OnInit {
   /** Remembers which places were opened (a few, on this device) and returns how many. */
   private notePlace(path: string): number {
     let seen: string[] = [];
-    try { seen = JSON.parse(localStorage.getItem(this.SEEN_KEY) ?? '[]'); } catch { /* corrupt: start again */ }
+    try { seen = JSON.parse(readLocal(this.SEEN_KEY) ?? '[]'); } catch { /* corrupt: start again */ }
     const slug = path.match(/^\/malta\/locations\/([^/]+)$/)?.[1];
     if (slug && !seen.includes(slug)) {
       seen = [...seen, slug].slice(-10);
-      localStorage.setItem(this.SEEN_KEY, JSON.stringify(seen));
+      writeLocal(this.SEEN_KEY, JSON.stringify(seen));
     }
     return seen.length;
   }
 
+  // The 2.5 s timer is not cleared when the component is destroyed (it lives in map-root, so it is only destroyed with the app).
   private showAfterDelay(): void {
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
-      if (this.auth.isLoggedIn() || this.auth.showLoginModal() || localStorage.getItem(this.STORAGE_KEY)) return;
+      if (this.auth.isLoggedIn() || this.auth.showLoginModal() || readLocal(this.STORAGE_KEY)) return;
       this.visible.set(true);
-      localStorage.setItem(this.STORAGE_KEY, '1');
+      writeLocal(this.STORAGE_KEY, '1');
     }, 2500);
   }
 
+  @HostListener('document:keydown.escape')
   dismiss(): void {
     this.visible.set(false);
   }

@@ -1,3 +1,8 @@
+// The frame of every side-panel screen (saved places, trip, me, notifications, add-spot, spot page,
+// provider / experience / group pages ...): a header with a drag handle, a Back arrow, the title
+// and an X to the map, then the scrolling body. The parent handles the drag-to-close gestures
+// through the drag* / bodyDrag* outputs. Touches no data. The body remembers its scroll per URL
+// (see the constructor).
 import { AfterViewInit, afterNextRender, Component, DestroyRef, ElementRef, Injector, Input, Output, EventEmitter, ViewChild, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, NavigationStart, NavigationEnd } from '@angular/router';
@@ -31,6 +36,9 @@ export class PanelShellComponent implements AfterViewInit {
   private readonly injector = inject(Injector);
   readonly router = inject(Router);
 
+  // Scroll memory: the scroll position is saved per URL when a navigation starts, and put back after
+  // a back/forward (popstate); any other navigation lands at the top. The cache lives in this
+  // instance, so it only helps a shell that stays alive across the navigation.
   constructor() {
     this.router.events
       .pipe(filter(e => e instanceof NavigationStart), takeUntilDestroyed(this.destroyRef))

@@ -11,6 +11,7 @@
   </app-coupon-reminder>
 </app-nav-interstitial>
 
+<!-- Page frame: the map column (map plus its floating controls), the panel below or beside it (router-outlet = the active /malta page), then the tab bar -->
 <div class="map-layout">
   <div class="map-layout__main">
 
@@ -51,6 +52,7 @@
         (meetingPointTapped)="bridge.meetingPointClicked$.next($event)">
       </app-map>
 
+      <!-- Floating controls over the map, in template order: back button (set by a page through the bridge), pick-mode hints, show-panel button -->
       <button
         *ngIf="bridge.floatingBackBtn()"
         class="floating-back-btn"
@@ -78,6 +80,8 @@
         *ngIf="bridge.panelOpen() && bridge.mapOnly()"
         class="show-panel-btn"
         [class.show-panel-btn--primary]="isDeals()"
+        aria-label="Show the list"
+        title="Show the list"
         (click)="bridge.openPanel()">
         <i class="fa" [ngClass]="showPanelBtnIcon()"></i>
       </button>
@@ -94,6 +98,7 @@
         {{ bridge.nearby().length }} nearby
       </button>
 
+      <!-- Route tabs: only for a place that has 2 or more routes -->
       <div class="floating-route-tabs" *ngIf="hasMultipleRoutes()">
         <button
           class="route-tab"
@@ -190,6 +195,7 @@
         </button>
       </div>
 
+      <!-- Shown while the window reports offline; the text promises a saved map, which relies on the service worker tile cache (src/sw.js) -->
       <div class="offline-pill" *ngIf="!isOnline">
         <span class="offline-dot"></span> Offline: showing the saved map
       </div>

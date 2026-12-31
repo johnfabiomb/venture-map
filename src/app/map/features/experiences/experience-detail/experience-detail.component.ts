@@ -1,3 +1,6 @@
+// Body of one bookable experience (photos, deal box, "Offered by" link, book button, share).
+// Used only by ExperiencePageComponent, which owns tracking and the coupon interstitial; this component
+// only emits bookRequested / bookedDirect / couponCopied / experienceShared. Data comes in as @Inputs from assets/providers.json.
 import { Component, EventEmitter, Input, Output, PLATFORM_ID, inject } from '@angular/core';
 import { CommonModule, DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { Router } from '@angular/router';
@@ -21,6 +24,8 @@ export class ExperienceDetailComponent {
   @Input() provider!: Provider;
 
   @Output() bookRequested    = new EventEmitter<Provider>();
+  /** A booking link opened straight away (no coupon to copy first), so the page can count it like the others. */
+  @Output() bookedDirect     = new EventEmitter<void>();
   @Output() couponCopied     = new EventEmitter<void>();
   @Output() experienceShared = new EventEmitter<void>();
 
@@ -49,7 +54,10 @@ export class ExperienceDetailComponent {
     // through. Providers WITH a discount keep the reminder flow so the code is copied.
     if (!this.discount) {
       const url = resolveExperienceBookUrl(this.experience, this.provider);
-      if (url && isPlatformBrowser(this.platformId)) window.open(url, '_blank', 'noopener');
+      if (url && isPlatformBrowser(this.platformId)) {
+        window.open(url, '_blank', 'noopener');
+        this.bookedDirect.emit();
+      }
       return;
     }
     this.bookRequested.emit(this.provider);

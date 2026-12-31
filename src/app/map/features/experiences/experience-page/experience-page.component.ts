@@ -1,3 +1,8 @@
+// Experience page (route /malta/experiences/:id), a panel over the persistent map shell.
+// Looks the experience up in assets/providers.json (no database), sets SEO, tracks 'viewed' and 'book_now'
+// through InteractionTrackingService, and puts experience pins on the map (event venue pins only if FEATURES.EVENTS).
+// Booking with a deal: sets bridge.interstitialProvider + bridge.pendingNavUrl so the shell shows the coupon
+// reminder, then opens the booking link. Unknown id: redirects to /malta.
 import { Component, DestroyRef, OnInit, PLATFORM_ID, inject } from '@angular/core';
 import { CommonModule, DOCUMENT, isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -44,6 +49,7 @@ import { FEATURES } from '../../../feature-flags';
         [experience]="experience"
         [provider]="provider"
         (bookRequested)="onBookRequested()"
+        (bookedDirect)="onBookedDirect()"
         (couponCopied)="tracking.trackProvider(provider.id, 'coupon_copy')"
         (experienceShared)="tracking.trackProvider(provider.id, 'shared')">
       </app-experience-detail>
@@ -120,6 +126,11 @@ export class ExperiencePageComponent implements OnInit {
     this.tracking.trackProvider(this.provider.id, 'book_now');
     this.bridge.interstitialProvider.set(this.provider);
     this.bridge.pendingNavUrl.set(url);
+  }
+
+  /** The booking link already opened (no coupon): only counted. */
+  onBookedDirect(): void {
+    if (this.provider) this.tracking.trackProvider(this.provider.id, 'book_now');
   }
 
   goBack(): void {

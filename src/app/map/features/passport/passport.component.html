@@ -19,7 +19,7 @@
         <span class="pp-state__icon"><app-icon name="compass" [size]="26" /></span>
         <p class="pp-state__title">No passport here</p>
         <p>The link may be cut short. Ask for it again, or start your own.</p>
-        <button type="button" class="pp-btn pp-btn--primary" (click)="auth.isLoggedIn() ? retry() : startOwn()">
+        <button type="button" class="pp-btn pp-btn--primary" (click)="auth.isLoggedIn() ? openMine() : startOwn()">
           {{ auth.isLoggedIn() ? 'See my passport' : 'Start my Malta Passport' }}
         </button>
       </div>
@@ -35,11 +35,12 @@
           @if (referXp()) { <li><app-icon name="gift" [size]="17" /> +{{ referXp() }} XP for every friend who joins from it</li> }
         </ul>
         <button type="button" class="pp-btn pp-btn--primary pp-btn--wide" (click)="startOwn()">Start my Malta Passport</button>
-        <a class="pp-link" routerLink="/malta/30-places-2026">See the 30 places first</a>
+        <a class="pp-link" [routerLink]="thirtyPath">See the 30 places first</a>
       </section>
     }
     @default {
       @if (passport(); as p) {
+        <!-- Passport card: who they are, the totals, then the actions (own: share, others: add as a Malta Mate) -->
         <section class="pp-card">
           <div class="pp-id">
             <app-user-avatar [photoURL]="p.author.photo ?? ''" [displayName]="p.author.name" [level]="p.author.level"
@@ -139,7 +140,7 @@
 
         @if (own()) { <app-quest-card /> }
 
-        <!-- Top 8, as on MySpace: the first eight mates, oldest friendship first (the creator is everyone's first). -->
+        <!-- Top 8, as on MySpace: the creator first (everyone's first mate), then the mates they explored the most places with, then mates with a face and a name, most XP first (the order is set in explorer_passport). -->
         @if (p.topMates.length || own()) {
           <section class="pp-sec" id="mates">
             <h2 class="pp-sec__title">
@@ -190,6 +191,7 @@
           </section>
         }
 
+        <!-- Stamps: every place they marked visited; gold = an approved photo verified it -->
         <section class="pp-sec">
           <h2 class="pp-sec__title">Stamps</h2>
           @if (stamps().length) {
@@ -248,10 +250,10 @@
           </section>
         }
 
-        <a class="pp-thirty" routerLink="/malta/30-places-2026">
+        <a class="pp-thirty" [routerLink]="thirtyPath">
           <span class="pp-thirty__icon"><app-icon name="award" [size]="20" /></span>
           <span class="pp-thirty__text">
-            <strong>30 places to visit in Malta 2026</strong>
+            <strong>30 places to visit in Malta {{ thirtyYear }}</strong>
             <span>{{ own() ? 'You have' : firstName() + ' has' }} been to {{ thirtyDone() }} of {{ totalThirty }}</span>
           </span>
           <app-icon name="forward" [size]="15" />
@@ -263,6 +265,7 @@
   @if (notice()) { <p class="pp-notice" role="status">{{ notice() }}</p> }
 </div>
 
+<!-- Overlays: the photo viewer and the "..." menu of a photo -->
 @if (viewer() !== null && passport(); as p) {
   <app-photo-viewer [photos]="p.photos" [index]="viewer()!" [placeTitle]="viewerPlace()" [myId]="myId()"
     (indexChange)="viewer.set($event)" (closed)="viewer.set(null)" (liked)="toggleLike($event)" (menu)="openMenu($event)" />

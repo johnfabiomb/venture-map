@@ -1,3 +1,5 @@
+// Tip bubbles ("hints"). State lives in the browser, not the account: localStorage vm_tips_seen (each tip once ever) and
+// sessionStorage vm_tip_this_visit (one tip per visit). Sends tip_shown, tip_action and tip_dismissed events.
 import { Injectable, PLATFORM_ID, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { AnalyticsService } from '@map/core/services/analytics.service';

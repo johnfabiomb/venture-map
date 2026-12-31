@@ -1,3 +1,9 @@
+/**
+ * Factory for the OpenLayers map used by MapComponent (the only caller), plus the two lon/lat
+ * helpers it uses (EPSG:4326 <-> the map's EPSG:3857). The base layer is the public OpenStreetMap
+ * raster tile server (no key; requested with CORS so the offline worker can keep them). The zoom buttons and the rotate widget are
+ * switched off: the app draws its own compass and locate buttons.
+ */
 import Map from 'ol/Map';
 import View from 'ol/View';
 import TileLayer from 'ol/layer/Tile';
@@ -30,7 +36,12 @@ export const createMap = (center: Coordinate, zoom: number, target: string) => n
             // `?api_key=…` to the rastertiles/voyager URLs.
             source: new XYZ({
                 url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                attributions: '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors',
+                attributions: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',
+                // CORS request (tile.openstreetmap.org answers Access-Control-Allow-Origin: *): without it the
+                // tiles arrive as opaque no-cors responses, which src/sw.js cannot tell from errors and never
+                // caches, so the "saved map" offline was a grey background.
+                crossOrigin: 'anonymous',
+                // OpenStreetMap serves tiles to zoom 19; the view below allows 20, so the last level is stretched.
                 maxZoom: 19,
             })
         })

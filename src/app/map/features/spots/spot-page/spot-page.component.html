@@ -23,20 +23,20 @@
     @case ('error') {
       <div class="sp-state">
         <p>Couldn't load this spot.</p>
-        <button type="button" class="sp-btn" (click)="load(spot()?.id ?? null)">Try again</button>
+        <button type="button" class="sp-btn" (click)="retry()">Try again</button>
       </div>
     }
     @default {
       @if (spot(); as s) {
         @let g = gallery();
-        <app-image-gallery [src]="g.src" [credits]="g.credits" />
+        <app-image-gallery [src]="g.src" [credits]="g.credits" [label]="s.title" />
 
         <div class="sp">
           @if (s.pending) {
             <div class="sp-banner" role="status">
               <app-icon name="clock" [size]="16" />
               <span>
-                @if (isMine()) { Waiting for approval. Only you see it on the map for now, and it pays +60 XP once approved. }
+                @if (isMine()) { Waiting for approval. Only you see it on the map for now, and it pays +{{ spotXp() }} XP once approved. }
                 @else { Waiting for approval. <a routerLink="/malta/admin">Review it in Admin</a>. }
               </span>
             </div>

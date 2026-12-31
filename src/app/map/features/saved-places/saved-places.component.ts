@@ -1,3 +1,8 @@
+// Route /malta/saved (a side panel): the places the visitor bookmarked. The list comes from
+// UserDataService.savedLocations (a Set of slugs: kept on this phone for a guest, in the account
+// when signed in) and is mapped to locations.json. Writes nothing; "Share this list" builds a
+// /malta/trip link (with the sender's invite code when signed in) and sends it through the share
+// sheet or the clipboard. Reached from the Me page; Back returns there.
 import { Component, DestroyRef, OnInit, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { Router } from '@angular/router';
@@ -65,6 +70,7 @@ export class SavedPlacesComponent implements OnInit {
       });
   }
 
+  // The panel's Back arrow: despite the name it goes to the Me page, where this list is opened from.
   goToMap(): void { this.router.navigate(['/malta/me']); }
   browseAll(): void { this.router.navigate(['/malta/list']); }
 }

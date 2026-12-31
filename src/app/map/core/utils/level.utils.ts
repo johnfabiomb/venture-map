@@ -1,3 +1,4 @@
+// The six explorer levels (names, XP thresholds, perks) and the progress maths shown on the Me page, XP toast and levels dialog.
 import { IconName } from '@map/ui/icon/icon.component';
 
 export interface LevelDefinition {

@@ -17,7 +17,7 @@
         <p class="events__none-text">New parties, concerts and pool days in Malta appear here as soon as tickets go on sale.</p>
         <div class="events__none-links">
           <a class="events__btn events__btn--primary" routerLink="/malta/list">Browse places</a>
-          <a class="events__btn" routerLink="/malta/30-places-2026">30 Places 2026</a>
+          <a class="events__btn" [routerLink]="topPlacesPath">30 Places {{ topPlacesYear }}</a>
         </div>
       </div>
     } @else {

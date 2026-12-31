@@ -1,3 +1,8 @@
+// The signed-in person's own record and everything derived from it: role, XP, level, saved places, e-mail preferences, phone,
+// invite code, plus the "+N XP" pill and the level-up toast. Reads and writes the users table directly (column grants allow
+// only display_name, photo_url, saved_locations, receive_updates, phone, email_tags); XP always goes through the RPC award_xp.
+// Storage: localStorage vm_ud_<uid> (24 h copy of the record, cleared on sign-out), vm_saved_guest (a guest's saves),
+// vm_saved_pending (saves not yet confirmed by the database). Used by almost every page; admin.guard.ts waits on whenLoaded().
 import { Injectable, PLATFORM_ID, computed, effect, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { toObservable } from '@angular/core/rxjs-interop';
@@ -25,6 +30,7 @@ interface CachedUserData {
   phone?: string | null;
 }
 
+// The record is shown from this cache first and refreshed from the database right after, so a cold open is instant.
 const CACHE_KEY = 'vm_ud';
 const CACHE_TTL = 24 * 60 * 60 * 1000;
 /** A guest's saved places live on their phone until they sign in, then join the account. */
@@ -65,6 +71,7 @@ export class UserDataService {
     !this.authService.user()?.user_metadata?.['full_name']
   );
 
+  // groups !== false: Explore Together is open to everyone unless the user's feature_access says groups:false.
   private readonly _featureAccess = signal<{ groups?: boolean } | null>(null);
   readonly groupsUnlocked = computed(() => this._featureAccess()?.groups !== false);
   readonly isAdmin        = computed(() => this.role() === UserRole.Admin);
@@ -72,6 +79,7 @@ export class UserDataService {
   readonly canSetPrice    = computed(() => this.isAdmin() || this.isGuide());
 
   /** XP is the only input: the same rule the database uses to store `level`. */
+  // Admins always show the top level (6) whatever their XP.
   readonly levelInfo = computed((): LevelDefinition =>
     this.isAdmin() ? getLevel(6) : getLevelForXp(this.xp()));
 
@@ -94,6 +102,7 @@ export class UserDataService {
   private readonly loadedFor = signal<string | null>(null);
   private readonly loadedFor$ = toObservable(this.loadedFor);
 
+  // Browser only. The effect below is the single place that loads or clears the record, keyed on the signed-in user's id.
   constructor() {
     if (isPlatformBrowser(this.platformId)) {
       // Hidden is the last moment a phone reliably runs the page (app switch, tab close).
@@ -119,6 +128,7 @@ export class UserDataService {
         if (user) {
           this.loadUserData(user.id);
         } else {
+          // Sign-out: `phone` and `loadedFor` are not reset here, unlike the fields below (phone stays in memory until the next record is applied).
           this.clearAllCaches();
           this.savedLocations.set(this.readGuestSaved());
           this.role.set(UserRole.Explorer);
@@ -171,6 +181,7 @@ export class UserDataService {
     this.phone.set(data.phone ?? null);
   }
 
+  // Throws when the database refuses the new address, so the dialog shows the failure instead of a photo nobody else sees.
   async uploadAvatar(file: File): Promise<void> {
     const user = this.authService.user();
     if (!user) throw new Error('Not authenticated');
@@ -182,7 +193,9 @@ export class UserDataService {
     form.append('photo', compressed, compressed.type === 'image/webp' ? 'avatar.webp' : 'avatar.jpg');
     const { url } = (await this.photoStore.request<{ url: string }>('POST', 'avatar', form))!;
 
-    await supabase.from('users').update({ photo_url: url }).eq('id', user.id);
+    // The database first: it is what posts and passports read, and it checks the photo's host (users_photo_url_host).
+    const { error } = await supabase.from('users').update({ photo_url: url }).eq('id', user.id);
+    if (error) throw new Error('Could not save the photo');
     // Update auth user_metadata so userPhotoURL() signal refreshes everywhere
     await supabase.auth.updateUser({ data: { avatar_url: url } });
   }
@@ -215,6 +228,7 @@ export class UserDataService {
     });
   }
 
+  // Writes the name twice: users.display_name first (throws if refused), then the auth metadata.
   async updateProfile(data: { displayName: string; phone?: string | null }): Promise<void> {
     const user = this.authService.user();
     if (!user) throw new Error('Not authenticated');
@@ -222,12 +236,15 @@ export class UserDataService {
     const name = data.displayName.trim();
     if (!name) throw new Error('Name is required');
 
-    // Update auth user_metadata so userDisplayName() signal updates everywhere
-    await supabase.auth.updateUser({ data: { full_name: name } });
-
+    // The database first (posts, passports and rankings read users.display_name, which is capped at 60 characters),
+    // and the auth metadata only once it is saved, so the header never shows a name nobody else sees.
     const update: Record<string, unknown> = { display_name: name };
     if (data.phone !== undefined) update['phone'] = data.phone || null;
-    await supabase.from('users').update(update).eq('id', user.id);
+    const { error } = await supabase.from('users').update(update).eq('id', user.id);
+    if (error) throw new Error('Could not save the profile');
+
+    // Update auth user_metadata so userDisplayName() signal updates everywhere
+    await supabase.auth.updateUser({ data: { full_name: name } });
 
     if (data.phone !== undefined) this.phone.set(data.phone || null);
   }
@@ -246,6 +263,7 @@ export class UserDataService {
     ));
   }
 
+  // With a cache, the person is "loaded" at once and the refresh runs unawaited (its errors are swallowed); without one, loadedFor is set only after the fetch ends, even if it failed.
   private async loadUserData(uid: string): Promise<void> {
     const cached = this.readCache(uid);
     if (cached) {
@@ -257,6 +275,7 @@ export class UserDataService {
     try { await this.fetchAndApply(uid); } finally { this.loadedFor.set(uid); }
   }
 
+  // Runs on every sign-in or page load (identity change). Error path: returns silently and keeps whatever is already shown.
   private async fetchAndApply(uid: string): Promise<void> {
     const { data, error } = await supabase
       .from('users')
@@ -291,6 +310,7 @@ export class UserDataService {
       this.writeCache(uid, userData);
       if (pending) void this.flushSaved(uid);
 
+      // Fires one award_xp call per saved place at once (for an old account with 0 XP and a long list). Results are not shown as a toast.
       // Retroactive XP migration: award XP for already-saved locations (one-time)
       if (xp === 0 && savedSlugs.length > 0) {
         await Promise.all(
@@ -310,6 +330,7 @@ export class UserDataService {
       await this.mergeGuestSaved(uid, userData);
 
       // Daily active XP: once per calendar day (UTC, as the server checks it)
+      // The server also dedupes this per day, so calling it on every load is harmless.
       const today = new Date().toISOString().split('T')[0];
       void this.awardXp('daily_active', today, 'Welcome back');
     } else {
@@ -366,6 +387,7 @@ export class UserDataService {
   }
 
   /** For actions the app witnesses itself (open, save, share, a new day). */
+  // Errors and server refusals ("error" in the answer) are silent: no XP is shown and nothing is retried.
   async awardXp(action: string, refId?: string, reason?: string): Promise<void> {
     if (!isPlatformBrowser(this.platformId)) return;
     if (!this.authService.user()) return;
@@ -387,6 +409,7 @@ export class UserDataService {
    * follow the server's numbers, the "+N XP" pill shows when there is a reason to say,
    * and a new level gets its own moment and a notification.
    */
+  // Not called for the XP read at sign-in (applyData sets the signals directly), so a login never produces a level-up toast.
   applyXpResult(result: XpResult, reason?: string): void {
     const user = this.authService.user();
     if (!user) return;
@@ -411,6 +434,7 @@ export class UserDataService {
     }
   }
 
+  // Guests: saved on the phone only. Signed in: the slug earns XP when added (the server decides if it pays), then the whole list is written back (debounced).
   async toggleSaveLocation(slug: string): Promise<void> {
     const user = this.authService.user();
     const isSaved = this.savedLocations().has(slug);
@@ -448,6 +472,7 @@ export class UserDataService {
    * Debounced: a run of taps becomes one write of the whole list. The list is kept on the
    * device at once (cache + pending), so nothing waits on the timer to survive a reload.
    */
+  // The whole list is written each time, so two tabs or devices saving at once overwrite each other (last write wins).
   private persistSaved(userId: string): void {
     const slugs = [...this.savedLocations()];
     this.writePendingSaved(userId, slugs);
@@ -487,11 +512,13 @@ export class UserDataService {
     return this.savedLocations().has(slug);
   }
 
+  // Optimistic, and put back if the database refuses, so the switch never shows a choice that was not saved.
   async setReceiveUpdates(value: boolean): Promise<void> {
     const user = this.authService.user();
     if (!user || this.receiveUpdates() === value) return;
     this.receiveUpdates.set(value);
-    await supabase.from('users').update({ receive_updates: value }).eq('id', user.id);
+    const { error } = await supabase.from('users').update({ receive_updates: value }).eq('id', user.id);
+    if (error) { this.receiveUpdates.set(!value); return; }
     const cached = this.readCache(user.id);
     if (cached) this.writeCache(user.id, { ...cached, receiveUpdates: value });
   }

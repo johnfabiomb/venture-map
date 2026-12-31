@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["src/environments/feature-flags.staging.ts"],
+  "sourcesContent": ["// Flag values of the staging build (docs/test/): swapped in for src/app/map/feature-flags.ts by angular.json.\n// Keep the keys identical in the three flag files.\nexport const FEATURES = {\n  ROUTE_BUILDER: false,\n  PROMOTIONS: true,    // ← staging: always on for preview\n  GROUPS: false,       // retired 30 Dec 2026 (see CLAUDE.md)\n  EVENTS: false,\n};\n"],
+  "mappings": ";AAEO,IAAM,WAAW;EACtB,eAAe;EACf,YAAY;;EACZ,QAAQ;;EACR,QAAQ;;",
+  "names": []
+}

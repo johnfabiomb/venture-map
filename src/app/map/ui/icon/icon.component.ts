@@ -1,3 +1,5 @@
+// Used by almost every map component as <app-icon name="..." [size] [stroke] [filled]>. Static
+// drawings only, no data. To add an icon, add a key to ICONS below (the IconName type follows it).
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 // One line-icon set for the map app (24-unit grid, 2 px round strokes, drawn in
@@ -16,6 +18,7 @@ const poly = (points: string, close = false) => {
 const rect = (x: number, y: number, w: number, h: number, r = 0) => r
   ? `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${-(w - 2 * r)}a${r} ${r} 0 0 1 ${-r} ${-r}v${-(h - 2 * r)}a${r} ${r} 0 0 1 ${r} ${-r}z`
   : `M${x} ${y}h${w}v${h}h${-w}z`;
+// A 0.01 long line: with round line caps it draws as a dot.
 const dot = (x: number, y: number) => line(x, y, x + 0.01, y);
 
 const ICONS = {

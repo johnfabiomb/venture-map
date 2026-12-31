@@ -1,3 +1,8 @@
+// Bottom navigation of the Malta Map. Used by map-shell (in the layout flow) and by the pages that
+// scroll on their own (Explorers, Passport, Together: [fixed]="true"). Reads AuthService (avatar),
+// UserDataService (level, admin flag) and NotificationService (unread badge on Me); the router URL
+// decides the active tab. Routes: /malta, /malta/list, the current 30 Places list (TOP_PLACES_PATH), /malta/explorers, /malta/me.
+// No storage.
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, input, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -7,6 +12,7 @@ import { UserDataService } from '@map/core/services/user-data.service';
 import { NotificationService } from '@map/core/services/notification.service';
 import { IconComponent, IconName } from '@map/ui/icon/icon.component';
 import { UserAvatarComponent } from '@map/ui/user-avatar/user-avatar.component';
+import { TOP_PLACES_PATH } from '@map/pages/top-places/top-places.year';
 
 type TabId = 'map' | 'places' | 'top' | 'explorers' | 'me';
 
@@ -15,7 +21,7 @@ interface Tab { id: TabId; label: string; icon: IconName; link: string; }
 const TABS: readonly Tab[] = [
   { id: 'map',       label: 'Map',       icon: 'map',    link: '/malta' },
   { id: 'places',    label: 'Places',    icon: 'list',   link: '/malta/list' },
-  { id: 'top',       label: 'Top 30',    icon: 'award',  link: '/malta/30-places-2026' },
+  { id: 'top',       label: 'Top 30',    icon: 'award',  link: TOP_PLACES_PATH },
   { id: 'explorers', label: 'Explorers', icon: 'users',  link: '/malta/explorers' },
   { id: 'me',        label: 'Me',        icon: 'user',   link: '/malta/me' },
 ];

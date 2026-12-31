@@ -1,3 +1,12 @@
+/**
+ * MapExploreComponent: the page at /malta (the plain map). It renders nothing itself (empty
+ * template); it only puts the shared MapBridgeService into explore mode and keeps the map's
+ * pins in step with the filter chips. Taps on places go to /malta/locations/:slug.
+ * Also redirects the old link formats ?locationId=<id> and ?title=<title> to the place page.
+ * Data: assets/providers.json, locations.json and events.json (bundled). Bridge signals written:
+ * showGems, experiencePins, eventVenuePins, spotsShown, plus enterExploreMode(). Route: /malta
+ * (map.routes.ts). No localStorage, no Supabase.
+ */
 import { Component, DestroyRef, OnInit, PLATFORM_ID, effect, inject } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -12,6 +21,7 @@ import { providers } from '@assets/providers.json';
 import { locations } from '@assets/locations.json';
 import { events } from '@assets/events.json';
 import { FEATURES } from '../../../feature-flags';
+import { isTopPlacesKey } from '@map/pages/top-places/top-places.year';
 
 @Component({
   selector: 'app-map-explore',
@@ -31,6 +41,7 @@ export class MapExploreComponent implements OnInit {
   private readonly router      = inject(Router);
   private readonly nav         = inject(NavigationService);
 
+  // Effect: turns the bridge's mapLayers (set by the filter chips) into what the map shows. Past events drop out once, at construction (the list is not re-evaluated while the page stays open).
   constructor() {
     // Single source of truth for explore overlay pins (experiences + events): reflect which content types are shown.
     const allProviders = providers as Provider[];
@@ -45,6 +56,7 @@ export class MapExploreComponent implements OnInit {
     });
   }
 
+  // Order: legacy-URL redirects first (they return early), then explore mode and the subscriptions. Taps on experience/event/provider pins are handled by the shell, not here.
   ngOnInit(): void {
     this.seo.setPage('map');
 
@@ -65,6 +77,7 @@ export class MapExploreComponent implements OnInit {
       }
     }
 
+    // Note: params.get() already decodes the value, so comparing it to encodeURIComponent(title) only matches titles with no special characters; replace(' ', '-') swaps only the first space.
     // Redirect old ?title=X → /malta/locations/:slug
     if (title) {
       const loc = (locations as Location[]).find(l =>
@@ -91,7 +104,7 @@ export class MapExploreComponent implements OnInit {
   }
 
   private resolveBackBtn(backTo: string | null): BackButton | null {
-    if (backTo === '30-places-2026') return { label: 'Back to list', accent: true };
+    if (isTopPlacesKey(backTo))      return { label: 'Back to list', accent: true };
     if (backTo === 'list')           return { label: 'Back', accent: true };
     return null;
   }

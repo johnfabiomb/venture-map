@@ -1,3 +1,7 @@
+// The one Supabase client of the map app (auth, RPC, realtime, tables). Imported by the services in core/services.
+// The URL and key here are the public ones (safe in the browser, access is decided by RLS). The production build
+// replaces this file with src/environments/supabase.config.production.ts (same project, same lock override);
+// `ng serve` and the staging build use this one.
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 const SUPABASE_URL  = 'https://gaivtfmxcngjndadaelz.supabase.co';

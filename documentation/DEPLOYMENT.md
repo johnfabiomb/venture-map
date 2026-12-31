@@ -47,8 +47,9 @@ Feature flags file: `src/environments/feature-flags.staging.ts`
 ```bash
 npm start                  # 1. code & test locally (dev flags, nothing written to docs/)
 npm run preview            # 2. optional — build + serve prod locally to verify before shipping
-npm run deploy             # 3. bumps version + builds → docs/ using production flags
-git add docs package.json
+npm run deploy             # 3. sitemap + places SQL, version bump, production build → docs/, offline worker stamp,
+                           #    404 page, share pages, then the staging build → docs/test/
+git add docs package.json src/sitemap.xml supabase/map-places.sql
 git commit -m "chore: deploy vX.X.X"
 git push                   # 4. live at johnfabiomb.com/ in ~1 min
 ```
@@ -79,15 +80,17 @@ git status
 git diff --stat HEAD
 ```
 
-- Only `docs/` and `package.json` (version bump) should appear for a production deploy
+- Only `docs/`, `package.json` (version bump) and, when places changed, `src/sitemap.xml` and `supabase/map-places.sql` should appear for a production deploy
 - Only `docs/test/` should appear for a staging deploy
 - Source files (`src/`) should **never** be the only thing you push — a build must always accompany them if the live site needs to change
 
 ---
 
-## Generated files (`prebuild`)
+## Generated files (`prebuild`, `predeploy`)
 
-`prebuild` runs `convert-to-webp.js` (WebP, thumbnails, cards, the 500 KB / 1920 px photo cap), `generate-sitemap.js` and `generate-places-sql.js` (`supabase/map-places.sql`, the places the map database accepts posts for). npm runs it only before **`npm run build`**: `npm run deploy` and `npm run staging` call `ng build` directly, so after adding or changing places run `npm run build` once (or the three scripts) before deploying, and apply `supabase/map-places.sql` to the map database.
+`prebuild` runs `convert-to-webp.js` (WebP, thumbnails, cards, the 500 KB / 1920 px photo cap), `generate-sitemap.js` and `generate-places-sql.js` (`supabase/map-places.sql`, the places the map database accepts posts for) before **`npm run build`**. `npm run deploy` runs `predeploy` instead: the sitemap and the places SQL, **not** the image conversion (it rewrites images and `locations.json`, so it stays a step you run and check yourself after adding photos). `npm run staging` runs neither. When places changed, apply `supabase/map-places.sql` to the map database before the deploy goes out.
+
+`scripts/stamp-sw.js` runs after the production build: it writes the release version into the cache name of the offline worker (`docs/sw.js`), so every visitor's phone drops the old app shell on the next visit instead of opening a stale one.
 
 Map database changes ship as dated files in `supabase/map-migrations/` and are applied to the live map project (gaivtfmxcngjndadaelz) **before** the build that needs them is pushed: a page calling an RPC the database does not have yet fails for every visitor.
 
@@ -95,7 +98,7 @@ Map database changes ship as dated files in `supabase/map-migrations/` and are a
 
 ## Place photos Worker (Cloudflare)
 
-Every photo explorers upload (place photos and profile photos) is stored in Cloudflare R2 by the Worker in `cloudflare/place-photos` (Cloudflare account of johnfabiomb@gmail.com, account id in `wrangler.toml`). It deploys on its own, not with `npm run deploy`:
+Every photo explorers upload (place photos and profile photos) is stored in Cloudflare R2 by the Worker in `cloudflare/place-photos` (Cloudflare account of johnfabiomb@gmail.com, account id in `wrangler.toml`). It deploys on its own, not with `npm run deploy`, with Node 24 (`~/.nvm/versions/node/v24.22.2/bin` first on the PATH; Wrangler 4 needs Node 22.19 or newer, the site builds with 22.12):
 
 ```bash
 cd cloudflare/place-photos

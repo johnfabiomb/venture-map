@@ -1,3 +1,8 @@
+// Builds a multi-day itinerary from locations.json: scores places by the chosen tags and rating, groups each day around an anchor on one
+// island, orders stops by nearest neighbour, and adds a reason, a visit time and a safety note per stop. Pure functions, no network, no storage.
+// Only used by features/route-builder, whose route is off (FEATURES.ROUTE_BUILDER is false everywhere), so none of this runs for visitors today.
+// Island comes from the tags "gozo" and "comino" (there is no island field); everything else counts as Malta.
+// User-facing strings below contain em dashes, which the project style rules forbid.
 import { Injectable } from '@angular/core';
 import { locations } from '@assets/locations.json';
 import { Difficulty, Island, Location } from '@map/core/models';
@@ -81,6 +86,8 @@ export class RouteBuilderService {
     return (locations as Location[]).find(l => l.id === id) ?? null;
   }
 
+  // Day 1 starts at `anchorLocation` when given. Each next day starts at the best remaining place, filled with its nearest unused places on the same
+  // island. Days end up grouped by island (Malta, Comino, Gozo; Gozo first when the trip starts on Gozo), so the result can have fewer days than asked.
   buildPlan(input: PlanInput, anchorLocation?: Location): ItineraryDay[] {
     const { days, preferences, difficulty, pace } = input;
     const stopsPerDay = STOPS_PER_DAY[pace][difficulty];
@@ -238,6 +245,8 @@ export class RouteBuilderService {
     return result;
   }
 
+  // Visit time in minutes by the first matching tag, most time-demanding first (city 3 h, fortress or historical walk 2 h, hikes by difficulty, beach 2 h ...),
+  // then small bumps for swimming, caves and photography. The numbers are hand-picked guesses, not measured.
   private getEstimatedTime(loc: Location): string {
     const tags: string[] = loc.tags || [];
     let minutes: number;
@@ -311,6 +320,7 @@ export class RouteBuilderService {
     return `${hours}h ${mins}min`;
   }
 
+  // First match wins, most dangerous first. The Comino text names a booking site (blcomino.com) and the boat-trip text a season (Oct to Mar), both typed here.
   private getSafetyNote(loc: Location): string | null {
     const tags: string[] = loc.tags || [];
 

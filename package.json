@@ -1,12 +1,13 @@
 {
   "name": "venture-map",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
     "prebuild": "node scripts/convert-to-webp.js && node scripts/generate-sitemap.js && node scripts/generate-places-sql.js",
     "build": "ng build",
-    "deploy": "node scripts/check-shared-styles.js && node scripts/bump-version.js && ng build --configuration production && node scripts/make-404.js && node scripts/make-share-pages.js && npm run staging",
+    "predeploy": "node scripts/generate-sitemap.js && node scripts/generate-places-sql.js",
+    "deploy": "node scripts/check-shared-styles.js && node scripts/bump-version.js && ng build --configuration production && node scripts/stamp-sw.js && node scripts/make-404.js && node scripts/make-share-pages.js && npm run staging",
     "staging": "ng build --configuration staging",
     "preview": "ng build --configuration production && npx http-server docs -p 4200 -c-1",
     "preview:staging": "ng build --configuration staging && npx http-server docs -p 4201 -c-1 --open /test/",

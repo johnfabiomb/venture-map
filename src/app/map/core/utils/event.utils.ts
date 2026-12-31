@@ -1,3 +1,7 @@
+// Helpers for the What's On feature (events.json): category look, upcoming filter, period and weekday filters, date labels, pins per venue.
+// Used by the events page, event cards, filter bar, place and partner pages; all of it is behind FEATURES.EVENTS (off today).
+// Time zones: events.json starts are wall-clock strings with no zone. Comparisons against `now` are done on strings, and some of them
+// build the string from toISOString() (UTC) while others use local dates (see the notes at nextDate and matchesPeriod).
 import { EventVenuePin, Location, MaltaEvent } from '@map/core/models';
 import { EventCategory } from '@map/core/models/enums';
 import { haversineKm } from '@map/core/utils/geo.utils';
@@ -79,6 +83,7 @@ export function upcomingEvents(events: MaltaEvent[], now: Date): MaltaEvent[] {
 }
 
 /** Earliest upcoming occurrence (ISO) on/after `now`, else the earliest date. */
+// Compares against now in UTC (toISOString) but the event strings are local wall-clock, so around midnight and in the 1 to 2 hours Malta is ahead of UTC it can pick the wrong occurrence.
 export function nextDate(event: MaltaEvent, now: Date): string | null {
   const iso = now.toISOString().slice(0, 16);
   const upcoming = event.dates.map(d => d.start).filter((s): s is string => !!s).sort();
@@ -86,6 +91,8 @@ export function nextDate(event: MaltaEvent, now: Date): string | null {
 }
 
 /** True if the event has any occurrence inside the given period relative to `now`. */
+// The window edges are local midnights turned into UTC strings (toISOString), then compared with local wall-clock event strings:
+// with Malta ahead of UTC the whole window is shifted back 1 to 2 hours. A Sunday 23:00 party falls outside "This weekend" and a Friday 22:30 one falls inside.
 export function matchesPeriod(event: MaltaEvent, period: string, now: Date): boolean {
   if (period === 'all') return true;
   const starts = event.dates.map(d => d.start).filter((s): s is string => !!s);

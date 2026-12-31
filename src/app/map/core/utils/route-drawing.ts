@@ -1,3 +1,6 @@
+// Draws a walking route on the OpenLayers map: coloured segments with a white outline, start and end pins, optional intermediate pins
+// and small waypoint dots, plus name labels on a separate decluttered layer. Input is a list of MapPoint (lat, lon, label, per-point
+// colour and dash style) from locations.json. Used by map.component; also exports the pin canvas used for other pins.
 import Feature from 'ol/Feature';
 import { MapPoint } from '@map/core/models';
 import { LineString, Point } from 'ol/geom';
@@ -59,6 +62,7 @@ export function makePinStyle(color: string): Style {
   });
 }
 
+// One colour per route in "All routes" mode; map.component repeats them (index modulo 4) when a place has more than four routes.
 export const ROUTE_COLORS = ['#F4A922', '#22c55e', '#a855f7', '#ef4444'];
 
 /**

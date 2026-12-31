@@ -1,7 +1,0 @@
-{
-  "version": 3,
-  "sources": ["src/app/map/ui/on-top/on-top.directive.ts"],
-  "sourcesContent": ["import { Directive, ElementRef, OnDestroy, PLATFORM_ID, inject } from '@angular/core';\nimport { DOCUMENT, isPlatformBrowser } from '@angular/common';\n\n/**\n * Moves a full-screen layer (a sheet, the photo viewer) to the end of <body>. Inside the\n * map's side panel it stays in the panel's stacking layer (z-index 300), under the tab bar\n * (400), whatever its own z-index: the tab bar covered Cancel and the bottom of the photo.\n * Bindings and styles keep working; the element is removed with the component.\n */\n@Directive({ selector: '[appOnTop]', standalone: true })\nexport class OnTopDirective implements OnDestroy {\n  private readonly el = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;\n\n  constructor() {\n    if (isPlatformBrowser(inject(PLATFORM_ID))) inject(DOCUMENT).body.appendChild(this.el);\n  }\n\n  ngOnDestroy(): void {\n    this.el.remove();\n  }\n}\n"],
-  "mappings": ";;;;;;;;;;AAUM,IAAO,iBAAP,MAAO,gBAAc;EAGzB,cAAA;AAFiB,SAAA,KAAK,OAAgC,UAAU,EAAE;AAGhE,QAAI,kBAAkB,OAAO,WAAW,CAAC;AAAG,aAAO,QAAQ,EAAE,KAAK,YAAY,KAAK,EAAE;EACvF;EAEA,cAAW;AACT,SAAK,GAAG,OAAM;EAChB;;;uCATW,iBAAc;IAAA;EAAA;;yEAAd,iBAAc,WAAA,CAAA,CAAA,IAAA,YAAA,EAAA,CAAA,EAAA,CAAA;EAAA;;",
-  "names": []
-}

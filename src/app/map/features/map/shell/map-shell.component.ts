@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, computed, DestroyRef, effect, ElementRef, HostListener, OnDestroy, ViewChild, inject } from '@angular/core';
+import { AfterViewInit, Component, computed, DestroyRef, effect, ElementRef, HostListener, OnDestroy, ViewChild, inject, untracked } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
@@ -27,6 +27,18 @@ import { version } from '../../../../../../package.json';
 /** Time on the explore map before the "any point can be a spot" hint. */
 const MAP_TIP_AFTER_MS = 20_000;
 
+/**
+ * MapShellComponent: the frame of every /malta page (route component of the map routes, see
+ * map.routes.ts). It provides ONE MapBridgeService for the whole subtree and lays out: the map
+ * (app-map, bound to bridge signals), the floating controls over it (filter bar, back button,
+ * pick hints, route tabs, Nearby chip and preview, "found something here?" tap card, map tip,
+ * offline pill, developer About popup), the side/bottom panel holding the router-outlet that
+ * renders the active page, and the tab bar.
+ * Data: community.loadMapSpots() (explorer spots, reloaded on every sign-in or out); everything
+ * else is read from bridge signals. Writes: analytics events (map_tap_card, nearby_pin_tap, ...)
+ * and bridge signals (tapCard, draftPin, nearbyPreview, spotPhotoDraft). No localStorage here
+ * (the map tip is remembered by TipsService).
+ */
 @Component({
   selector: 'app-map-shell',
   standalone: true,
@@ -52,7 +64,9 @@ export class MapShellComponent implements AfterViewInit, OnDestroy {
     typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} anywhere on the map to add it.`;
 
   readonly version = version;
-  isOnline = true;
+  // Read at load (a visitor who opens the installed map with no signal sees the pill at once), then kept current by the
+  // window online/offline events. The prerender has no navigator and counts as online.
+  isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
   showDevAbout = false;
   spotPickWrongTap = false;
   private spotPickWrongTapTimer?: ReturnType<typeof setTimeout>;
@@ -80,11 +94,12 @@ export class MapShellComponent implements AfterViewInit, OnDestroy {
     return extra && !list.some(s => s.id === extra.id) ? [...list, extra] : list;
   });
 
+  // Two effects: (1) reload the map spots whenever the signed-in user changes; (2) restart the 20 s map-tip timer whenever tapToAdd changes.
   constructor() {
     // Spots depend on who is looking (your own waiting ones show only to you), so reload on every sign-in or out.
     effect(() => {
-      this.auth.user();
-      void this.community.loadMapSpots();
+      this.auth.userId();
+      untracked(() => void this.community.loadMapSpots());
     });
     // After a while on the explore map, the hint that any point can become a spot (once ever, like every tip).
     effect(() => {
@@ -103,6 +118,7 @@ export class MapShellComponent implements AfterViewInit, OnDestroy {
     return 'fa-info-circle';
   });
 
+  // Route tabs (places with 2+ routes): "All" draws every route and lifts the panel; a single route is drawn and the panel drops so the map can be seen.
   onSelectAllRoutes(): void {
     this.bridge.activeRouteIndex.set(-1);
     this.bridge.drawAllRoutes();
@@ -117,6 +133,7 @@ export class MapShellComponent implements AfterViewInit, OnDestroy {
     this.bridge.panel.minimize();
   }
 
+  // Hands the panel element and the map to the bridge (so pages can scroll the panel or refit the map without a reference to this component).
   ngAfterViewInit(): void {
     this.bridge.registerPanelGetter(() => this.panelWrap);
     this.bridge.registerMap(this.mapComp!);
@@ -186,6 +203,7 @@ export class MapShellComponent implements AfterViewInit, OnDestroy {
     if (window.innerWidth <= 768 && this.bridge.panelOpen() && !this.bridge.panel.minimized()) this.bridge.panel.minimize();
   }
 
+  // Tap rules in order: a tap that closes something only closes it; in spot-pick mode a tap off a pin shows the "tap a pin" warning for 2.2 s; on a phone with the panel open it only lowers the panel; otherwise it opens the tap card.
   onMapTapped(at: { lat: number; lon: number }): void {
     // A tap that closes something (the About card, a preview, the card itself) does only that.
     const closing = this.showDevAbout || !!this.bridge.nearbyPreview() || !!this.bridge.tapCard();

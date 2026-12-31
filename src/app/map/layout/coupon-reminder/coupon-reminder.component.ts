@@ -1,7 +1,11 @@
+// Shows a provider's live coupon code (with a copy button) inside the Book Now interstitial. Used by
+// map-shell.component.html, only when the provider has a discount that is still valid
+// (activeDiscount). Reads the Provider input (from assets/providers.json); no storage, no Supabase.
 import { Component, Input, OnDestroy, PLATFORM_ID, inject } from '@angular/core';
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import { Provider } from '@map/core/models';
 import { activeDiscount, resolveProviderColor } from '@map/core/utils/provider.utils';
+import { copyText } from '@map/core/utils/share.util';
 
 @Component({
   selector: 'app-coupon-reminder',
@@ -31,7 +35,7 @@ import { activeDiscount, resolveProviderColor } from '@map/core/utils/provider.u
             <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
             <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
           </svg>
-          {{ copied ? 'Copied' : 'Tap to copy' }}
+          {{ copied ? 'Copied' : copyFailed ? 'Copy the code above' : 'Tap to copy' }}
         </span>
       </button>
 
@@ -102,17 +106,20 @@ export class CouponReminderComponent implements OnDestroy {
   private copyTimer?: ReturnType<typeof setTimeout>;
 
   copied = false;
+  copyFailed = false;
 
   get accentColor(): string { return resolveProviderColor(this.provider); }
   get discount() { return activeDiscount(this.provider?.discount); }
 
-  copy(): void {
+  // Copies the coupon code. "Copied" only when the clipboard took it; otherwise the hint asks to copy the code shown in the box.
+  async copy(): Promise<void> {
     const code = this.discount?.coupon;
     if (!code || !isPlatformBrowser(this.platformId)) return;
-    navigator.clipboard?.writeText(code).catch(() => {});
+    const ok = await copyText(code);
     clearTimeout(this.copyTimer);
-    this.copied = true;
-    this.copyTimer = setTimeout(() => { this.copied = false; }, 2500);
+    this.copied = ok;
+    this.copyFailed = !ok;
+    this.copyTimer = setTimeout(() => { this.copied = false; this.copyFailed = false; }, 2500);
   }
 
   ngOnDestroy(): void {

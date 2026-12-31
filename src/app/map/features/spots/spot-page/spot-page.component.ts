@@ -1,3 +1,11 @@
+// Route /malta/spot?id=<spot id> (public, prerendered shell; a side panel over the map). Reads RPC
+// spot_detail through CommunityService.spot (callable by anyone: a waiting or hidden spot, and a
+// waiting photo, only come back for their author or an admin) and map_spots for the map pins. Writes:
+// toggle_like (shown as "Recommend"), add_spot_comment, add_spot_photo (R2 upload, then RPC) with
+// tag_mates, delete (spot, photo, comment) and report_post. Talks to the map through MapBridgeService:
+// spotsShown, focusSpot, extraSpot (a waiting spot only its author or an admin can open) and
+// spotPhotoDraft (a photo picked on the map's tap card). Text is shown as interpolations, with line
+// breaks kept by the text-multiline class.
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnDestroy, OnInit, PLATFORM_ID, computed, inject, signal, viewChild } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -91,6 +99,8 @@ export class SpotPageComponent implements OnInit, OnDestroy {
       credits: [`Photo by ${s.author.name}`, ...s.photos.map(p => (p.pending ? 'Your photo, waiting for approval' : `Photo by ${p.author.name}`))],
     };
   });
+  /** What an approved spot pays its finder, from xp_rules. */
+  readonly spotXp = computed(() => this.community.rules().find(r => r.action === 'spot_added')?.xp ?? 0);
   /** What a photo of this spot still pays me: once per spot, and never on my own spot. */
   readonly photoXp = computed(() => {
     const s = this.spot();
@@ -103,6 +113,7 @@ export class SpotPageComponent implements OnInit, OnDestroy {
 
   private noticeTimer?: ReturnType<typeof setTimeout>;
   private tipTimer?: ReturnType<typeof setTimeout>;
+  private requestedId: string | null = null;
 
   ngOnInit(): void {
     this.seo.setPage('spot');
@@ -112,8 +123,18 @@ export class SpotPageComponent implements OnInit, OnDestroy {
     this.bridge.spotsShown.set('always');
     this.bridge.locationSelected$.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(loc => { if (loc) void this.router.navigate(['/malta/locations', loc.slug]); });
+    // Dropping ?do= from the address (runAction) fires this again with the same id: the spot already shown is not reloaded.
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(q => void this.load(q.get('id'), q.get('do')));
+      .subscribe(q => {
+        const id = q.get('id');
+        if (id && id === this.requestedId && this.state() === 'ready') return;
+        void this.load(id, q.get('do'));
+      });
+  }
+
+  /** The page's "Try again": the id asked for, which a failed load has not forgotten. */
+  retry(): void {
+    void this.load(this.requestedId);
   }
 
   ngOnDestroy(): void {
@@ -123,7 +144,9 @@ export class SpotPageComponent implements OnInit, OnDestroy {
     this.clearPhoto();
   }
 
+  // Starts by clearing the spot, so the page shows the skeleton while it loads.
   async load(id: string | null, action: string | null = null): Promise<void> {
+    this.requestedId = id;
     this.state.set('loading');
     this.spot.set(null);
     this.menu.set(null);

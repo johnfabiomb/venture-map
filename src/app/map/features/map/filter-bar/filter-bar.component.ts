@@ -1,3 +1,9 @@
+/**
+ * FilterBarComponent: the search pill and the row of filter chips over the map (shown when the
+ * bridge's showFilterBar is on, i.e. on the explore map). Single select. Reads and writes only
+ * MapBridgeService signals (mapLayers, filters); calls bridge.fitVisiblePins() after a tap. Reads
+ * assets/events.json to decide whether the Events chip shows. Opens MapSearchComponent.
+ */
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { MapBridgeService, MapLayers } from '@map/core/services/map-bridge.service';
 import { MaltaEvent } from '@map/core/models';
@@ -23,6 +29,7 @@ const CHIPS: Chip[] = [
   { id: 'comino',      icon: 'anchor',    label: 'Comino' },
 ];
 
+// Chip ids that switch map layers; any other id is a gem theme (cave, beach, ...) and filters the Gems layer instead.
 const TYPE_IDS = ['all', 'gems', 'experiences', 'events', 'spots'];
 
 /** Each type chip shows that type alone; a theme shows gems filtered to it. */
@@ -50,6 +57,7 @@ const LAYERS: Record<string, MapLayers> = {
 export class FilterBarComponent {
   readonly bridge = inject(MapBridgeService);
 
+  // The Events chip is hidden while the EVENTS flag is off or no event is upcoming (evaluated once, when the bar is built).
   private readonly hasEvents = FEATURES.EVENTS && upcomingEvents(events as MaltaEvent[], new Date()).length > 0;
   readonly chips: Chip[] = CHIPS.filter(c =>
     (FEATURES.PROMOTIONS || !c.requiresPromotions) && (c.id !== 'events' || this.hasEvents));
@@ -68,6 +76,7 @@ export class FilterBarComponent {
 
   isActive(id: string): boolean { return this.selected === id; }
 
+  // Writes mapLayers + filters on the bridge (the map and explore page react), then frames the pins that are now visible.
   select(id: string): void {
     const isTheme = !TYPE_IDS.includes(id);
     this.bridge.mapLayers.set(LAYERS[isTheme ? 'gems' : id]);

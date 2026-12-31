@@ -1,3 +1,6 @@
+// Round photo pins on the OpenLayers map with collision avoidance (see the class comment). Created by map.component for a place's
+// neighbours and for explorer spots; the item type is generic. It adds two layers to the map and has no dispose method: the map owns them
+// for its whole life. Reads obstacle layers' features on every layout; draws canvases (80 px) cached per item and state.
 import OlMap from 'ol/Map';
 import Feature, { FeatureLike } from 'ol/Feature';
 import { LineString, Point } from 'ol/geom';

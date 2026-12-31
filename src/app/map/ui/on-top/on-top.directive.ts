@@ -1,3 +1,5 @@
+// Used by action-sheet, photo-viewer and post-menu. Browser only (the server render leaves the
+// element in place); touches no data.
 import { Directive, ElementRef, OnDestroy, PLATFORM_ID, inject } from '@angular/core';
 import { DOCUMENT, isPlatformBrowser } from '@angular/common';
 

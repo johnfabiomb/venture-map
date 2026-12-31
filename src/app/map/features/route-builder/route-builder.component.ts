@@ -1,3 +1,9 @@
+// Trip planner wizard (route /malta/plan): pick days, interests, difficulty and pace, get a day-by-day list of places.
+// DORMANT: the route has canMatch FEATURES.ROUTE_BUILDER, which is false in dev, staging and production, and no link
+// or button anywhere points to /malta/plan (only the legacy '#/plan' hash rewrite in map-root.component.ts), so
+// visitors cannot reach it. The newer /malta/trip page covers the "list to save or send" need.
+// Plans come from RouteBuilderService (core/services, reads assets/locations.json) and are saved only in this
+// browser's localStorage under 'malta_plans_v1' (no account, no database). Query param ?from=ID starts a plan around one place.
 import { Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -80,6 +86,9 @@ export class RouteBuilderComponent implements OnInit {
   private readonly activatedRoute = inject(ActivatedRoute);
   private readonly routeBuilderService = inject(RouteBuilderService);
 
+  // Loads saved plans (a corrupt entry is removed), applies the optional ?from=ID anchor place, and starts in the
+  // wizard when there are no plans yet or an anchor was given. Uses localStorage without a browser check, so it
+  // would throw if this page were ever server-rendered.
   ngOnInit(): void {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -211,6 +220,8 @@ export class RouteBuilderComponent implements OnInit {
     }
   }
 
+  // Builds the plan and saves it at once (every press adds one more saved plan). The 600 ms timeout is only a
+  // "thinking" pause for the loading screen: buildPlan itself is synchronous. The timer is not cleared on destroy.
   generate(): void {
     this.loading = true;
     this.view = 'result';
@@ -257,6 +268,7 @@ export class RouteBuilderComponent implements OnInit {
     return pace === 'full-explorer' ? 'Full Explorer' : pace.charAt(0).toUpperCase() + pace.slice(1);
   }
 
+  // Uses the legacy ?title= link, which MapExploreComponent still redirects to /malta/locations/:slug.
   openOnMap(location: Location): void {
     this.router.navigate(['/malta'], {
       queryParams: { title: encodeURIComponent(location.title.replace(' ', '-')) },
