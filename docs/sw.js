@@ -2,7 +2,7 @@
 // VERSION is stamped by scripts/stamp-sw.js on every production deploy, so each release is a new worker file:
 // the browser installs it, the shell cache gets a new name (fresh index.html and locations.json), and activate
 // deletes the previous release's shell cache. 'dev' stays in the source and in ng serve.
-const VERSION = '2.7.0';
+const VERSION = '2.7.1';
 const SHELL_CACHE = 'shell-' + VERSION;
 const TILE_CACHE  = 'map-tiles-v2'; // v2: switched CARTO Voyager → OpenStreetMap tiles; purge old watermarked tiles
 const IMG_CACHE   = 'location-imgs-v1';

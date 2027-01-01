@@ -30,11 +30,12 @@ export type SeoPage =
 export const TREND_SEO: Record<TopPlacesYear, SeoConfig> = {
   2027: {
     title: "30 Best Places to Visit in Malta (2027) · Explorer's Guide",
-    desc: "30 places to visit in Malta in 2027: sea caves, cliff walks, quiet bays, old cities and Comino's coast, picked by John Montaño and pinned on a free map.",
+    // Says nothing about which places: the list is revealed one by one (top-places.data.ts).
+    desc: '30 new places to visit in Malta in 2027, revealed one by one as John Montaño films them, each pinned on a free map, one tap from Google Maps.',
     url: `${BASE_URL}/malta/30-places-2027/`,
     image: `${BASE_URL}/assets/og-30-places-2027.jpg`,
-    imageAlt: '30 places to visit in Malta, 2027 edition, by John Montaño',
-    keywords: 'places to visit in Malta, best places Malta 2027, things to do in Malta 2027, top 30 Malta, Malta bucket list, Malta hidden gems, Malta travel guide, Malta sea caves, Comino caves, Gozo places to visit, Malta cliff walks, what to see in Malta',
+    imageAlt: '30 places to visit in Malta, 2027 edition, revealed one by one by John Montaño',
+    keywords: 'places to visit in Malta, best places Malta 2027, things to do in Malta 2027, top 30 Malta, Malta bucket list, Malta hidden gems, Malta travel guide, what to see in Malta, Malta 2027',
   },
   2026: {
     title: "30 Best Places to Visit in Malta (2026) · Explorer's Guide",

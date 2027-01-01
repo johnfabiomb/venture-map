@@ -22,7 +22,7 @@ import { nextMilestone, passportLink } from '@map/core/utils/passport.util';
 import { renderPassportCard } from '@map/core/utils/passport-card.util';
 import { renderTogetherCard } from '@map/core/utils/together-card.util';
 import { rememberReferral } from '@map/core/utils/referral.util';
-import { CURRENT_TOP_YEAR, TOP_PLACES, TOP_PLACES_PATH } from '@map/pages/top-places/top-places.data';
+import { CURRENT_TOP_YEAR, TOP_PLACES, TOP_PLACES_PATH, TOP_PLACES_SIZE } from '@map/pages/top-places/top-places.data';
 import { IconComponent } from '@map/ui/icon/icon.component';
 import { UserAvatarComponent } from '@map/ui/user-avatar/user-avatar.component';
 import { PhotoViewerComponent } from '@map/features/community/photo-viewer/photo-viewer.component';
@@ -33,7 +33,8 @@ import { TabBarComponent } from '@map/layout/tab-bar/tab-bar.component';
 const ALL = locations as Location[];
 const BY_SLUG = new Map(ALL.map(l => [l.slug, l]));
 const BY_ID = new Map(ALL.map(l => [l.id, l]));
-// Slugs of the current "30 Places" list (top-places.year.ts), for the "X of 30" count on the passport.
+// Slugs of the current "30 Places" list (top-places.year.ts), for the "X of 30" count on the passport. Only the places
+// revealed so far are in it, so the count is out of 30 while the list fills up.
 const THIRTY = new Set(TOP_PLACES[CURRENT_TOP_YEAR].map(p => BY_ID.get(p.id)?.slug).filter((s): s is string => !!s));
 
 /**
@@ -63,7 +64,7 @@ export class PassportComponent implements OnInit {
   readonly userData           = inject(UserDataService);
 
   readonly totalPlaces = ALL.length;
-  readonly totalThirty = THIRTY.size;
+  readonly totalThirty = TOP_PLACES_SIZE;
   readonly thirtyYear = CURRENT_TOP_YEAR;
   readonly thirtyPath = TOP_PLACES_PATH;
 

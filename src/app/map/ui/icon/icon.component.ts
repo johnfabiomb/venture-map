@@ -57,6 +57,7 @@ const ICONS = {
   trash:      [poly('3 6 5 6 21 6'), 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'],
   more:       [circle(12, 12, 1), circle(19, 12, 1), circle(5, 12, 1)],
   clock:      [circle(12, 12, 10), poly('12 6 12 12 16 14')],
+  lock:       [rect(4, 11, 16, 11, 2), 'M8 11V7a4 4 0 0 1 8 0v4', dot(12, 16.5)],
   external:   ['M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6', poly('15 3 21 3 21 9'), line(10, 14, 21, 3)],
   plus:       [line(12, 5, 12, 19), line(5, 12, 19, 12)],
   info:       [circle(12, 12, 10), line(12, 16, 12, 12), dot(12, 8)],

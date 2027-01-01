@@ -4,10 +4,19 @@ All notable changes to Venture Map are recorded here.
 
 ---
 
+## 2.7.1 (1 Jan 2027)
+
+### Changed (30 Places 2027 locked, 31 Dec 2026)
+- **The 2027 list is revealed one by one.** `TOP_PLACES_2027` starts empty and a place is added only on the day John names it, with the number he gives it. Until then it is on no page, place badge, passport count, search suggestion or share image, and not in the shipped code (the repository is public, so the draft list was taken out of it).
+- `/malta/30-places-2027` shows the thirty numbers, each not revealed yet as a locked card ("Coming soon · Revealed on Instagram"), the hero counts "30 new places · 0 revealed" and, while nothing is out, leads with **Follow the reveals** (Instagram). The progress card appears once there is a place to count, the filters once ten are out.
+- The 2027 hero is the cover John chose: his wide photo of the Blue Grotto on landscape screens (`images/places/blue-grotto-wide.webp`, 2048 × 758 from his Photos library), and his tall photo of the same arch (`blue-grotto-5.webp`) on portrait screens, where the wide one would go soft.
+- Share image `assets/og-30-places-2027.jpg` redrawn with six locked tiles (`gen-og-top-places.js`: a `null` pick is a locked tile); the page's Google text names no place, and a list with nothing revealed carries no `ItemList`.
+- The passport counts "X of 30" against the full size while the list fills up (`TOP_PLACES_SIZE`), and the search dialog suggests the revealed 2027 places topped up from the 2026 series, under "30 places to visit in Malta".
+
 ## 2.7.0 (31 Dec 2026)
 
 ### Added (30 Places 2027, 31 Dec 2026)
-- **30 places to visit in Malta 2027** at `/malta/30-places-2027`: thirty places that were not on the 2026 list (Santa Maria Caves first, the Blue Grotto last), with its own hero photo, texts and share image (`assets/og-30-places-2027.jpg`). It is the list everyone is sent to: tab bar, landing page, place badges ("04 · 30 Places in Malta 2027"), passport count and story card, search suggestions, not-found page and the old `#/trend` link all read `top-places.year.ts`.
+- **30 places to visit in Malta 2027** at `/malta/30-places-2027`: thirty places that were not on the 2026 list, with its own hero photo, texts and share image (`assets/og-30-places-2027.jpg`). It is the list everyone is sent to: tab bar, landing page, place badges ("04 · 30 Places in Malta 2027"), passport count and story card, search suggestions, not-found page and the old `#/trend` link all read `top-places.year.ts`.
 - `/malta/30-places-2026` keeps working for the Instagram and ManyChat links that point to it, but is `noindex`, out of the sitemap and opens with a banner (and ends with a button) to the 2027 list. Wrapped 2026 still counts the 2026 list.
 
 ### Fixed (30 Places, 31 Dec 2026)

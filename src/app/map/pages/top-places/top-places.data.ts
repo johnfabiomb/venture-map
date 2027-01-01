@@ -30,7 +30,14 @@ export interface TopPlace {
   location: Location;
 }
 
-export type TopPlaceFilterId = 'all' | 'malta' | Extract<FilterId, 'gozo' | 'comino' | 'hidden' | 'cave' | 'beach' | 'easy'>;
+/** One numbered place on a list page: the place, or null while that number is still to be revealed. */
+export interface TopPlaceSlot {
+  num: number;
+  rank: string;
+  place: TopPlace | null;
+}
+
+export type TopPlaceFilterId ='all' | 'malta' | Extract<FilterId, 'gozo' | 'comino' | 'hidden' | 'cave' | 'beach' | 'easy'>;
 
 export interface TopPlaceFilter {
   id: TopPlaceFilterId;
@@ -38,7 +45,7 @@ export interface TopPlaceFilter {
 }
 
 // The editorial lists: rank, the name used in the reels, and the id of the place in assets/locations.json. The order
-// here is the order on the page, and the current list's first six are SUGGESTED in the search dialog.
+// here is the order on the page, and the current list's places lead the search dialog's suggestions.
 // 2026: the series as filmed (Jan to Sep 2026); its page stays at /malta/30-places-2026 for old links, noindex.
 export const TOP_PLACES_2026: readonly TopPlaceEntry[] = [
   { num: 1,  name: 'Xwejni Salt Pans',               id: 65 },
@@ -73,42 +80,14 @@ export const TOP_PLACES_2026: readonly TopPlaceEntry[] = [
   { num: 30, name: 'Hidden Pool',                    id: 79 },
 ];
 
-// 2027: thirty places that were not on the 2026 list (its page promised "a brand new list of 30"), picked 31 Dec 2026
-// from 2026 page views, Google searches and photo strength, with a place 80 m from a 2026 one left out. The names are
-// the place titles until a reel names one differently: then change it here. Ordered for the page: strong photos first,
-// islands and kinds of place mixed, the Blue Grotto last.
-export const TOP_PLACES_2027: readonly TopPlaceEntry[] = [
-  { num: 1,  name: 'Santa Maria Caves',                     id: 62 },
-  { num: 2,  name: 'Coral Lagoon',                          id: 13 },
-  { num: 3,  name: 'Cave Facing Fungus Rock',               id: 46 },
-  { num: 4,  name: 'Mistra Bay',                            id: 18 },
-  { num: 5,  name: 'Mdina, the Silent City',                id: 31 },
-  { num: 6,  name: 'Għajn Tuffieħa Cave',                   id: 37 },
-  { num: 7,  name: 'Comino Natural Window',                 id: 17 },
-  { num: 8,  name: 'Victoria Lines, Top of the World',      id: 32 },
-  { num: 9,  name: 'Hofriet Window',                        id: 10 },
-  { num: 10, name: 'Cittadella',                            id: 64 },
-  { num: 11, name: 'Il-Mara',                               id: 2  },
-  { num: 12, name: 'Anchor Bay & Popeye Cliffs',            id: 57 },
-  { num: 13, name: 'Għar iċ-Ċomb',                          id: 22 },
-  { num: 14, name: 'Inland Sea',                            id: 38 },
-  { num: 15, name: 'Shrine of Our Lady of Mount Carmel',    id: 33 },
-  { num: 16, name: 'Ras id-Dawwara Cave',                   id: 35 },
-  { num: 17, name: 'Elephant Rock',                         id: 7  },
-  { num: 18, name: 'Għar Ħasan Trail',                      id: 60 },
-  { num: 19, name: 'Xlendi Bay',                            id: 50 },
-  { num: 20, name: 'Miġra l-Ferħa',                         id: 34 },
-  { num: 21, name: 'Birgu (Vittoriosa)',                    id: 26 },
-  { num: 22, name: "Cliffside Cave above Pullicino's Cove", id: 42 },
-  { num: 23, name: 'Il-Ġebla l-Imtaqqba',                   id: 14 },
-  { num: 24, name: 'L-Għawseġ',                             id: 54 },
-  { num: 25, name: 'Chinese Garden of Serenity',            id: 47 },
-  { num: 26, name: "St Mark's Tower",                       id: 21 },
-  { num: 27, name: 'Wied il-Għasel',                        id: 12 },
-  { num: 28, name: 'Fort St Angelo',                        id: 27 },
-  { num: 29, name: 'Lower Kalkara Gardens',                 id: 43 },
-  { num: 30, name: 'Blue Grotto',                           id: 1  },
-];
+// 2027: revealed one by one through the year, each place on the day John names it (with its reel). A place is added
+// here only then, with the number he gives it, in any order: until it is here it is on no page, badge, count or search,
+// and the 2027 page shows its number as a locked card. Places not revealed yet are written nowhere in this repository,
+// because the repository is public: a list in the code is a list anyone can read.
+export const TOP_PLACES_2027: readonly TopPlaceEntry[] = [];
+
+/** How many places a list has once complete. A list being revealed shows the missing numbers as locked cards. */
+export const TOP_PLACES_SIZE = 30;
 
 export const TOP_PLACES: Record<TopPlacesYear, readonly TopPlaceEntry[]> = {
   2026: TOP_PLACES_2026,
@@ -153,7 +132,17 @@ export function resolveTopPlaces(entries: readonly TopPlaceEntry[], locations: r
   });
 }
 
-/** The place's number in a year's list (the current one by default), or null when it is not one of the 30. */
+/** Every number of a list, 1 to TOP_PLACES_SIZE, with its place or null while it is locked. */
+export function topPlaceSlots(places: readonly TopPlace[]): TopPlaceSlot[] {
+  const byNum = new Map(places.map(p => [p.num, p]));
+  return Array.from({ length: TOP_PLACES_SIZE }, (_, i) => ({
+    num: i + 1,
+    rank: String(i + 1).padStart(2, '0'),
+    place: byNum.get(i + 1) ?? null,
+  }));
+}
+
+/** The place's number in a year's list (the current one by default), or null when it is not one of the 30 (or not revealed yet). */
 export function topPlaceNumber(locationId: number, year: TopPlacesYear = CURRENT_TOP_YEAR): number | null {
   return TOP_PLACES[year].find(e => e.id === locationId)?.num ?? null;
 }

@@ -14,14 +14,16 @@ import { AnalyticsService } from '@map/core/services/analytics.service';
 import { searchLocations } from '@map/core/utils/location-search.util';
 import { formatArea } from '@map/core/utils/location-filter.util';
 import { haversineKm } from '@map/core/utils/geo.utils';
-import { CURRENT_TOP_YEAR, topPlaceNumber } from '@map/pages/top-places/top-places.data';
+import { CURRENT_TOP_YEAR, TopPlacesYear, topPlaceNumber } from '@map/pages/top-places/top-places.data';
 import { IconComponent } from '@map/ui/icon/icon.component';
 
 // Search runs over the bundled places only (assets/locations.json): no server call.
 const ALL = locations as Location[];
-/** Shown before anything is typed: the series people arrive looking for. */
-const SUGGESTED = ALL.filter(l => topPlaceNumber(l.id) !== null)
-  .sort((a, b) => (topPlaceNumber(a.id) ?? 0) - (topPlaceNumber(b.id) ?? 0)).slice(0, 6);
+const inListOrder = (year: TopPlacesYear) => ALL.filter(l => topPlaceNumber(l.id, year) !== null)
+  .sort((a, b) => (topPlaceNumber(a.id, year) ?? 0) - (topPlaceNumber(b.id, year) ?? 0));
+/** Shown before anything is typed: the series people arrive looking for. The current list's revealed places first,
+ *  topped up from the 2026 series while fewer than six are out (a list revealed one by one starts empty). */
+const SUGGESTED = [...new Set([...inListOrder(CURRENT_TOP_YEAR), ...inListOrder(2026)])].slice(0, 6);
 
 interface Row { location: Location; area: string; km: string | null; }
 
@@ -46,7 +48,7 @@ interface Row { location: Location; area: string; km: string | null; }
       </label>
 
       @if (!query().trim()) {
-        <p class="ms__label">30 Places {{ topPlacesYear }}</p>
+        <p class="ms__label">30 places to visit in Malta</p>
       }
       @if (rows().length) {
         <ul class="ms__list" role="listbox">
@@ -102,7 +104,6 @@ interface Row { location: Location; area: string; km: string | null; }
   `],
 })
 export class MapSearchComponent {
-  readonly topPlacesYear = CURRENT_TOP_YEAR;
   readonly closed = output<void>();
 
   private readonly router    = inject(Router);
@@ -113,7 +114,7 @@ export class MapSearchComponent {
   readonly query  = signal('');
   readonly active = signal(0);
 
-  // Typed query: up to 12 matches ranked by searchLocations. Empty query: the first six 30 Places entries. Distance shows only when the map already has a GPS fix (bridge.lastGps).
+  // Typed query: up to 12 matches ranked by searchLocations. Empty query: SUGGESTED. Distance shows only when the map already has a GPS fix (bridge.lastGps).
   readonly rows = computed<Row[]>(() => {
     const q = this.query().trim();
     const found = q ? searchLocations(ALL, q, 12) : SUGGESTED;

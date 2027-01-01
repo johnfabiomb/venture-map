@@ -122,6 +122,9 @@ Every file starts with a comment saying what it is, who uses it and what it read
    accepts posts for). Adding a place: ADDING_LOCATIONS.md.
 3. `top-places.data.ts` holds one list per year (`TOP_PLACES_2026`, `TOP_PLACES_2027`: rank, series name, place id);
    a missing id is dropped with a console warning. `top-places.year.ts` says which list is current; every link reads it.
+   The 2027 list is **revealed one by one**: a place goes in only on the day John names it, so the list starts empty
+   and the page shows every number not out yet as a locked card (`topPlaceSlots`, `TOP_PLACES_SIZE`). Never write an
+   unrevealed place anywhere in the repository: it is public.
 
 ## 7. Accounts, XP and community (database)
 
@@ -219,8 +222,8 @@ All listed in the cookie policy (`/cookies`): `vm_ud_<id>` (profile cache, 24 h)
    (needs the Supabase email template).
 2. The "on the spot" check-in trusts the coordinates the browser sends; junk reviews pay XP at once; referral codes are
    guessable from the user id. All capped, none abused so far.
-3. 15 of the 2026 list and all 30 of the 2027 list have no walking route on the map, only the Google Maps pin: record
-   the route while filming each 2027 place.
+3. 15 of the 2026 list have no walking route on the map, only the Google Maps pin: record the route while filming
+   each 2027 place too, so it goes live with its reveal.
 4. Coupons JOHNXSM26 and JOHNYIP26 end on 31 Dec 2026.
 5. The map runs inside Angular's change detection (every pan re-checks the page); moving it outside would save battery.
 6. Unused npm packages: `@angular/service-worker`, `@nguniversal/express-engine`, `@stripe/stripe-js` (check booking

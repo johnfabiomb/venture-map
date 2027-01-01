@@ -185,6 +185,12 @@ export class SeoService {
     const script = this.document.querySelector('script[type="application/ld+json"]');
     if (!script) return;
 
+    // A list with nothing revealed yet is no list to Google: an ItemList without items is invalid structured data.
+    if (!places.length) {
+      this.resetJsonLd();
+      return;
+    }
+
     script.textContent = JSON.stringify({
       '@context': 'https://schema.org',
       '@graph': [

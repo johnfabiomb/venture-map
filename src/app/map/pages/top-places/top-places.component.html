@@ -18,30 +18,48 @@
     </a>
 
     <div class="tp-hero__inner">
-      <p class="tp-kicker">{{ year === 2026 ? 'The complete list · all 30 revealed' : 'The ' + year + ' list · 30 new places' }}</p>
+      <p class="tp-kicker">{{ kicker }}</p>
       <h1 class="tp-hero__title">30 places to visit<br>in Malta <span class="tp-hero__year">{{ year }}</span></h1>
       <p class="tp-hero__lead">
         @if (year === 2026) {
           The spots I filmed in 2026, from sea caves and hidden coves to clifftop sunsets most
           visitors never find. Every one is pinned on the map, one tap from Google Maps.
+        } @else if (revealing) {
+          Thirty new places for {{ year }}, none of them on last year's list. I reveal them one by one as I
+          film them, and each one opens here the day it is out, pinned on the map and one tap from Google Maps.
         } @else {
-          Thirty new places for {{ year }}, none of them on last year's list: sea caves, cliff walks,
-          quiet bays, old cities and the coast of Comino. Every one is pinned on the map, one tap from Google Maps.
+          Thirty new places for {{ year }}, none of them on last year's list, filmed through the year.
+          Every one is pinned on the map, one tap from Google Maps.
         }
       </p>
 
       <ul class="tp-stats">
-        <li><strong>{{ stats.places }}</strong> places</li>
-        <li><strong>{{ stats.hidden }}</strong> hidden gems</li>
-        <li><strong>{{ stats.islands }}</strong> islands</li>
+        @if (revealing) {
+          <li><strong>{{ size }}</strong> new places</li>
+          <li><strong>{{ places.length }}</strong> revealed</li>
+        } @else {
+          <li><strong>{{ stats.places }}</strong> places</li>
+          <li><strong>{{ stats.hidden }}</strong> hidden gems</li>
+          <li><strong>{{ stats.islands }}</strong> islands</li>
+        }
       </ul>
 
       <div class="tp-hero__ctas">
-        <button type="button" class="tp-btn tp-btn--primary" (click)="scrollToList()">
-          See the 30 places
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-            stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>
-        </button>
+        @if (places.length) {
+          <button type="button" class="tp-btn tp-btn--primary" (click)="scrollToList()">
+            {{ revealing ? 'See the list' : 'See the 30 places' }}
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+              stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>
+          </button>
+        } @else {
+          <!-- Nothing revealed yet: the useful step is to follow the reveals -->
+          <a class="tp-btn tp-btn--primary" href="https://www.instagram.com/johnfabiomb/" target="_blank" rel="noopener">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/>
+              <circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>
+            Follow the reveals
+          </a>
+        }
         <a class="tp-btn tp-btn--ghost" routerLink="/malta">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
             stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/>
@@ -52,82 +70,96 @@
 
       <a class="tp-byline" href="https://www.instagram.com/johnfabiomb/" target="_blank" rel="noopener">
         <img src="assets/landing/john-badge-2026-12.jpg" alt="" width="36" height="36" />
-        <span>{{ year === 2026 ? 'Filmed' : 'Picked' }} by <strong>John Montaño</strong> · &#64;johnfabiomb</span>
+        <span>Filmed by <strong>John Montaño</strong> · &#64;johnfabiomb</span>
       </a>
     </div>
   </header>
 
-  <!-- Filter chips: only those with at least one place are listed -->
-  <nav class="tp-filters" aria-label="Filter the places">
-    <div class="tp-filters__row">
-      @for (f of filters; track f.id) {
-        <button type="button" class="tp-chip" [class.is-active]="filter() === f.id"
-          [attr.aria-pressed]="filter() === f.id" (click)="selectFilter(f.id)">
-          {{ f.label }} <span class="tp-chip__count">{{ f.count }}</span>
-        </button>
-      }
-    </div>
-  </nav>
-
-  <!-- The list. First the passport progress card (signed in: count of visited places; guest: sign-in prompt), then the 30 cards -->
-  <main id="places" class="tp-list">
-    @if (auth.isLoggedIn()) {
-      <a class="tp-progress" routerLink="/malta/passport">
-        <span class="tp-progress__icon"><app-icon name="award" [size]="22" /></span>
-        <span class="tp-progress__text">
-          <strong>You've been to {{ done() }} of {{ places.length }}</strong>
-          <span>{{ done() === places.length ? 'All of them. Share your Malta Passport.' : done() ? 'Each one is a stamp on your Malta Passport.' : 'Open a place you have been to and tap Been here.' }}</span>
-        </span>
-        <span class="tp-progress__bar" aria-hidden="true"><span [style.width.%]="done() / places.length * 100"></span></span>
-      </a>
-    } @else {
-      <div class="tp-progress tp-progress--guest">
-        <span class="tp-progress__icon"><app-icon name="award" [size]="22" /></span>
-        <span class="tp-progress__text">
-          <strong>How many of the 30 have you been to?</strong>
-          <span>Tick them off on your free Malta Passport.</span>
-        </span>
-        <button type="button" class="tp-progress__cta" (click)="signIn()">Start mine</button>
+  <!-- Filter chips: only those with at least one place are listed, and none on a list still mostly locked -->
+  @if (filters.length) {
+    <nav class="tp-filters" aria-label="Filter the places">
+      <div class="tp-filters__row">
+        @for (f of filters; track f.id) {
+          <button type="button" class="tp-chip" [class.is-active]="filter() === f.id"
+            [attr.aria-pressed]="filter() === f.id" (click)="selectFilter(f.id)">
+            {{ f.label }} <span class="tp-chip__count">{{ f.count }}</span>
+          </button>
+        }
       </div>
+    </nav>
+  }
+
+  <!-- The list. First the passport progress card (signed in: count of visited places; guest: sign-in prompt) once
+       there is a place to count, then the 30 numbers: a card per place, a locked card per number not revealed yet -->
+  <main id="places" class="tp-list">
+    @if (places.length) {
+      @if (auth.isLoggedIn()) {
+        <a class="tp-progress" routerLink="/malta/passport">
+          <span class="tp-progress__icon"><app-icon name="award" [size]="22" /></span>
+          <span class="tp-progress__text">
+            <strong>You've been to {{ done() }} of {{ places.length }}{{ revealing ? ' revealed so far' : '' }}</strong>
+            <span>{{ done() === places.length ? 'All of them. Share your Malta Passport.' : done() ? 'Each one is a stamp on your Malta Passport.' : 'Open a place you have been to and tap Been here.' }}</span>
+          </span>
+          <span class="tp-progress__bar" aria-hidden="true"><span [style.width.%]="done() / places.length * 100"></span></span>
+        </a>
+      } @else {
+        <div class="tp-progress tp-progress--guest">
+          <span class="tp-progress__icon"><app-icon name="award" [size]="22" /></span>
+          <span class="tp-progress__text">
+            <strong>How many of the 30 have you been to?</strong>
+            <span>Tick them off on your free Malta Passport.</span>
+          </span>
+          <button type="button" class="tp-progress__cta" (click)="signIn()">Start mine</button>
+        </div>
+      }
     }
 
-    <p class="tp-list__summary">
-      @if (filter() === 'all') {
-        @if (year === 2026) { All {{ visible().length }}, in the order of the 2026 series } @else { All {{ visible().length }} of the {{ year }} list }
-      } @else {
-        {{ visible().length }} of {{ places.length }} places
-      }
-    </p>
+    <p class="tp-list__summary">{{ summary() }}</p>
 
     <ol class="tp-grid">
-      @for (p of visible(); track p.num) {
-        <li [id]="'place-' + p.slug">
-          <a class="tp-card" [routerLink]="['/malta/locations', p.slug]"
-            [queryParams]="{ backTo }" (click)="onOpen(p)">
-            <figure class="tp-card__media">
-              <img [src]="p.image" [alt]="p.name + ', ' + p.area" loading="lazy" decoding="async"
-                width="600" height="750" />
-              <span class="tp-card__num">{{ p.rank }}</span>
-              @if (p.hidden) {
-                <span class="tp-card__gem">Hidden gem</span>
-              }
-              @if (visitOf(p); as v) {
-                <span class="tp-card__been" [class.is-verified]="v.verified"
-                  [attr.aria-label]="v.verified ? 'You have been here, photo approved' : 'You have been here'">
-                  <app-icon name="check" [size]="15" [stroke]="3" />
-                </span>
-              }
-            </figure>
-            <div class="tp-card__body">
-              <h2 class="tp-card__name">{{ p.name }}</h2>
-              <p class="tp-card__area">{{ p.area }}</p>
-              <p class="tp-card__level">
-                <span class="tp-card__dot" [style.background]="difficultyColor(p)"></span>
-                {{ difficultyLabel(p) }}
-              </p>
+      @for (s of visible(); track s.num) {
+        @if (s.place; as p) {
+          <li [id]="'place-' + p.slug">
+            <a class="tp-card" [routerLink]="['/malta/locations', p.slug]"
+              [queryParams]="{ backTo }" (click)="onOpen(p)">
+              <figure class="tp-card__media">
+                <img [src]="p.image" [alt]="p.name + ', ' + p.area" loading="lazy" decoding="async"
+                  width="600" height="750" />
+                <span class="tp-card__num">{{ p.rank }}</span>
+                @if (p.hidden) {
+                  <span class="tp-card__gem">Hidden gem</span>
+                }
+                @if (visitOf(p); as v) {
+                  <span class="tp-card__been" [class.is-verified]="v.verified"
+                    [attr.aria-label]="v.verified ? 'You have been here, photo approved' : 'You have been here'">
+                    <app-icon name="check" [size]="15" [stroke]="3" />
+                  </span>
+                }
+              </figure>
+              <div class="tp-card__body">
+                <h2 class="tp-card__name">{{ p.name }}</h2>
+                <p class="tp-card__area">{{ p.area }}</p>
+                <p class="tp-card__level">
+                  <span class="tp-card__dot" [style.background]="difficultyColor(p)"></span>
+                  {{ difficultyLabel(p) }}
+                </p>
+              </div>
+            </a>
+          </li>
+        } @else {
+          <li>
+            <div class="tp-card tp-card--locked" role="img" [attr.aria-label]="'Number ' + s.num + ', not revealed yet'">
+              <div class="tp-card__media tp-card__locked">
+                <span class="tp-card__num">{{ s.rank }}</span>
+                <app-icon name="lock" [size]="30" [stroke]="1.6" />
+              </div>
+              <div class="tp-card__body">
+                <h2 class="tp-card__name">Coming soon</h2>
+                <p class="tp-card__area">Revealed on Instagram</p>
+              </div>
             </div>
-          </a>
-        </li>
+          </li>
+        }
       }
     </ol>
   </main>
@@ -173,7 +205,7 @@
     } @else {
       <p class="tp-kicker">Filming all through {{ year }}</p>
       <h2 class="tp-next__title">Every place, on Instagram</h2>
-      <p class="tp-next__text">Follow along to see each of the 30 as I film it.</p>
+      <p class="tp-next__text">Follow along: each of the 30 opens here the day I post it.</p>
       <a class="tp-btn tp-btn--primary" href="https://www.instagram.com/johnfabiomb/" target="_blank" rel="noopener">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
           stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/>

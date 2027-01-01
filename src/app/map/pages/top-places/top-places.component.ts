@@ -1,6 +1,7 @@
 // TopPlacesComponent: a 30 Places page, one per year (route data.year): /malta/30-places-2027 is the current list,
 // linked from the tab bar, the landing page and the sitemap; /malta/30-places-2026 stays for the links Instagram and
-// ManyChat automations still send (noindex, with a banner to the 2027 list). Neither URL ever moves. Reads the year's
+// ManyChat automations still send (noindex, with a banner to the 2027 list). Neither URL ever moves. A list being
+// revealed one by one shows its missing numbers as locked cards. Reads the year's
 // editorial list (top-places.data.ts) joined with assets/locations.json, and the signed-in visitor's visited places
 // (CommunityService.myVisits, loaded from Supabase) for the ticks and the progress card. Writes analytics events
 // (top_places_filter, top_place_click, with the year) and TopPlacesState. Cards link to
@@ -20,8 +21,8 @@ import { PlaceVisit } from '@map/core/models';
 import { difficultyColor } from '@map/core/utils/location-filter.util';
 import { FEATURES } from '../../feature-flags';
 import {
-  CURRENT_TOP_YEAR, TOP_PLACES, TOP_PLACES_PATH, TOP_PLACE_FILTERS, TopPlace, TopPlaceFilterId, TopPlacesYear,
-  matchesTopPlaceFilter, resolveTopPlaces, topPlacesKey,
+  CURRENT_TOP_YEAR, TOP_PLACES, TOP_PLACES_PATH, TOP_PLACES_SIZE, TOP_PLACE_FILTERS, TopPlace, TopPlaceFilterId,
+  TopPlaceSlot, TopPlacesYear, matchesTopPlaceFilter, resolveTopPlaces, topPlaceSlots, topPlacesKey,
 } from './top-places.data';
 import { TopPlacesState } from './top-places.state';
 import { IconComponent } from '@map/ui/icon/icon.component';
@@ -34,6 +35,10 @@ function placesOf(year: TopPlacesYear): TopPlace[] {
   if (!places) BUILT.set(year, places = resolveTopPlaces(TOP_PLACES[year], locations as Location[]));
   return places;
 }
+
+// On a list still being revealed, a filter hides the locked numbers and leaves two or three cards, which is noise; the
+// filters come in once a third of the list is out.
+const FILTERS_FROM = 10;
 
 const DIFFICULTY_LABEL: Record<TopPlace['difficulty'], string> = {
   easy: 'Easy access',
@@ -68,13 +73,36 @@ export class TopPlacesComponent {
   /** `?backTo=` on the cards, so the place page's "Back to list" returns to this year's page. */
   readonly backTo = topPlacesKey(this.year);
   readonly places = placesOf(this.year);
+  readonly size = TOP_PLACES_SIZE;
+  /** A list being revealed one by one (the current year's, until all of its places are out). */
+  readonly revealing = this.places.length < TOP_PLACES_SIZE;
   readonly filter = this.state.filter;
 
-  readonly filters = TOP_PLACE_FILTERS
+  readonly filters = this.places.length < FILTERS_FROM ? [] : TOP_PLACE_FILTERS
     .map(f => ({ ...f, count: this.places.filter(p => matchesTopPlaceFilter(p, f.id)).length }))
     .filter(f => f.count > 0);
 
-  readonly visible = computed(() => this.places.filter(p => matchesTopPlaceFilter(p, this.filter())));
+  /** The filter in force: the remembered one (shared by every year's page) only while this page offers filters. */
+  private readonly activeFilter = computed<TopPlaceFilterId>(() => this.filters.length ? this.filter() : 'all');
+
+  /** All filter: every number, locked ones included. Any other filter: only the places it matches. */
+  private readonly slots = topPlaceSlots(this.places);
+  readonly visible = computed<TopPlaceSlot[]>(() => {
+    const f = this.activeFilter();
+    return f === 'all' ? this.slots : this.slots.filter(s => s.place && matchesTopPlaceFilter(s.place, f));
+  });
+
+  readonly kicker = this.year === 2026 ? 'The complete list · all 30 revealed'
+    : this.revealing ? `The ${this.year} list · revealed one by one` : `The ${this.year} list · 30 new places`;
+
+  /** The line above the cards: what the visitor is looking at. */
+  readonly summary = computed(() => {
+    const n = this.places.length;
+    if (this.activeFilter() !== 'all') return `${this.visible().length} of ${n} places`;
+    if (this.year === 2026) return `All ${n}, in the order of the 2026 series`;
+    if (!this.revealing) return `All ${n} of the ${this.year} list`;
+    return n ? `${n} of ${TOP_PLACES_SIZE} revealed, the rest open one by one` : `All ${TOP_PLACES_SIZE} open one by one, as I film them`;
+  });
 
   /** How many of the 30 the signed-in explorer has marked as visited (their Malta Passport stamps). */
   readonly done = computed(() => {

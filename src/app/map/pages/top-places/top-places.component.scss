@@ -92,13 +92,20 @@
     url('../../../../assets/images/places/fomm.webp') center 40% / cover no-repeat,
     var(--color-charcoal);
 
-  // The 2027 list opens on its own number 1, Santa Maria Caves on Comino. Its pale cave rock needs a darker middle
-  // than the 2026 photo, or the gold kicker above the title does not read on a phone.
+  // The 2027 cover John chose (31 Dec 2026): his wide photo of the Blue Grotto on landscape screens. Portrait screens get his
+  // tall photo of the same arch, because the wide one is only 758 px high and goes soft stretched to a phone's height.
   &--2027 {
     background:
-      linear-gradient(180deg, rgba(21, 23, 28, 0.2) 0%, rgba(21, 23, 28, 0.58) 42%, rgba(21, 23, 28, 0.94) 100%),
-      url('../../../../assets/images/places/santa-maria-caves.webp') center 45% / cover no-repeat,
+      linear-gradient(180deg, rgba(21, 23, 28, 0.15) 0%, rgba(21, 23, 28, 0.5) 45%, rgba(21, 23, 28, 0.94) 100%),
+      url('../../../../assets/images/places/blue-grotto-5.webp') 70% 40% / cover no-repeat,
       var(--color-charcoal);
+
+    @media (min-aspect-ratio: 1/1) {
+      background:
+        linear-gradient(180deg, rgba(21, 23, 28, 0.1) 0%, rgba(21, 23, 28, 0.35) 45%, rgba(21, 23, 28, 0.92) 100%),
+        url('../../../../assets/images/places/blue-grotto-wide.webp') 45% 45% / cover no-repeat,
+        var(--color-charcoal);
+    }
   }
 
   &__back {
@@ -424,6 +431,30 @@
     &.is-verified { background: var(--color-primary); color: var(--color-charcoal); }
   }
 
+  // A number not revealed yet: the card's shape with no photo and no link, a lock where the place will be
+  &--locked {
+    box-shadow: none;
+    border: 1px dashed var(--color-cream-line);
+    background: transparent;
+
+    &:hover { transform: none; box-shadow: none; }
+
+    .tp-card__name { color: var(--color-warm-muted); }
+  }
+
+  &__locked {
+    display: grid;
+    place-items: center;
+    background:
+      radial-gradient(120% 90% at 50% 100%, rgba(244, 169, 34, 0.16), transparent 60%),
+      var(--color-charcoal);
+    color: rgba(255, 255, 255, 0.55);
+
+    &::after { display: none; }
+
+    .tp-card__num { color: var(--color-primary); text-shadow: none; }
+  }
+
   &__body {
     display: flex;
     flex-direction: column;
@@ -520,7 +551,7 @@
   }
 }
 
-// ── 2027 teaser ─────────────────────────────────────────────
+// ── Closing block: to the current list (older years) or to Instagram ──
 .tp-next {
   margin: 48px 20px 32px;
   padding: 44px 24px;
