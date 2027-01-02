@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["src/app/pao-panel/ui/pao-empty.component.ts"],
+  "sourcesContent": ["\n    :host { display: block; }\n    .empty {\n      display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;\n      padding: 28px 18px; background: var(--color-bg); border: 1px solid var(--color-border);\n      border-radius: var(--radius-xl); color: var(--color-text-muted); font-size: 14px;\n    }\n    strong { color: var(--color-text-base); font-size: 15px; }\n    p { margin: 0; max-width: 34ch; }\n    .spin {\n      width: 26px; height: 26px; border: 2.5px solid var(--color-border); border-top-color: var(--color-primary);\n      border-radius: 50%; animation: spin 0.7s linear infinite;\n    }\n    @keyframes spin { to { transform: rotate(360deg); } }\n    @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2s; } }\n  "],
+  "mappings": ";AACI;AAAQ,WAAA;;AACR,CAAA;AACE,WAAA;AAAe,kBAAA;AAAwB,eAAA;AAAqB,OAAA;AAAU,cAAA;AACtE,WAAA,KAAA;AAAoB,cAAA,IAAA;AAA6B,UAAA,IAAA,MAAA,IAAA;AACjD,iBAAA,IAAA;AAAiC,SAAA,IAAA;AAAgC,aAAA;;AAEnE;AAAS,SAAA,IAAA;AAA+B,aAAA;;AACxC;AAAI,UAAA;AAAW,aAAA;;AACf,CAAA;AACE,SAAA;AAAa,UAAA;AAAc,UAAA,MAAA,MAAA,IAAA;AAAyC,oBAAA,IAAA;AACpE,iBAAA;AAAoB,aAAA,KAAA,KAAA,OAAA;;AAEtB,WAJA;AAIkB;AAAK,eAAA,OAAA;;;AACvB,OAAA,CAAA,sBAAA,EAAA;AAA0C,GAL1C;AAKkD,wBAAA;;;",
+  "names": []
+}

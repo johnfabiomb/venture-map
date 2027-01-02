@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["src/app/pao-panel/ui/pao-screen-head.component.ts"],
+  "sourcesContent": ["\n    :host { display: block; }\n    .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }\n    .head__text { flex: 1; min-width: 0; }\n    .head__title { margin: 0; font-size: 18px; font-weight: 700; color: var(--color-text-base); }\n    .head__sub { margin: 2px 0 0; font-size: 13.5px; line-height: 1.4; color: var(--color-text-muted); }\n    .head__actions { display: flex; align-items: center; gap: 8px; flex: none; }\n  "],
+  "mappings": ";AACI;AAAQ,WAAA;;AACR,CAAA;AAAQ,WAAA;AAAe,eAAA;AAAyB,mBAAA;AAAgC,OAAA;;AAChF,CAAA;AAAc,QAAA;AAAS,aAAA;;AACvB,CAAA;AAAe,UAAA;AAAW,aAAA;AAAiB,eAAA;AAAkB,SAAA,IAAA;;AAC7D,CAAA;AAAa,UAAA,IAAA,EAAA;AAAiB,aAAA;AAAmB,eAAA;AAAkB,SAAA,IAAA;;AACnE,CAAA;AAAiB,WAAA;AAAe,eAAA;AAAqB,OAAA;AAAU,QAAA;;",
+  "names": []
+}

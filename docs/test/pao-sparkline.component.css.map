@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["src/app/pao-panel/ui/pao-sparkline.component.ts"],
+  "sourcesContent": ["\n    :host { display: block; }\n    svg { display: block; width: 100%; height: 56px; overflow: visible; }\n    .line { fill: none; stroke: currentColor; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }\n    .area { fill: currentColor; opacity: 0.1; stroke: none; }\n  "],
+  "mappings": ";AACI;AAAQ,WAAA;;AACR;AAAM,WAAA;AAAgB,SAAA;AAAa,UAAA;AAAc,YAAA;;AACjD,CAAA;AAAQ,QAAA;AAAY,UAAA;AAAsB,gBAAA;AAAiB,iBAAA;AAAmC,mBAAA;AAAwB,kBAAA;;AACtH,CAAA;AAAQ,QAAA;AAAoB,WAAA;AAAc,UAAA;;",
+  "names": []
+}

@@ -1,1 +1,0 @@
-import{b as e}from"./chunk-CCTXYQUS.js";var m=80;function c(r,i,s,f=m){let n=null;for(let t of s){if(t.pending&&!t.mine)continue;let o=e(r,i,t.lat,t.lon);o<=f&&(!n||o<n.m)&&(n={spot:t,m:Math.round(o)})}return n}export{c as a};

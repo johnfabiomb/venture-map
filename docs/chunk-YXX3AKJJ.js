@@ -1,0 +1,1 @@
+import{Ba as i,Ia as r,Sc as n,ca as t,id as s,vb as o}from"./chunk-3G3DIHHT.js";var h=(()=>{class e{constructor(){this.el=t(i).nativeElement,s(t(r))&&t(n).body.appendChild(this.el)}ngOnDestroy(){this.el.remove()}static{this.\u0275fac=function(c){return new(c||e)}}static{this.\u0275dir=o({type:e,selectors:[["","appOnTop",""]]})}}return e})();export{h as a};

@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["src/app/pao-panel/ui/pao-reload-button.component.ts"],
+  "sourcesContent": ["\n    :host { display: inline-flex; flex: none; }\n    .rl {\n      width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center;\n      border: 1.5px solid var(--color-border); border-radius: 50%; background: var(--color-bg);\n      color: var(--color-text-secondary); cursor: pointer; transition: var(--transition);\n    }\n    .rl:hover:not(:disabled) { border-color: var(--color-text-light); color: var(--color-text-base); }\n    .rl:disabled { opacity: 0.55; cursor: default; }\n    .rl__spin {\n      width: 20px; height: 20px; border: 2.5px solid var(--color-border); border-top-color: var(--color-primary);\n      border-radius: 50%; animation: rl-spin 0.7s linear infinite;\n    }\n    @keyframes rl-spin { to { transform: rotate(360deg); } }\n    @media (prefers-reduced-motion: reduce) { .rl__spin { animation-duration: 2s; } }\n  "],
+  "mappings": ";AACI;AAAQ,WAAA;AAAsB,QAAA;;AAC9B,CAAA;AACE,SAAA;AAAa,UAAA;AAAc,WAAA;AAAsB,eAAA;AAAqB,mBAAA;AACtE,UAAA,MAAA,MAAA,IAAA;AAAyC,iBAAA;AAAoB,cAAA,IAAA;AAC7D,SAAA,IAAA;AAAoC,UAAA;AAAiB,cAAA,IAAA;;AAEvD,CALA,EAKA,MAAA,KAAA;AAA2B,gBAAA,IAAA;AAAuC,SAAA,IAAA;;AAClE,CANA,EAMA;AAAe,WAAA;AAAe,UAAA;;AAC9B,CAAA;AACE,SAAA;AAAa,UAAA;AAAc,UAAA,MAAA,MAAA,IAAA;AAAyC,oBAAA,IAAA;AACpE,iBAAA;AAAoB,aAAA,QAAA,KAAA,OAAA;;AAEtB,WAFsB;AAED;AAAK,eAAA,OAAA;;;AAC1B,OAAA,CAAA,sBAAA,EAAA;AAA0C,GAL1C;AAKsD,wBAAA;;;",
+  "names": []
+}

@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["src/app/pao-panel/ui/pao-icon.component.ts"],
+  "sourcesContent": ["\n    :host { display: inline-flex; flex: none; line-height: 0; }\n    svg { display: block; }\n  "],
+  "mappings": ";AACI;AAAQ,WAAA;AAAsB,QAAA;AAAY,eAAA;;AAC1C;AAAM,WAAA;;",
+  "names": []
+}

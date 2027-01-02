@@ -1,0 +1,1 @@
+var o="pao-panel-7q4m",t={name:"Paola Bedoya",handle:"@soypaolabedoya"},e=3*60*1e3,p=30*1e3,_=15*1e3,n={comments:"pao-comments",daily:"pao-daily"},A=90*1e3,a=2500,c="principal",s=8e3;export{o as a,t as b,e as c,p as d,_ as e,n as f,A as g,a as h,c as i,s as j};
