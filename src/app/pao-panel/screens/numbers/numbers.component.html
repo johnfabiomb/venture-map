@@ -1,0 +1,121 @@
+<app-pao-screen-head title="Números" [sub]="updated()" reload="daily" />
+
+@if (!panel.loaded()) {
+  <app-pao-empty mode="loading" />
+} @else if (panel.state() === null) {
+  <app-pao-empty mode="waiting" />
+} @else if (followers().length === 0 && !invites() && posts().length === 0) {
+  <app-pao-empty icon="chart" title="Todavía no hay números" text="Cuando el Mac envíe las estadísticas, aparecerán aquí." />
+}
+
+<!-- Followers -->
+@if (followers().length) {
+  <section class="followers" aria-label="Seguidores">
+    @for (f of followers(); track f.id) {
+      <article class="card fol">
+        <header class="fol__head">
+          <app-pao-icon [name]="f.id" [size]="20" />
+          <span>{{ f.label }}</span>
+        </header>
+        <p class="fol__count">{{ num(f.count) }}</p>
+        <p class="fol__label">seguidores</p>
+        @if (f.change) { <p class="fol__change" [class.fol__change--down]="!f.up">{{ f.change }}</p> }
+        @if (f.series.length > 1) {
+          <app-pao-sparkline class="fol__chart" [values]="f.series" [label]="'Seguidores de ' + f.label" />
+        }
+      </article>
+    }
+  </section>
+}
+
+<!-- Invitations -->
+@if (invites(); as inv) {
+  <section class="card inv" aria-labelledby="inv-title">
+    <h2 id="inv-title" class="card__title">Invitaciones</h2>
+
+    <div class="inv__top">
+      <p class="inv__today"><strong>{{ num(progress().today) }}</strong>
+        @if (progress().goal > 0) { <span>de {{ num(progress().goal) }} hoy</span> } @else { <span>hoy</span> }
+      </p>
+      @if (inv.total !== undefined) { <p class="inv__total">{{ num(inv.total) }} en total</p> }
+    </div>
+
+    @if (progress().goal > 0) {
+      <div class="bar" role="progressbar" [attr.aria-valuenow]="progress().today" aria-valuemin="0"
+           [attr.aria-valuemax]="progress().goal" [attr.aria-label]="'Invitaciones de hoy'">
+        <div class="bar__fill" [style.width.%]="progress().pct"></div>
+      </div>
+    }
+
+    @if (sitting(); as s) {
+      <p class="inv__sitting">
+        <strong>Última sesión{{ s.when ? ': ' + s.when : '' }}.</strong> {{ s.invited }}. {{ s.ended }}.
+      </p>
+    }
+
+    @if (bars().length) {
+      <div class="days" role="img" [attr.aria-label]="'Invitaciones de los últimos ' + bars().length + ' días'">
+        @for (b of bars(); track b.key) {
+          <div class="days__col" [title]="b.title">
+            <span class="days__n">{{ b.n || '' }}</span>
+            <span class="days__bar"><span class="days__fill" [style.height.%]="b.pct"></span></span>
+            <span class="days__day">{{ b.day }}</span>
+          </div>
+        }
+      </div>
+    }
+  </section>
+}
+
+<!-- Posts -->
+@if (posts().length) {
+  <section class="card posts" aria-labelledby="posts-title">
+    <h2 id="posts-title" class="card__title">Lo que mejor funcionó</h2>
+    <p class="posts__sub">Publicaciones ordenadas por vistas.</p>
+
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Publicación</th>
+          <th class="num">Vistas</th>
+          <th class="num">Me gusta</th>
+          <th class="num">Comentarios</th>
+          <th class="num">Compartidos</th>
+          <th class="num">Guardados</th>
+          <th class="num">Seguidores nuevos</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (p of posts(); track $index) {
+          <tr>
+            <td data-label="Publicación" class="cell--post">
+              <div class="post">
+                @if (p.platform) { <app-pao-icon [name]="p.platform" [size]="18" /> }
+                <div class="post__text">
+                  @if (safeUrl(p.link); as link) {
+                    <a [href]="link" target="_blank" rel="noopener noreferrer">{{ caption(p) }}</a>
+                  } @else {
+                    <span>{{ caption(p) }}</span>
+                  }
+                  @if (published(p)) { <em>{{ published(p) }}</em> }
+                </div>
+              </div>
+            </td>
+            <td data-label="Vistas" class="num">{{ num(p.views) }}</td>
+            <td data-label="Me gusta" class="num">{{ num(p.likes) }}</td>
+            <td data-label="Comentarios" class="num">{{ num(p.comments) }}</td>
+            <td data-label="Compartidos" class="num">{{ num(p.shares) }}</td>
+            <td data-label="Guardados" class="num">{{ num(p.saves) }}</td>
+            <td data-label="Seguidores nuevos" class="num">{{ num(p.follows) }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+
+    @if (hiddenPosts() > 0) {
+      <button type="button" class="btn btn--ghost posts__more" (click)="showAllPosts.set(!showAllPosts())">
+        {{ showAllPosts() ? 'Ver menos' : 'Ver las ' + hiddenPosts() + ' restantes' }}
+      </button>
+    }
+  </section>
+}

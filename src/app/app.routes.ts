@@ -2,9 +2,12 @@
 // everything else (map, legal pages, 404) lazily from map/map.routes.ts.
 import { Routes } from '@angular/router';
 import { bookingRoutes } from './booking/booking.routes';
+import { paoPanelRoutes } from './pao-panel/pao-panel.routes';
 
 export const routes: Routes = [
     ...bookingRoutes,
+    // Private Pao panel at one hidden path. Before the landing and map routes so nothing there can claim it.
+    ...paoPanelRoutes,
     // Personal landing page at the exact root (johnfabiomb.com/). Standalone — it must NOT
     // sit inside the map chrome, so it precedes the map module and uses pathMatch: 'full'.
     {

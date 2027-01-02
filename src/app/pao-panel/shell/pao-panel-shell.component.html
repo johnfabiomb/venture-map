@@ -1,0 +1,175 @@
+@switch (panel.access()) {
+
+  <!-- Checking who is signed in -->
+  @case ('checking') {
+    <div class="gate">
+      <div class="spinner" role="status" aria-label="Cargando"></div>
+    </div>
+  }
+
+  <!-- Not signed in: the same Supabase login the booking studio uses -->
+  @case ('signed-out') {
+    <div class="gate">
+      <div class="gate__card">
+        <span class="gate__mark">P</span>
+        <h1 class="gate__title">Panel de Pao</h1>
+        <p class="gate__text">
+          Entra con tu cuenta para ver y aprobar lo que hace Claude en {{ account.handle }}.
+        </p>
+
+        <button type="button" class="btn btn--ghost gate__btn" (click)="signInWithGoogle()">
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z"/>
+            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+          </svg>
+          Continuar con Google
+        </button>
+
+        <div class="gate__divider"><span>o con un enlace al correo</span></div>
+
+        @if (!linkSent()) {
+          <form class="gate__form" (ngSubmit)="sendLink()">
+            <input class="gate__input" type="email" name="email" autocomplete="email" inputmode="email"
+                   placeholder="tu@correo.com" aria-label="Correo electrónico"
+                   [ngModel]="email()" (ngModelChange)="email.set($event)" />
+            <button type="submit" class="btn btn--primary gate__btn" [disabled]="!email().trim()">
+              Enviarme un enlace
+            </button>
+          </form>
+        } @else {
+          <div class="gate__sent" role="status">
+            Revisa tu correo: te enviamos un enlace para entrar.
+          </div>
+        }
+      </div>
+    </div>
+  }
+
+  <!-- Signed in, but not on the list -->
+  @case ('denied') {
+    <div class="gate">
+      <div class="gate__card">
+        <span class="gate__mark gate__mark--muted"><app-pao-icon name="user" [size]="22" /></span>
+        <h1 class="gate__title">Sin acceso</h1>
+        <p class="gate__text">
+          La cuenta <strong>{{ panel.userEmail() }}</strong> no tiene permiso para abrir este panel.
+          Si crees que es un error, pídele a quien administra el panel que te agregue.
+        </p>
+        <button type="button" class="btn btn--ghost gate__btn" (click)="panel.signOut()">Cerrar sesión</button>
+      </div>
+    </div>
+  }
+
+  <!-- Could not check (network, or the database is not set up yet) -->
+  @case ('error') {
+    <div class="gate">
+      <div class="gate__card">
+        <span class="gate__mark gate__mark--muted"><app-pao-icon name="alert" [size]="22" /></span>
+        <h1 class="gate__title">No se pudo comprobar el acceso</h1>
+        <p class="gate__text">Revisa tu conexión e inténtalo de nuevo.</p>
+        @if (panel.accessError(); as detail) { <p class="gate__detail">{{ detail }}</p> }
+        <button type="button" class="btn btn--primary gate__btn" (click)="panel.retryAccess()">Reintentar</button>
+        <button type="button" class="btn btn--ghost gate__btn" (click)="panel.signOut()">Cerrar sesión</button>
+      </div>
+    </div>
+  }
+
+  <!-- The panel -->
+  @case ('granted') {
+    <div class="app" [class.app--keyboard]="keyboardOpen()" [style.--pp-dock]="keyboardOpen() ? keyboard() + 'px' : null">
+
+      <header class="top">
+        <div class="top__brand">
+          <span class="top__avatar" aria-hidden="true">P</span>
+          <div class="top__who">
+            <strong>{{ account.name }}</strong>
+            <span>{{ account.handle }}</span>
+          </div>
+        </div>
+
+        <div class="top__user">
+          <button type="button" class="top__icon-btn" (click)="panel.signOut()"
+                  aria-label="Cerrar sesión" [title]="'Cerrar sesión (' + (panel.userEmail() ?? '') + ')'">
+            <app-pao-icon name="logout" [size]="20" />
+          </button>
+        </div>
+
+        <div class="top__status">
+          <button type="button" class="status" [class]="'status status--' + chip().level" aria-haspopup="dialog"
+                  [attr.aria-label]="chip().text + '. Ver el estado'" (click)="healthOpen.set(true)">
+            <span class="status__dot"></span>
+            <span class="status__text">{{ chip().text }}</span>
+            <app-pao-icon name="chevron-down" [size]="14" />
+          </button>
+
+          @if (!panel.stopAll()) {
+            <button type="button" class="btn btn--danger top__stop" (click)="stopAll()"
+                    [disabled]="panel.stopState() === 'stopping'">
+              <app-pao-icon name="stop" [size]="18" />
+              {{ panel.stopState() === 'stopping' ? 'Parando…' : 'Parar todo' }}
+            </button>
+          }
+        </div>
+      </header>
+
+      <nav class="nav" aria-label="Secciones del panel">
+        @for (tab of tabs; track tab.path) {
+          <a class="nav__item" [routerLink]="tab.path" routerLinkActive="nav__item--active">
+            <span class="nav__icon">
+              <app-pao-icon [name]="tab.icon" [size]="22" />
+              @if (badge(tab.path); as n) { <span class="count-badge nav__badge">{{ n }}</span> }
+            </span>
+            <span class="nav__label">{{ tab.label }}</span>
+          </a>
+        }
+      </nav>
+
+      <main class="main">
+        @if (panel.stopAll()) {
+          <section class="banner banner--stop" role="alert">
+            <app-pao-icon name="stop" [size]="22" />
+            <div class="banner__text">
+              <strong>Todo está parado</strong>
+              <span>Claude no publica, no invita ni corre trabajos hasta que reanudes.</span>
+            </div>
+            <button type="button" class="btn btn--primary banner__btn" (click)="resumeAll()"
+                    [disabled]="panel.stopState() === 'resuming'">
+              {{ panel.stopState() === 'resuming' ? 'Reanudando…' : 'Reanudar todo' }}
+            </button>
+          </section>
+        }
+
+        @if (panel.syncError()) {
+          <section class="banner banner--warn" role="status">
+            <app-pao-icon name="alert" [size]="20" />
+            <div class="banner__text"><span>No se pudo actualizar. Seguimos intentando solos.</span></div>
+          </section>
+        }
+
+        @for (alert of panel.alerts(); track $index) {
+          <section [class]="'banner banner--' + (alert.level ?? 'info')" role="status">
+            <app-pao-icon [name]="alert.level === 'info' || !alert.level ? 'info' : 'alert'" [size]="20" />
+            <div class="banner__text">
+              <span>{{ alert.text }}</span>
+              @if (since(alert); as when) { <em>{{ when }}</em> }
+            </div>
+            <button type="button" class="banner__close" (click)="panel.dismissAlert(alert)" aria-label="Quitar aviso">
+              <app-pao-icon name="x" [size]="18" />
+            </button>
+          </section>
+        }
+
+        <router-outlet />
+      </main>
+
+      <app-pao-sheet [open]="healthOpen()" title="Estado" (closed)="healthOpen.set(false)">
+        @if (healthOpen()) { <app-pao-health-card flat (asked)="healthOpen.set(false)" /> }
+      </app-pao-sheet>
+    </div>
+  }
+}
+
+<app-toast-host />
+<app-confirm-host />

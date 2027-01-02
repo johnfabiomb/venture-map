@@ -1,0 +1,67 @@
+@use '../pao-panel.shared' as pp;
+
+:host { display: block; }
+
+.hc {
+  @include pp.card;
+
+  // Inside the sheet: the sheet is the frame.
+  &--flat { padding: 0; border: 0; border-radius: 0; background: none; }
+  &--flat .hc__head { margin-bottom: 4px; }
+}
+
+.hc__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.hc__title { @include pp.screen-title; }
+
+.hc__sum {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.dot { @include pp.dot; }
+
+.hc__list { list-style: none; margin: 0; padding: 0; }
+
+.hc__row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  align-items: start;
+  padding: 10px 0;
+  border-top: 1px solid var(--color-border);
+
+  &:first-child { border-top: 0; }
+  &--stale { opacity: 0.65; }
+  .dot { margin-top: 5px; }
+}
+
+.hc__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+
+  strong { font-size: 14px; color: var(--color-text-base); }
+  span { color: var(--color-text-secondary); }
+  em { font-style: normal; font-size: 12px; color: var(--color-text-muted); }
+}
+
+.hc__ask {
+  grid-column: 2;
+  justify-self: start;
+  @include pp.touch-btn;
+}

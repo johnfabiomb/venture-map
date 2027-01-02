@@ -1,0 +1,77 @@
+<app-pao-screen-head title="Chat con Claude" sub="Los mismos chats de la app del Mac." reload="state">
+  <button type="button" class="btn btn--primary head__new" [attr.aria-expanded]="creating()" (click)="toggleCreating()">
+    <app-pao-icon [name]="creating() ? 'x' : 'plus'" [size]="18" />
+    {{ creating() ? 'Cerrar' : 'Nuevo' }}
+  </button>
+</app-pao-screen-head>
+
+@if (creating()) {
+  <form class="new" (ngSubmit)="create()">
+    <label class="new__field">
+      <span>Nombre del chat</span>
+      <input class="new__input" name="chatName" type="text" autocomplete="off" placeholder="Por ejemplo: Ideas de enero"
+             [ngModel]="name()" (ngModelChange)="name.set($event)" />
+      @if (nameLeft() < 15) {
+        <span class="new__count" [class.new__count--over]="nameLeft() < 0" role="status">
+          {{ nameLeft() < 0 ? 'Sobran ' + (0 - nameLeft()) + ' caracteres' : 'Quedan ' + nameLeft() + ' caracteres' }}
+        </span>
+      }
+    </label>
+    <label class="new__field">
+      <span>Primer mensaje</span>
+      <textarea appAutosize rows="3" class="new__input" name="chatText" placeholder="¿Qué quieres decirle a Claude?"
+                [ngModel]="text()" (ngModelChange)="text.set($event)"></textarea>
+      @if (textLeft() < 400) {
+        <span class="new__count" [class.new__count--over]="textLeft() < 0" role="status">
+          {{ textLeft() < 0 ? 'Sobran ' + (0 - textLeft()) + ' caracteres' : 'Quedan ' + textLeft() + ' caracteres' }}
+        </span>
+      }
+    </label>
+    <button type="submit" class="btn btn--primary new__send" [disabled]="!canCreate()">
+      {{ sending() ? 'Creando…' : 'Crear chat' }}
+    </button>
+  </form>
+}
+
+@for (c of panel.newChatCommands(); track c.id) {
+  <div class="pending">
+    <strong>{{ pendingName(c) }}</strong>
+    <app-pao-command-status [command]="c" />
+  </div>
+}
+
+<ul class="chats">
+  @for (c of panel.chatSummaries(); track c.param) {
+    <li>
+      <a class="chat" [routerLink]="c.param" [class.chat--unread]="c.unread">
+        <span class="chat__avatar" [class.chat__avatar--main]="c.isMain" aria-hidden="true">
+          @if (c.isMain) { <app-pao-icon name="sparkle" [size]="22" /> } @else { {{ initial(c.name) }} }
+        </span>
+        <span class="chat__body">
+          <span class="chat__top">
+            <strong class="chat__name">{{ c.name }}</strong>
+            <span class="chat__time">{{ when(c.at) }}</span>
+          </span>
+          <span class="chat__preview">{{ c.preview }}</span>
+        </span>
+        @if (c.unread) { <span class="chat__dot" aria-label="Mensajes nuevos"></span> }
+        <app-pao-icon class="chat__go" name="chevron-right" [size]="18" />
+      </a>
+    </li>
+  }
+</ul>
+
+<section class="extra">
+  <button type="button" class="btn btn--ghost extra__btn" (click)="giveFeedback()">
+    <app-pao-icon name="comment" [size]="18" /> Feedback sobre el panel
+  </button>
+
+  @if (learned().length) {
+    <details class="learned">
+      <summary>Lo que Claude ha aprendido ({{ learned().length }})</summary>
+      <ul>
+        @for (item of learned(); track $index) { <li class="text-multiline">{{ item }}</li> }
+      </ul>
+    </details>
+  }
+</section>

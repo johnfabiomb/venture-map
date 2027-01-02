@@ -1,0 +1,165 @@
+@use '../../pao-panel.shared' as pp;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.th__head { display: flex; align-items: center; gap: 6px; }
+
+.th__back {
+  width: 44px;
+  height: 44px;
+  margin-left: -10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--color-text-base);
+
+  &:hover { background: var(--color-bg-muted); }
+}
+
+.th__who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.th__title { @include pp.screen-title; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.th__sub { font-size: 12.5px; color: var(--color-text-muted); }
+
+.note {
+  @include pp.empty-state;
+  .btn { @include pp.touch-btn; }
+}
+
+// ── Messages ───────────────────────────────────────────────────────────────────
+
+.msgs { display: flex; flex-direction: column; gap: 12px; }
+
+.row { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; max-width: 100%; }
+.row--user { align-items: flex-end; }
+
+.row__who { padding: 0 6px; font-size: 12px; font-weight: 600; color: var(--color-text-muted); }
+
+.row__meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px;
+  font-size: 11.5px;
+  color: var(--color-text-muted);
+}
+
+.bubble {
+  max-width: min(88%, 620px);
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 16px 16px 4px 16px;
+  background: var(--color-bg-muted);
+  color: var(--color-text-base);
+
+  &--claude {
+    border-radius: 16px 16px 16px 4px;
+    background: var(--color-bg);
+  }
+
+  // What this person typed: the brand colour.
+  &--mine {
+    border-color: var(--color-primary);
+    background: var(--color-primary);
+    color: var(--color-charcoal);
+  }
+}
+
+.bubble__quote {
+  margin: 0 0 6px;
+  padding: 4px 8px;
+  border-left: 3px solid var(--color-border);
+  border-radius: 2px;
+  background: var(--color-bg-light);
+  color: var(--color-text-muted);
+  font-size: 12.5px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.bubble--typing {
+  display: flex;
+  gap: 5px;
+  padding: 14px 16px;
+
+  i {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--color-text-light);
+    animation: typing 1.2s ease-in-out infinite;
+
+    &:nth-child(2) { animation-delay: 0.15s; }
+    &:nth-child(3) { animation-delay: 0.3s; }
+  }
+}
+
+@keyframes typing { 0%, 60%, 100% { transform: translateY(0); opacity: 0.4; } 30% { transform: translateY(-4px); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .bubble--typing i { animation: none; } }
+
+// Delivery ticks under the panel's own messages
+
+.ticks {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-muted);
+
+  &--seen, &--working { color: var(--color-info); }
+  &--answered { color: var(--color-success); }
+  &--failed { color: var(--color-danger); }
+}
+
+.ticks__icons { display: inline-flex; }
+.ticks__second { margin-left: -8px; }
+
+.end { display: block; height: 1px; scroll-margin-bottom: calc(var(--pp-dock, 0px) + 96px); }
+
+// ── The box: stays on screen, above the tab bar, and above the phone keyboard ───────
+
+.composer {
+  position: sticky;
+  bottom: var(--pp-dock, 0px);
+  z-index: 25;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 0 -14px;
+  padding: 10px 14px;
+  background: var(--color-bg-light);
+  border-top: 1px solid var(--color-border);
+
+  @media (min-width: 960px) { margin: 0; padding: 12px 0; }
+}
+
+.composer__field { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+
+.composer__box { @include pp.textarea(44px, 160px, 22px, 10px 16px); }
+
+.composer__count { padding: 0 8px; font-size: 11.5px; color: var(--color-text-muted); &--over { color: var(--color-danger); font-weight: 600; } }
+
+.composer__send {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: var(--color-charcoal);
+  cursor: pointer;
+  transition: opacity var(--transition), filter var(--transition);
+
+  &:hover:not(:disabled) { filter: brightness(0.94); }
+  &:disabled { opacity: 0.4; cursor: default; }
+}

@@ -1,0 +1,57 @@
+<app-pao-screen-head title="Trabajos" reload="state"
+                     sub="Las tareas que Claude hace solo en el Mac. Puedes pausarlas o correrlas ahora." />
+
+<app-pao-health-card />
+
+@if (!panel.loaded()) {
+  <app-pao-empty mode="loading" />
+} @else if (panel.state() === null) {
+  <app-pao-empty mode="waiting" />
+} @else if (jobs().length === 0) {
+  <app-pao-empty icon="clock" title="No hay trabajos todavía" text="Cuando el Mac envíe la lista de trabajos, aparecerá aquí." />
+}
+
+<div class="list">
+  @for (job of jobs(); track job.id) {
+    <article class="job" [class.job--paused]="job.paused">
+      <header class="job__head">
+        <span class="dot" [class]="'dot dot--' + level(job)" [class.dot--running]="stateOf(job) === 'running' && !job.paused"></span>
+        <h2 class="job__name">{{ job.name ?? job.id }}</h2>
+        <span class="job__state">{{ job.paused ? 'Pausado' : stateLabel(job) }}</span>
+      </header>
+
+      @if (job.what) { <p class="job__what">{{ job.what }}</p> }
+
+      <dl class="job__facts">
+        @if (job.schedule) {
+          <div><dt>Cuándo corre</dt><dd>{{ job.schedule }}</dd></div>
+        }
+        <div>
+          <dt>Última vez</dt>
+          <dd>
+            {{ lastRun(job) }}
+            @if (job.last_result) { <span class="job__result">{{ job.last_result }}</span> }
+          </dd>
+        </div>
+        @if (job.next_run && !job.paused) {
+          <div><dt>Próxima vez</dt><dd>{{ nextRun(job) }}</dd></div>
+        }
+      </dl>
+
+      <app-pao-command-status [command]="panel.latestCommand('job', job.id)" />
+
+      <div class="job__actions">
+        <button type="button" class="btn btn--ghost" [disabled]="busy(job)" (click)="togglePause(job)">
+          <app-pao-icon [name]="job.paused ? 'play' : 'pause'" [size]="18" />
+          {{ job.paused ? 'Reanudar' : 'Pausar' }}
+        </button>
+        <button type="button" class="btn btn--ghost" [disabled]="busy(job) || panel.stopAll()" (click)="runNow(job)">
+          <app-pao-icon name="run" [size]="18" /> Correr ahora
+        </button>
+      </div>
+      @if (panel.stopAll()) {
+        <p class="job__hint">Todo está parado: reanuda para poder correr trabajos.</p>
+      }
+    </article>
+  }
+</div>

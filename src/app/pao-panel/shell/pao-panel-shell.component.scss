@@ -1,0 +1,358 @@
+@use '../pao-panel.shared' as pp;
+
+:host { display: block; }
+
+// ── Sign-in, no access, error ──────────────────────────────────────────────
+
+.gate {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  box-sizing: border-box;
+  background: var(--color-bg-light);
+  font-family: pp.$pp-font;
+}
+
+.gate__card {
+  @include pp.card(28px 24px);
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: center;
+  box-shadow: var(--shadow-md);
+}
+
+.gate__mark {
+  width: 48px;
+  height: 48px;
+  margin: 0 auto;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-primary);
+  color: var(--color-charcoal);
+  font-size: 20px;
+  font-weight: 800;
+
+  &--muted { background: var(--color-bg-muted); color: var(--color-text-muted); }
+}
+
+.gate__title { margin: 0; font-size: 21px; font-weight: 700; color: var(--color-text-base); }
+.gate__text { margin: 0; font-size: 14px; line-height: 1.5; color: var(--color-text-secondary); }
+.gate__detail { margin: 0; font-size: 12px; color: var(--color-text-muted); overflow-wrap: anywhere; }
+
+.gate__btn { @include pp.touch-btn; width: 100%; }
+
+.gate__divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--color-text-light);
+
+  &::before, &::after { content: ''; flex: 1; height: 1px; background: var(--color-border); }
+}
+
+.gate__form { display: flex; flex-direction: column; gap: 10px; }
+
+.gate__input {
+  @include pp.textarea(44px);
+}
+
+.gate__sent {
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-success-border);
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.spinner {
+  width: 32px;
+  height: 32px;
+  border: 2.5px solid var(--color-border);
+  border-top-color: var(--color-primary);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2s; } }
+
+// ── The panel frame ───────────────────────────────────────────────────────
+// Phone: header on top, screen, tab bar fixed to the bottom.
+// Desktop (960px+): one header row, side nav on the left, screen on the right.
+
+.app {
+  --pp-tabbar-h: 60px;
+  --pp-top-h: 68px;
+  --pp-nav-w: 0px;
+  // How far up from the bottom of the screen the chat box sits: above the tab bar, or above
+  // the keyboard when it is open (the shell overrides this inline then).
+  --pp-dock: calc(var(--pp-tabbar-h) + env(safe-area-inset-bottom, 0px));
+
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'top' 'main';
+  grid-template-rows: auto 1fr;
+  background: var(--color-bg-light);
+  color: var(--color-text-base);
+  font-family: pp.$pp-font;
+}
+
+.top {
+  grid-area: top;
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'brand user' 'status status';
+  align-items: center;
+  gap: 8px 10px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.top__brand { grid-area: brand; display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+.top__avatar {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-primary);
+  color: var(--color-charcoal);
+  font-weight: 800;
+}
+
+.top__who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+
+  strong { font-size: 15px; color: var(--color-text-base); }
+  span { font-size: 12.5px; color: var(--color-text-muted); }
+  strong, span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+.top__user { grid-area: user; display: flex; align-items: center; gap: 2px; }
+
+.top__icon-btn {
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+
+  &:hover { background: var(--color-bg-muted); }
+}
+
+.top__status { grid-area: status; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+// The Mac chip: a button that opens the health sheet. Colour = the worst light in the list.
+.status {
+  --pill-py: 7px;
+  --pill-px: 12px;
+  --pill-fs: 13px;
+  @include pp.pill(var(--color-text-secondary), var(--color-bg-muted), transparent);
+  min-width: 0;
+  min-height: 40px;
+  line-height: 1.3;
+  text-align: left;
+  font-family: inherit;
+  white-space: normal;
+  cursor: pointer;
+
+  &--ok { @include pp.pill-success; }
+  &--warn { @include pp.pill-warning; }
+  &--bad { @include pp.pill-danger; }
+}
+
+.status__dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: currentColor; }
+.status__text { min-width: 0; }
+
+.top__stop { @include pp.touch-btn; flex: none; padding-left: 14px; padding-right: 14px; }
+
+// Tab bar (phone) / side nav (desktop)
+
+.nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  height: calc(var(--pp-tabbar-h) + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--color-bg);
+  border-top: 1px solid var(--color-border);
+}
+
+// The keyboard covers the bottom of the screen; the tab bar would float over what is typed.
+.app--keyboard .nav { display: none; }
+
+.nav__item {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--color-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+
+  &:hover { color: var(--color-text-base); }
+  &--active { color: var(--color-text-base); }
+  &--active .nav__icon { background: var(--color-primary-shadow); }
+}
+
+.nav__icon {
+  position: relative;
+  display: inline-flex;
+  padding: 4px 18px;
+  border-radius: 999px;
+  transition: background var(--transition);
+}
+
+.nav__badge { position: absolute; top: -4px; right: 4px; }
+
+// What the tab bar shows for the screen under it
+
+.main {
+  grid-area: main;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 1040px;
+  min-width: 0;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 14px 14px calc(var(--pp-dock) + 24px);
+}
+
+// Banners: stop-all, sync problem, alerts from the Mac
+
+.banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-info-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-info-bg);
+  color: var(--color-info);
+  font-size: 14px;
+  line-height: 1.4;
+
+  &--warn { background: var(--color-warning-bg); border-color: var(--color-warning-border); color: var(--color-warning); }
+  &--urgent, &--stop { background: var(--color-danger-bg); border-color: var(--color-danger-border); color: var(--color-danger-dark); }
+  &--stop { flex-wrap: wrap; align-items: center; }
+}
+
+.banner__text {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+
+  strong { font-size: 15px; }
+  em { font-style: normal; font-size: 12px; opacity: 0.8; }
+}
+
+.banner__btn { @include pp.touch-btn; flex: none; }
+
+.banner__close {
+  width: 36px;
+  height: 36px;
+  margin: -6px -8px -6px 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+
+  &:hover { background: rgba(0, 0, 0, 0.06); }
+}
+
+@media (min-width: 960px) {
+  .app {
+    --pp-dock: 0px;
+    --pp-nav-w: 232px;
+    grid-template-columns: var(--pp-nav-w) minmax(0, 1fr);
+    grid-template-areas: 'top top' 'nav main';
+  }
+
+  .top {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'brand status user';
+    height: var(--pp-top-h);
+    box-sizing: border-box;
+    padding: 0 24px;
+    gap: 16px;
+  }
+
+  .top__status { justify-content: flex-end; }
+  .status { white-space: nowrap; }
+
+  .nav {
+    grid-area: nav;
+    position: sticky;
+    top: var(--pp-top-h);
+    align-self: start;
+    z-index: 20;
+    flex-direction: column;
+    gap: 4px;
+    height: calc(100dvh - var(--pp-top-h));
+    padding: 16px 12px;
+    border-top: 0;
+    border-right: 1px solid var(--color-border);
+  }
+
+  .nav__item {
+    flex: none;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 6px 12px;
+    border-radius: var(--radius-md);
+    font-size: 14px;
+
+    &:hover { background: var(--color-bg-muted); }
+    &--active { background: var(--color-primary-shadow); }
+    &--active .nav__icon { background: none; }
+  }
+
+  .nav__icon { padding: 4px 0; }
+  .nav__badge { top: -4px; right: -14px; }
+
+  .main { padding: 20px 28px 48px; }
+}

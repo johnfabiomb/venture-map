@@ -140,17 +140,22 @@ export class BookingsAuthService {
     return this._initPromise;
   }
 
-  async signInWithGoogle(): Promise<void> {
+  /**
+   * `returnPath` is where the browser lands after Google. It defaults to the studio; other
+   * private pages that reuse this login (the Pao panel) pass their own, or a sign-in there
+   * would end on /bookings. It must also be in Supabase Auth's redirect allow-list.
+   */
+  async signInWithGoogle(returnPath = '/bookings'): Promise<void> {
     await bookingsDb.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: `${window.location.origin}/bookings` },
+      options: { redirectTo: `${window.location.origin}${returnPath}` },
     });
   }
 
-  async signIn(email: string): Promise<void> {
+  async signIn(email: string, returnPath = '/bookings'): Promise<void> {
     await bookingsDb.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: `${window.location.origin}/bookings` },
+      options: { emailRedirectTo: `${window.location.origin}${returnPath}` },
     });
   }
 

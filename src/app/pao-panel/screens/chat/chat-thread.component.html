@@ -1,0 +1,79 @@
+<header class="th__head">
+  <a class="th__back" [routerLink]="listLink" aria-label="Volver a los chats">
+    <app-pao-icon name="arrow-left" [size]="22" />
+  </a>
+  <div class="th__who">
+    <h1 class="th__title">{{ title() }}</h1>
+    <span class="th__sub">Claude responde aquí y en la app del Mac</span>
+  </div>
+  <app-pao-reload target="state" />
+</header>
+
+@if (!panel.loaded()) {
+  <div class="note" role="status">Cargando…</div>
+} @else if (!thread()) {
+  <div class="note">
+    <strong>No encontramos este chat</strong>
+    <p>Puede que se haya borrado o que todavía no haya llegado desde el Mac.</p>
+    <a class="btn btn--ghost" [routerLink]="listLink">Ver todos los chats</a>
+  </div>
+} @else {
+  <div class="msgs" aria-live="polite">
+
+    @if (items().length === 0) {
+      <div class="note">
+        <strong>Todavía no hay mensajes</strong>
+        <p>Escríbele a Claude abajo. Él lo recibe en el Mac y te responde aquí.</p>
+      </div>
+    }
+
+    @for (it of items(); track it.key) {
+      <div class="row" [class.row--user]="it.side === 'user'">
+        @if (it.label && it.side === 'user') { <span class="row__who">{{ it.mine ? 'Tú' : it.label }}</span> }
+
+        <div class="bubble" [class.bubble--claude]="it.side === 'claude'" [class.bubble--mine]="it.mine">
+          @if (it.quote) { <blockquote class="bubble__quote">{{ it.quote }}</blockquote> }
+          <app-pao-md [text]="it.text" />
+        </div>
+
+        <div class="row__meta">
+          @if (stamp(it)) { <span>{{ stamp(it) }}</span> }
+          @if (it.status) {
+            <span class="ticks" [class]="'ticks ticks--' + it.status">
+              <span class="ticks__icons">
+                <app-pao-icon name="check" [size]="14" />
+                @if (ticks(it) === 2) { <app-pao-icon class="ticks__second" name="check" [size]="14" /> }
+              </span>
+              {{ statusLabel(it) }}
+            </span>
+          }
+        </div>
+      </div>
+    }
+
+    @if (working()) {
+      <div class="row" role="status">
+        <div class="bubble bubble--claude bubble--typing" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="row__meta"><span>Claude está trabajando en tu mensaje…</span></div>
+      </div>
+    }
+
+    <span #end class="end" aria-hidden="true"></span>
+  </div>
+
+  <form class="composer" (ngSubmit)="send()">
+    <div class="composer__field">
+      <textarea appAutosize rows="1" class="composer__box" name="message" aria-label="Mensaje para Claude"
+                placeholder="Escríbele a Claude…"
+                [ngModel]="draft()" (ngModelChange)="setDraft($event)" (keydown.enter)="onEnter($event)"></textarea>
+      @if (left() < 400) {
+        <span class="composer__count" [class.composer__count--over]="left() < 0" role="status">
+          {{ left() < 0 ? 'Sobran ' + (0 - left()) + ' caracteres' : 'Quedan ' + left() + ' caracteres' }}
+        </span>
+      }
+    </div>
+    <button type="submit" class="composer__send" [disabled]="!canSend()" aria-label="Enviar mensaje">
+      <app-pao-icon name="send" [size]="22" />
+    </button>
+  </form>
+}

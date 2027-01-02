@@ -1,0 +1,307 @@
+@use '../../pao-panel.shared' as pp;
+
+:host { display: flex; flex-direction: column; gap: 12px; }
+
+.tabs {
+  display: flex;
+  gap: 8px;
+
+  .chip { min-height: 40px; padding: 6px 16px; font-size: 13.5px; }
+}
+
+.note { margin: 0; font-size: 13.5px; color: var(--color-text-muted); }
+
+.list { @include pp.card-grid(420px); }
+
+// ── A comment card ──────────────────────────────────────────────────────────
+
+.cm {
+  @include pp.card;
+  --cm-accent: transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  box-shadow: inset 4px 0 0 var(--cm-accent);
+
+  // What needs a person carries a coloured edge; what is already moving is quieter.
+  &--personal { --cm-accent: var(--color-primary); }
+  &--failed { --cm-accent: var(--color-danger); }
+  &--answered_elsewhere { --cm-accent: var(--color-warning); }
+  &--queued, &--sending, &--self { background: var(--color-bg-light); }
+  &--history { gap: 8px; }
+}
+
+.cm--skeleton { gap: 12px; padding-top: 16px; padding-bottom: 16px; }
+
+.skel {
+  @include pp.skeleton;
+
+  &--short { width: 45%; }
+  &--box { @include pp.skeleton(64px, var(--radius-md)); }
+  &--btn { @include pp.skeleton(44px, var(--radius-md)); }
+}
+
+.cm__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--color-text-secondary);
+}
+
+.cm__author {
+  min-width: 0;
+  color: var(--color-text-base);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-decoration-color: var(--color-border);
+  text-underline-offset: 3px;
+
+  &:hover { text-decoration-color: var(--color-text-muted); }
+  &--plain { text-decoration: none; }
+}
+
+.cm__time { margin-left: auto; flex: none; font-size: 12px; color: var(--color-text-muted); white-space: nowrap; }
+.cm__time--seen { font-style: italic; }
+
+.cm__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.tag {
+  --pill-py: 2px;
+  --pill-px: 9px;
+  --pill-fs: 11.5px;
+
+  &--attention { @include pp.tone-pill(attention); }
+  &--progress { @include pp.tone-pill(progress); }
+  &--wait, &--muted, &--thread { @include pp.tone-pill(muted); }
+  &--warning { @include pp.tone-pill(warning); }
+  &--danger { @include pp.tone-pill(danger); }
+  &--success { @include pp.tone-pill(success); }
+  &--info { @include pp.tone-pill(info); }
+
+  // Something is happening right now: the dot breathes.
+  &--pulse::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: tag-pulse 1.3s ease-in-out infinite;
+  }
+}
+
+@keyframes tag-pulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .tag--pulse::before { animation: none; } }
+
+.cm__text {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.45;
+  color: var(--color-text-base);
+  overflow-wrap: anywhere;
+
+  &--empty { font-size: 13.5px; font-style: italic; color: var(--color-text-muted); }
+}
+
+.cm__thread {
+  font-size: 13.5px;
+  color: var(--color-text-secondary);
+
+  summary { min-height: 32px; display: flex; align-items: center; cursor: pointer; font-weight: 600; color: var(--color-info); }
+  p { margin: 6px 0 0; padding-left: 10px; border-left: 2px solid var(--color-border); overflow-wrap: anywhere; }
+}
+
+// The video it was said on: what it is, and the two ways to look closer.
+.cm__post {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-light);
+}
+
+.cm__caption {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+  // The text is cut by the browser, at the end of a line: it can never split an emoji.
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cm__links { display: flex; flex-wrap: wrap; gap: 0 16px; }
+
+.cm__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--color-info);
+  text-decoration: none;
+  cursor: pointer;
+
+  &:hover { text-decoration: underline; }
+}
+
+.cm__why { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--color-text-muted); overflow-wrap: anywhere; }
+
+.cm__note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+
+  &--bad { padding: 8px 10px; border-radius: var(--radius-md); background: var(--color-danger-bg); color: var(--color-danger-dark); }
+}
+
+.cm__warn {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.cm__self { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--color-text-secondary); }
+
+.cm__final {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-light);
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--color-text-base);
+  overflow-wrap: anywhere;
+
+  strong { @include pp.eyebrow; margin: 0; }
+}
+
+// ── The reply box: one box, two tabs ──────────────────────────────────────────
+
+.rb { display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+
+.rb__bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+// Segmented control: two halves of one rounded track.
+.seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--color-bg-muted);
+}
+
+.seg__btn {
+  min-height: 34px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+
+  &--on { background: var(--color-bg); color: var(--color-text-base); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14); }
+  &:disabled { cursor: default; }
+  &:disabled:not(.seg__btn--on) { opacity: 0.6; }
+}
+
+.rb__restore {
+  min-height: 34px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--color-info);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover { text-decoration: underline; }
+}
+
+.rb__box {
+  @include pp.textarea(64px);
+
+  &--locked { background: var(--color-bg-light); color: var(--color-text-secondary); }
+}
+
+.rb__wait {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 64px;
+  padding: 12px;
+  border: 1.5px dashed var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.rb__waittext { font-size: 12.5px; color: var(--color-text-muted); }
+
+// Publicar on its own row; the two quieter choices side by side under it.
+.cm__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+
+  .btn { @include pp.touch-btn; text-align: center; line-height: 1.25; }
+}
+
+.cm__publish { grid-column: 1 / -1; }
+.cm__back { @include pp.touch-btn; }
+
+// ── The confirmation sheet ────────────────────────────────────────────────────
+
+.cf { display: flex; flex-direction: column; gap: 14px; }
+
+.cf__where { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 14.5px; color: var(--color-text-secondary); overflow-wrap: anywhere; strong { color: var(--color-text-base); } }
+
+.cf__block { display: flex; flex-direction: column; gap: 4px; }
+.cf__label { @include pp.eyebrow; margin: 0; }
+
+.cf__original { margin: 0; font-size: 13.5px; line-height: 1.4; color: var(--color-text-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+// The exact text, large, spaces and line breaks as typed.
+.cf__reply {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  border: 1.5px solid var(--color-primary);
+  background: var(--color-bg-light);
+  font-size: 19px;
+  line-height: 1.4;
+  color: var(--color-text-base);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cf__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  .btn { @include pp.touch-btn; }
+}

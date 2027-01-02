@@ -1,0 +1,253 @@
+<app-pao-screen-head title="Comentarios" sub="Claude deja dos opciones. Tú eliges, editas y publicas." reload="comments" />
+
+<div class="tabs" role="tablist" aria-label="Comentarios">
+  <button type="button" role="tab" class="chip" [class.active]="view() === 'pending'"
+          [attr.aria-selected]="view() === 'pending'" (click)="view.set('pending')">
+    Por aprobar ({{ panel.commentsToApprove() }})
+  </button>
+  <button type="button" role="tab" class="chip" [class.active]="view() === 'history'"
+          [attr.aria-selected]="view() === 'history'" (click)="view.set('history')">
+    Historial
+  </button>
+</div>
+
+@if (!panel.loaded()) {
+
+  <div class="list" role="status" aria-label="Cargando los comentarios">
+    @for (n of placeholders; track n) {
+      <div class="cm cm--skeleton" aria-hidden="true">
+        <span class="skel skel--line skel--short"></span>
+        <span class="skel skel--line"></span>
+        <span class="skel skel--box"></span>
+        <span class="skel skel--btn"></span>
+      </div>
+    }
+  </div>
+
+} @else if (panel.state() === null) {
+
+  <app-pao-empty mode="waiting" />
+
+} @else if (view() === 'pending') {
+
+  @if (panel.commentCards().length === 0) {
+    <app-pao-empty icon="check" title="Nada por aprobar ahora" text="Cuando llegue un comentario nuevo, aparecerá aquí." />
+  } @else if (panel.commentsToApprove() === 0) {
+    <p class="note">Nada por aprobar ahora. Esto es lo que está en camino.</p>
+  }
+
+  <div class="list">
+    @for (card of panel.commentCards(); track card.comment.id) {
+      @let c = card.comment;
+      @let chip = chipFor(card.state);
+      @let box = boxOf(card);
+
+      <article class="cm" [class]="'cm cm--' + card.state">
+
+        <header class="cm__head">
+          @if (c.platform) { <app-pao-icon [name]="c.platform" [size]="18" /> }
+          @if (safeUrl(c.profile_link); as profile) {
+            <a class="cm__author" [href]="profile" target="_blank" rel="noopener noreferrer"
+               [attr.aria-label]="'Perfil de ' + author(c) + ' (se abre aparte)'">{{ author(c) }}</a>
+          } @else {
+            <strong class="cm__author cm__author--plain">{{ author(c) }}</strong>
+          }
+          @if (written(c); as w) { <span class="cm__time" [class.cm__time--seen]="w.seen">{{ w.text }}</span> }
+        </header>
+
+        <div class="cm__chips">
+          <span class="tag" [class]="'tag tag--' + chip.tone" [class.tag--pulse]="chip.pulse">{{ chip.label }}</span>
+          @if (c.in_thread) { <span class="tag tag--thread">En un hilo</span> }
+        </div>
+
+        @if (hasText(c)) {
+          <p class="cm__text text-multiline">{{ c.text }}</p>
+        } @else {
+          <p class="cm__text cm__text--empty">Sin texto (puede ser un sticker o una imagen).</p>
+        }
+
+        @if (c.thread?.length; as count) {
+          <details class="cm__thread">
+            <summary>Ver el hilo ({{ count }})</summary>
+            @for (line of c.thread; track $index) { <p class="text-multiline">{{ line }}</p> }
+          </details>
+        }
+
+        @let where = commentLink(c);
+        @if (c.post_caption || safeUrl(c.post_link) || where || c.has_shot) {
+          <div class="cm__post">
+            @if (c.post_caption) { <p class="cm__caption">{{ c.post_caption }}</p> }
+            <div class="cm__links">
+              @if (safeUrl(c.post_link); as link) {
+                <a class="cm__link" [href]="link" target="_blank" rel="noopener noreferrer">
+                  <app-pao-icon name="external" [size]="15" /> Ver video
+                </a>
+              }
+              @if (where) {
+                <a class="cm__link" [href]="where.url" target="_blank" rel="noopener noreferrer">
+                  <app-pao-icon name="external" [size]="15" /> {{ where.label }}
+                </a>
+              }
+              @if (c.has_shot) {
+                <button type="button" class="cm__link" (click)="shotFor.set(c)">
+                  <app-pao-icon name="image" [size]="15" /> Ver captura
+                </button>
+              }
+            </div>
+          </div>
+        }
+
+        @if (c.why) { <p class="cm__why">{{ c.why }}</p> }
+        @if (c.note) { <p class="cm__note" [class.cm__note--bad]="card.state === 'failed'">{{ c.note }}</p> }
+
+        @if (card.state === 'self') {
+
+          <p class="cm__self">Tú lo respondes desde Instagram o Facebook. Esta tarjeta se irá sola cuando lo hagas.</p>
+          <app-pao-command-status [command]="showOrder(card) ? card.command : undefined" />
+          <button type="button" class="btn btn--ghost cm__back" (click)="reopen(c)">Volver a la lista</button>
+
+        } @else {
+
+          @if (card.state === 'answered_elsewhere') {
+            <p class="cm__warn">Este comentario ya tenía una respuesta por fuera. Si publicas, habrá dos.</p>
+          }
+
+          <div class="rb">
+            <div class="rb__bar">
+              <div class="seg" role="tablist" aria-label="Opciones de respuesta">
+                @for (n of tabs; track n) {
+                  <button type="button" role="tab" class="seg__btn" [class.seg__btn--on]="box.tab === n"
+                          [attr.aria-selected]="box.tab === n"
+                          [disabled]="card.state === 'generating' || isLocked(card.state)" (click)="selectTab(card, n)">
+                    Opción {{ n }}
+                  </button>
+                }
+              </div>
+              @if (edited(card, box)) {
+                <button type="button" class="rb__restore" (click)="restore(card, box.tab)">Restaurar</button>
+              }
+            </div>
+
+            @if (card.state === 'generating') {
+              <div class="rb__wait" role="status">
+                <span class="skel skel--line"></span>
+                <span class="skel skel--line skel--short"></span>
+                <span class="rb__waittext">Claude está escribiendo las opciones…</span>
+              </div>
+            } @else {
+              <textarea appAutosize rows="2" class="rb__box" lang="es" spellcheck="true"
+                        [class.rb__box--locked]="isLocked(card.state)" [readOnly]="isLocked(card.state)"
+                        [attr.aria-label]="'Tu respuesta, opción ' + box.tab" placeholder="Escribe tu respuesta"
+                        [ngModel]="box.text" (ngModelChange)="type(card, box.tab, $event)"></textarea>
+            }
+          </div>
+
+          @if (showOrder(card)) { <app-pao-command-status [command]="card.command" /> }
+
+          @if (isEditable(card.state) || card.state === 'generating') {
+            <div class="cm__actions">
+              <button type="button" class="btn btn--primary cm__publish" [disabled]="!canPublish(card, box)"
+                      (click)="publish(card, box)">
+                {{ card.state === 'answered_elsewhere' ? 'Publicar de todas formas' : 'Publicar' }}
+              </button>
+              <button type="button" class="btn btn--ghost" (click)="selfAnswer(c)">Lo respondo yo</button>
+              <button type="button" class="btn btn--ghost" (click)="skip(c)">No responder</button>
+            </div>
+          }
+
+        }
+      </article>
+    }
+  </div>
+
+} @else {
+
+  @if (history().length === 0) {
+    <app-pao-empty title="Todavía no hay historial" text="Las respuestas que se publiquen o se descarten quedarán aquí." />
+  }
+
+  <div class="list">
+    @for (h of historyShown(); track h.id) {
+      <article class="cm cm--history">
+        <header class="cm__head">
+          @if (h.platform) { <app-pao-icon [name]="h.platform" [size]="18" /> }
+          @if (safeUrl(h.profile_link); as profile) {
+            <a class="cm__author" [href]="profile" target="_blank" rel="noopener noreferrer"
+               [attr.aria-label]="'Perfil de ' + author(h) + ' (se abre aparte)'">{{ author(h) }}</a>
+          } @else {
+            <strong class="cm__author cm__author--plain">{{ author(h) }}</strong>
+          }
+          @if (doneWhen(h); as when) { <span class="cm__time">{{ when }}</span> }
+        </header>
+
+        @if (chipOfHistory(h); as chip) {
+          <div class="cm__chips"><span class="tag" [class]="'tag tag--' + chip.tone">{{ chip.label }}</span></div>
+        }
+
+        @if (hasText(h)) {
+          <p class="cm__text text-multiline">{{ h.text }}</p>
+        } @else {
+          <p class="cm__text cm__text--empty">Sin texto.</p>
+        }
+
+        @if (h.final?.trim()) {
+          <p class="cm__final"><strong>Tu respuesta</strong><span class="text-multiline">{{ h.final }}</span></p>
+        }
+
+        @if (h.post_caption || safeUrl(h.post_link)) {
+          <div class="cm__post">
+            @if (h.post_caption) { <p class="cm__caption">{{ h.post_caption }}</p> }
+            @if (safeUrl(h.post_link); as link) {
+              <div class="cm__links">
+                <a class="cm__link" [href]="link" target="_blank" rel="noopener noreferrer">
+                  <app-pao-icon name="external" [size]="15" /> Ver video
+                </a>
+              </div>
+            }
+          </div>
+        }
+      </article>
+    }
+  </div>
+
+  @if (history().length > historyShown().length) {
+    <p class="note">Se muestran los {{ historyShown().length }} más recientes.</p>
+  }
+}
+
+<!-- One last look before anything is posted -->
+<app-pao-sheet [open]="confirming() !== null" title="¿Publicar esta respuesta?" (closed)="confirming.set(null)">
+  @if (confirming(); as cf) {
+    <div class="cf">
+      <p class="cf__where">
+        @if (cf.platform) { <app-pao-icon [name]="cf.platform" [size]="20" /> }
+        <span><strong>{{ cf.author }}</strong> en {{ platformName(cf.platform) }}</span>
+      </p>
+
+      @if (cf.original.trim()) {
+        <div class="cf__block">
+          <span class="cf__label">Su comentario</span>
+          <p class="cf__original">{{ cf.original }}</p>
+        </div>
+      }
+
+      <div class="cf__block">
+        <span class="cf__label">Se va a publicar exactamente esto</span>
+        <p class="cf__reply">{{ cf.text }}</p>
+      </div>
+
+      @if (cf.force) {
+        <p class="cm__warn">Este comentario ya tenía una respuesta. Si publicas, habrá dos.</p>
+      }
+
+      <div class="cf__actions">
+        <button type="button" class="btn btn--primary" [disabled]="publishing()" (click)="confirmPublish()">
+          {{ publishing() ? 'Enviando…' : 'Sí, publicar' }}
+        </button>
+        <button type="button" class="btn btn--ghost" [disabled]="publishing()" (click)="confirming.set(null)">Cancelar</button>
+      </div>
+    </div>
+  }
+</app-pao-sheet>
+
+<app-pao-shot-viewer [comment]="shotFor()" (closed)="shotFor.set(null)" />

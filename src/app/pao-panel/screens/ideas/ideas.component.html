@@ -1,0 +1,101 @@
+<app-pao-screen-head title="Ideas" reload="daily"
+                     sub="Lo que Claude propone grabar o publicar. Dile qué te gusta y qué no." />
+
+<div class="filters" role="tablist" aria-label="Filtrar ideas">
+  @for (f of filters; track f.value) {
+    <button type="button" role="tab" class="chip" [class.active]="filter() === f.value"
+            [attr.aria-selected]="filter() === f.value" (click)="filter.set(f.value)">
+      {{ f.label }} ({{ counts()[f.value] }})
+    </button>
+  }
+</div>
+
+@if (!panel.loaded()) {
+  <app-pao-empty mode="loading" />
+} @else if (panel.state() === null) {
+  <app-pao-empty mode="waiting" />
+} @else if (ideas().length === 0) {
+  <app-pao-empty icon="bulb" [title]="filter() === 'all' ? 'Todavía no hay ideas' : 'No hay ideas en esta lista'"
+                 [text]="filter() === 'all' ? 'Cuando Claude tenga una idea nueva, la verás aquí.' : 'Prueba con otro filtro.'" />
+}
+
+<div class="list">
+  @for (i of ideas(); track i.id) {
+    <article class="idea">
+      <header class="idea__head">
+        <span class="idea__date">{{ date(i) }}</span>
+        <span class="idea__status" [class]="'idea__status idea__status--' + statusOf(i)">{{ statusLabel(i) }}</span>
+      </header>
+
+      <h2 class="idea__title">{{ i.title }}</h2>
+
+      @if (i.hook) {
+        <div class="idea__block idea__block--hook">
+          <span class="idea__label">Gancho</span>
+          <p class="text-multiline">{{ i.hook }}</p>
+        </div>
+      }
+      @if (i.why) {
+        <div class="idea__block">
+          <span class="idea__label">Por qué</span>
+          <p class="text-multiline">{{ i.why }}</p>
+        </div>
+      }
+      @if (i.how) {
+        <div class="idea__block">
+          <span class="idea__label">Cómo hacerlo</span>
+          <p class="text-multiline">{{ i.how }}</p>
+        </div>
+      }
+
+      @if (i.references?.length) {
+        <div class="idea__block">
+          <span class="idea__label">Referencias</span>
+          <ul class="idea__refs">
+            @for (r of i.references; track $index) {
+              @if (safeUrl(r.url); as url) {
+                <li>
+                  <a [href]="url" target="_blank" rel="noopener noreferrer">
+                    <app-pao-icon name="external" [size]="15" /> {{ refLabel(url, r.label) }}
+                  </a>
+                </li>
+              }
+            }
+          </ul>
+        </div>
+      }
+
+      @if (i.feedback) {
+        <p class="idea__feedback"><strong>Tu opinión:</strong> {{ i.feedback }}</p>
+      }
+
+      <app-pao-command-status [command]="panel.latestCommand('idea', i.id)" />
+
+      @if (voting(); as v) {
+        @if (v.id === i.id) {
+          <div class="vote-box">
+            <label class="vote-box__label" [for]="'reason-' + i.id">
+              {{ v.vote === 'up' ? 'Qué te gustó (opcional)' : 'Qué no te gustó (opcional)' }}
+            </label>
+            <textarea appAutosize rows="2" class="vote-box__input" [id]="'reason-' + i.id"
+                      placeholder="Escribe una razón corta"
+                      [ngModel]="reason()" (ngModelChange)="reason.set($event)"></textarea>
+            <div class="vote-box__actions">
+              <button type="button" class="btn btn--primary" (click)="sendVote(i)">Enviar</button>
+              <button type="button" class="btn btn--ghost" (click)="cancelVote()">Cancelar</button>
+            </div>
+          </div>
+        }
+      }
+
+      <div class="idea__votes">
+        <button type="button" class="btn btn--ghost" (click)="openVote(i, 'up')">
+          <app-pao-icon name="thumb-up" [size]="18" /> Me gusta
+        </button>
+        <button type="button" class="btn btn--ghost" (click)="openVote(i, 'down')">
+          <app-pao-icon name="thumb-down" [size]="18" /> No me gusta
+        </button>
+      </div>
+    </article>
+  }
+</div>

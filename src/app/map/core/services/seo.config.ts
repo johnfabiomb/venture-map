@@ -5,6 +5,7 @@
 // these tags in their HTML; every other route gets them only after Angular starts.
 import { locations } from '@assets/locations.json';
 import type { TopPlacesYear } from '@map/pages/top-places/top-places.year';
+import { PAO_PANEL_PATH } from '../../../pao-panel/pao-panel.config';
 
 export const BASE_URL = 'https://johnfabiomb.com';
 /** How many places the map shows, for the texts that quote it. */
@@ -23,7 +24,8 @@ export interface SeoConfig {
 
 export type SeoPage =
   | 'map' | 'list' | 'deals' | 'events' | 'pay' | 'plan' | 'admin'
-  | 'privacy' | 'cookies' | 'about' | 'contact' | 'groups' | 'explorers' | 'passport' | 'wrapped' | 'together' | 'trip' | 'spot' | 'add-spot' | 'notifications' | 'me' | 'saved' | 'not-found';
+  | 'privacy' | 'cookies' | 'about' | 'contact' | 'groups' | 'explorers' | 'passport' | 'wrapped' | 'together' | 'trip' | 'spot' | 'add-spot' | 'notifications' | 'me' | 'saved' | 'not-found'
+  | 'pao-panel';
 
 // The 30 Places pages, one per year. Only the current list (top-places.year.ts) is indexed and in the sitemap; an older
 // one stays reachable for old links but asks search engines to drop it, so the two never compete for the same searches.
@@ -187,6 +189,13 @@ export const PAGE_SEO: Record<SeoPage, SeoConfig> = {
     title: 'Page Not Found | Malta Map',
     desc: 'This page does not exist. Search the Malta Map for hidden gems, caves and beaches instead.',
     url: `${BASE_URL}/malta/`,
+    noindex: true,
+  },
+  // Private client panel: reachable only by its hidden URL, never indexed, never in the sitemap.
+  'pao-panel': {
+    title: 'Panel',
+    desc: 'Private panel.',
+    url: `${BASE_URL}/${PAO_PANEL_PATH}/`,
     noindex: true,
   },
 };

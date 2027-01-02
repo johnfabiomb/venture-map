@@ -1,0 +1,172 @@
+// Shared look for the Pao panel, as mixins the panel's components @use:
+//
+//   @use '../../pao-panel.shared' as pp;     // adjust the relative path
+//   .card { @include pp.card; }
+//
+// Component styles are scoped, so a partial of plain rules would never reach a sibling
+// component; mixins are the way to share without putting panel-only classes in styles.scss.
+// Colours come from the design tokens in src/styles.scss (CSS custom properties on <body>).
+// The global .btn / .chip / .count-badge / .text-multiline classes are used as they are.
+
+$pp-font: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, sans-serif;
+
+/// A white card on the light page background.
+@mixin card($pad: 14px) {
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  padding: $pad;
+}
+
+/// The traffic-light dot. Modifiers: --ok (green), --warn (amber), --bad (red), --unknown (grey).
+@mixin dot($size: 10px) {
+  display: inline-block;
+  flex: none;
+  width: $size;
+  height: $size;
+  border-radius: 50%;
+  background: var(--color-text-light);
+
+  &--ok { background: var(--color-success); }
+  &--warn { background: var(--color-primary); }
+  &--bad { background: var(--color-danger); }
+  &--unknown { background: var(--color-text-light); }
+}
+
+/// A small rounded label. A parent can make every pill in it smaller with --pill-py, --pill-px and --pill-fs.
+@mixin pill($fg: var(--color-text-secondary), $bg: var(--color-bg-muted), $border: transparent) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--pill-py, 3px) var(--pill-px, 10px);
+  border-radius: 999px;
+  border: 1px solid $border;
+  background: $bg;
+  color: $fg;
+  font-size: var(--pill-fs, 12px);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+@mixin pill-success { @include pill(var(--color-success), var(--color-success-bg), var(--color-success-border)); }
+@mixin pill-danger { @include pill(var(--color-danger-dark), var(--color-danger-bg), var(--color-danger-border)); }
+@mixin pill-warning { @include pill(var(--color-warning), var(--color-warning-bg), var(--color-warning-border)); }
+@mixin pill-info { @include pill(var(--color-info), var(--color-info-bg), var(--color-info-border)); }
+
+/// The small status label on a card. One tone per meaning, so the same state has the same
+/// colour on every card: attention (needs a person), progress (on its way), wait (nothing to do
+/// yet), warning, danger, success, info, muted.
+@mixin tone-pill($tone) {
+  @if $tone == attention { @include pill(var(--color-charcoal), var(--color-primary-shadow), var(--color-primary)); }
+  @else if $tone == progress { @include pill-info; }
+  @else if $tone == warning { @include pill-warning; }
+  @else if $tone == danger { @include pill-danger; }
+  @else if $tone == success { @include pill-success; }
+  @else if $tone == info { @include pill-info; }
+  @else if $tone == muted { @include pill(var(--color-text-muted), var(--color-bg-light), var(--color-border)); }
+  @else { @include pill; }
+}
+
+/// A grey block that shimmers while something is loading.
+@mixin skeleton($height: 14px, $radius: 6px) {
+  display: block;
+  height: $height;
+  border-radius: $radius;
+  background: linear-gradient(90deg, var(--color-bg-muted) 25%, var(--color-bg-hover) 50%, var(--color-bg-muted) 75%);
+  background-size: 200% 100%;
+  animation: pp-shimmer 1.3s linear infinite;
+
+  @media (prefers-reduced-motion: reduce) { animation: none; }
+}
+
+@keyframes pp-shimmer { to { background-position: -200% 0; } }
+
+/// A text box. Sizes are arguments, not overrides, so callers never add declarations after
+/// the nested rules below (Sass is deprecating that order). 16px on phones so iOS does not zoom
+/// when it takes focus.
+@mixin textarea($min: 44px, $max: 260px, $radius: var(--radius-md), $pad: 10px 12px) {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: $min;
+  max-height: $max;
+  padding: $pad;
+  border: 1.5px solid var(--color-border);
+  border-radius: $radius;
+  background: var(--color-bg);
+  color: var(--color-text-base);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: left;
+  resize: none;
+
+  &:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-shadow); }
+  &::placeholder { color: var(--color-text-light); }
+  @media (max-width: 560px) { font-size: 16px; }
+}
+
+/// Phone-sized tap target for the global .btn.
+@mixin touch-btn {
+  min-height: 44px;
+  justify-content: center;
+}
+
+/// A small uppercase-free section label.
+@mixin eyebrow {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--color-text-muted);
+}
+
+/// "Nada por aprobar ahora" and friends.
+@mixin empty-state {
+  @include card(28px 18px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: 14px;
+
+  strong { color: var(--color-text-base); font-size: 15px; }
+  p { margin: 0; max-width: 34ch; }
+}
+
+/// Screens lay their cards out in one column on a phone and a grid from tablet up.
+@mixin card-grid($min: 340px) {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+
+  @media (min-width: 720px) {
+    grid-template-columns: repeat(auto-fill, minmax($min, 1fr));
+    align-items: start;
+  }
+}
+
+/// A list of cards that is always a single column (chat-like or long-form content).
+@mixin card-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@mixin screen-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--color-text-base);
+}
+
+@mixin visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
